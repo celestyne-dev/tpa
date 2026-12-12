@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyHead, buildHead, renderHeadToString } from "./head";
+import { applyHead, brandedTitle, buildHead, renderHeadToString } from "./head";
 
 describe("head builder", () => {
   it("defaults to noindex unless indexing is explicitly enabled", () => {
@@ -7,6 +7,29 @@ describe("head builder", () => {
     expect(head.meta.find((m) => m.name === "robots").content).toBe("noindex, nofollow");
     expect(head.title).toBe("About | Think Positive Always");
     expect(head.links[0].href).toMatch(/\/about$/);
+  });
+
+  it("never repeats the brand in a title", () => {
+    // A CMS SEO title that already names the site keeps its own wording.
+    const cms = "The Positive Reset | Free Daily Encouragement from Think Positive Always";
+    expect(buildHead({ title: cms, path: "/newsletter" }).title).toBe(cms);
+    expect(buildHead({ title: "Think Positive Always", path: "/" }).title).toBe(
+      "Think Positive Always",
+    );
+    expect(brandedTitle("About us | think positive  always", "Think Positive Always")).toBe(
+      "About us | think positive  always",
+    );
+    // Ordinary titles still get the brand once.
+    expect(buildHead({ title: "About us", path: "/about" }).title).toBe(
+      "About us | Think Positive Always",
+    );
+    expect(brandedTitle("Positive habits", "Think Positive Always")).toBe(
+      "Positive habits | Think Positive Always",
+    );
+    // A custom site name (CMS setting) is respected, and an exact full title is untouched.
+    expect(buildHead({ title: "Shop", siteName: "TPA" }).title).toBe("Shop | TPA");
+    const exact = "Exact SEO Title | Think Positive Always";
+    expect(buildHead({ title: "x", fullTitle: exact }).title).toBe(exact);
   });
 
   it("supports canonical overrides and article metadata", () => {

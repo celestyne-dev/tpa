@@ -201,7 +201,13 @@ export const routeTable = [
   {
     path: routes.freeResources,
     Component: withCmsOverride(FreeResourcesPage, routes.freeResources),
-    load: () => [fetchArticles(LATEST_QUERY), fetchPage({ path: routes.freeResources })],
+    // Products too, so the published free titles and their links are in the prerendered
+    // HTML (the public API lists published products only; the page shows free ones).
+    load: () => [
+      fetchArticles(LATEST_QUERY),
+      fetchProducts(),
+      fetchPage({ path: routes.freeResources }),
+    ],
   },
   ...[
     [routes.newsletter, NewsletterPage],

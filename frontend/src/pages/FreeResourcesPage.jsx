@@ -20,7 +20,11 @@ export function FreeResourcesPage() {
     <>
       <Seo
         title="Free Personal Growth Resources"
-        description="Discover the free reflection sheets, mindset exercises, and downloadable guides Think Positive Always is preparing, plus free articles you can read today."
+        description={
+          resources.length > 0
+            ? "Free printable guides, workbooks and journals for a stronger mindset and more confidence, plus free articles you can read today."
+            : "Free articles on mindset, confidence and personal growth you can read today."
+        }
         path={routes.freeResources}
       />
       <ResourcesNav />
