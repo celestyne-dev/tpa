@@ -32,6 +32,23 @@ describe("head builder", () => {
     expect(buildHead({ title: "x", fullTitle: exact }).title).toBe(exact);
   });
 
+  it("keeps special characters in titles and leaves the canonical off error pages", () => {
+    expect(brandedTitle("Q&A: \"Calm\" <Mornings>", "Think Positive Always")).toBe(
+      'Q&A: "Calm" <Mornings> | Think Positive Always',
+    );
+    const html = renderHeadToString(buildHead({ title: 'Q&A "x"', path: "/q" }));
+    expect(html).toContain("<title>Q&amp;A &quot;x&quot; | Think Positive Always</title>");
+    const notFound = buildHead({
+      title: "Page not found",
+      path: "/404",
+      noIndex: true,
+      noCanonical: true,
+    });
+    expect(notFound.links.some((l) => l.rel === "canonical")).toBe(false);
+    expect(notFound.meta.some((m) => m.property === "og:url")).toBe(false);
+    expect(buildHead({ title: "About", path: "/about" }).links[0].rel).toBe("canonical");
+  });
+
   it("supports canonical overrides and article metadata", () => {
     const head = buildHead({
       title: "A",

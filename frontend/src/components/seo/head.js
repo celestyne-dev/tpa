@@ -26,6 +26,8 @@ export function buildHead({
   type = "website",
   article,
   canonicalUrl,
+  // Error pages answer for many addresses, so they declare no canonical (or og:url) at all.
+  noCanonical = false,
   noIndex = false,
   jsonLd = [],
   defaults,
@@ -68,7 +70,7 @@ export function buildHead({
     { name: "robots", content: robots },
     { property: "og:title", content: socialTitle ?? title ?? name },
     { property: "og:description", content: socialDescription ?? description },
-    { property: "og:url", content: url },
+    ...(noCanonical ? [] : [{ property: "og:url", content: url }]),
     { property: "og:site_name", content: name },
     { property: "og:locale", content: siteConfig.locale },
     { property: "og:type", content: type },
@@ -90,7 +92,7 @@ export function buildHead({
     (article.tags ?? []).forEach((t) => meta.push({ property: "article:tag", content: t }));
   }
 
-  const links = [{ rel: "canonical", href: canonicalUrl ?? url }];
+  const links = noCanonical ? [] : [{ rel: "canonical", href: canonicalUrl ?? url }];
   const favicon = branding?.favicon;
   if (favicon) {
     links.push(
