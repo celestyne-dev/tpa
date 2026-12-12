@@ -862,6 +862,8 @@ def sitemap_entries() -> list[dict[str, Any]]:
             continue  # nothing to index until the media kit is published
         if path == "/authors" and not _has_author_pages():
             continue  # the authors index only lists writers who have a page
+        if path == "/courses" and path not in live and not _has_published_courses():
+            continue  # an empty course listing is noindex until the first course is published
         page = live.pop(path, None)
         if page is not None:
             entry = page_entry(page, path, priority, changefreq)
@@ -976,6 +978,12 @@ def _quote_entries(excluded: set[str]) -> list[dict[str, Any]]:
             0, {"type": "page", "path": "/quotes", "priority": 0.7, "changefreq": "weekly"}
         )
     return entries
+
+
+def _has_published_courses() -> bool:
+    from .courses.public import published_count
+
+    return published_count() > 0
 
 
 def _has_author_pages() -> bool:

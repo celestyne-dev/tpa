@@ -131,6 +131,46 @@ if (!sitemap.startsWith("<?xml") || !sitemap.includes("<urlset")) fail("sitemap.
 for (const bad of ["/page/", "/search", "/admin", "/account", "/cart", "/learn/"]) {
   if (sitemap.includes(`${siteUrl}${bad}`)) fail("sitemap.xml", `lists a ${bad} URL`);
 }
+// Every listed URL: once, on this site's own address (never staging or another host), a
+// page that was actually prerendered (not a redirect or a 404), and, on an indexable
+// build, indexable with a canonical pointing at itself.
+const locs = [...sitemap.matchAll(/<url>\s*<loc>([^<]+)<\/loc>/g)].map((m) =>
+  m[1].replace(/&amp;/g, "&"),
+);
+const seenLocs = new Set();
+const pageFile = new Map(manifest.pages.map((p) => [p.path, p.file]));
+const bare = (url) => (url.length > 1 ? url.replace(/\/$/, "") : url);
+for (const loc of locs) {
+  if (seenLocs.has(loc)) fail("sitemap.xml", `lists ${loc} twice`);
+  seenLocs.add(loc);
+  if (loc !== siteUrl && !loc.startsWith(`${siteUrl}/`)) {
+    fail("sitemap.xml", `lists ${loc}, which is not on ${siteUrl}`);
+    continue;
+  }
+  const route = bare(loc.slice(siteUrl.length) || "/");
+  const file = pageFile.get(route);
+  if (!file) {
+    fail("sitemap.xml", `lists ${route}, which was not prerendered`);
+    continue;
+  }
+  if (!manifest.indexing) continue;
+  const head = (await read(file)).split("</head>")[0];
+  if (/name="robots" content="noindex/.test(head)) fail(route, "in the sitemap but noindex");
+  const canonical = head.match(/<link data-seo rel="canonical" href="([^"]+)"/)?.[1];
+  if (!canonical || bare(canonical) !== bare(loc))
+    fail(route, `in the sitemap but canonical is ${canonical ?? "missing"}`);
+}
+// Previews and staging (indexing off): pages say noindex too, not only robots.txt.
+if (!manifest.indexing) {
+  for (const route of ["/", "/articles", "/newsletter", "/free-resources"]) {
+    const file = pageFile.get(route);
+    if (file && !/name="robots" content="noindex/.test(await read(file)))
+      fail(route, "indexable on a build with indexing disabled");
+  }
+}
+for (const lastmod of sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(lastmod[1])) fail("sitemap.xml", `bad lastmod ${lastmod[1]}`);
+}
 
 // Policy pages: each answers (prerendered). Any legal document pending review (the
 // built-in drafts, or a CMS page not yet approved) is noindex and never in the sitemap.
@@ -198,6 +238,8 @@ else {
   const notFound = await read("404.html");
   checkScripts("404.html", notFound);
   if (!/name="robots" content="noindex/.test(notFound)) fail("404.html", "not noindex");
+  // It answers for every unknown address, so it must not claim a canonical one.
+  if (/rel="canonical"/.test(notFound)) fail("404.html", "declares a canonical URL");
 }
 
 // Stray files that must never ship.

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@/entry-server";
 import { ApiError } from "@/services/apiClient";
+import { siteConfig } from "@/config/site";
+import { courseContentApi } from "@/test/courseFake";
 import { products } from "@/test/fixtures";
 import { createFakeApi } from "@/test/utils";
 
@@ -80,6 +82,29 @@ describe("prerender (entry-server)", () => {
     );
     // Without free titles the description doesn't promise any.
     expect(result.head).toMatch(/content="Free articles on mindset/);
+  });
+
+  it("indexes /courses only once a course is published", async () => {
+    const emptyMeta = { total: 0, categories: [], topics: [], sorts: ["featured"] };
+    siteConfig.allowIndexing = true; // as on production
+    try {
+      const empty = await render(
+        "/courses",
+        createFakeApi({ getCourses: async () => ({ data: [], meta: emptyMeta }) }),
+      );
+      expect(empty.status).toBe(200);
+      expect(empty.head).toContain('<meta data-seo name="robots" content="noindex, follow" />');
+      expect(empty.html).toContain("No courses yet");
+
+      const listed = await render(
+        "/courses",
+        createFakeApi({ getCourses: courseContentApi().getCourses }),
+      );
+      expect(listed.head).toMatch(/name="robots" content="index, follow/);
+      expect(listed.head).toMatch(/<link data-seo rel="canonical" href="[^"]+\/courses"/);
+    } finally {
+      siteConfig.allowIndexing = false;
+    }
   });
 
   it("reports 404 for unknown routes and slugs", async () => {

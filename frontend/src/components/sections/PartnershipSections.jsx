@@ -57,6 +57,8 @@ export function SponsorLogosSection({ section }) {
               <img
                 src={logo.src}
                 alt={c.sponsor}
+                width={logo.width}
+                height={logo.height}
                 loading="lazy"
                 className="max-h-12 w-auto object-contain"
               />

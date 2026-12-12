@@ -377,6 +377,34 @@ Details: `docs/courses.md` §23. Take a database backup first.
 - **Rollback:** downgrade to `f2b6d8e0a314`. It fails while an enrolment has a reissued
   certificate pair, and that has to be resolved by hand first.
 
+## Upgrading to the SEO improvements (branch `claude/tpa-seo-complete`)
+
+- **No migration and no new backend settings.** Reload the API only so the redirect
+  change takes effect.
+- **Dependencies:** run `npm ci` in the frontend checkout before the publish build.
+  `react-router` is now 8.5.2, and the publishing worker runs only `npm run build`.
+- **Site:** the publishing worker builds and switches the release
+  (`flask --app wsgi publish request`). `npm run build` in the checkout alone changes
+  nothing that visitors see.
+- **Nginx (manual, staging first):** two changes from `deploy/nginx/tpa.conf.example`
+  must be copied into the server's site file, then run `sudo nginx -t` and reload:
+  - The `@tpa_fallback` location proxies `$uri$is_args$args`, so CMS redirects keep
+    query strings.
+  - A separate `server_name www.<domain>` block returns
+    `301 https://<domain>$request_uri`, and the main HTTPS block lists only the main
+    domain. Check with `sudo certbot certificates` that the certificate covers both
+    names before reloading.
+- **Behaviour changes:**
+  - **Courses listing:** while no course is published, `/courses` is out of the sitemap
+    and `noindex`. It returns automatically when one is published.
+  - **robots.txt:** the newsletter pages are no longer blocked. The confirm, preferences
+    and unsubscribe pages stay `noindex`.
+  - **`/free-resources`:** the prerendered page lists the published free titles.
+  - **Titles:** the brand is never repeated.
+  - **404 page:** it has no canonical.
+- **Staging stays out of search:** leave `VITE_ALLOW_INDEXING` unset or `false`.
+  `verify-build` fails a non-indexable build whose pages are indexable.
+
 ## Frontend build (manual)
 
 ```bash

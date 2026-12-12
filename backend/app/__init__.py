@@ -156,15 +156,16 @@ def _register_redirect_fallback(app: Flask) -> None:
     It answers with the CMS redirect (real 301/302/307/308) or 404, so redirects
     take effect immediately without regenerating or reloading the Nginx config.
     """
-    from flask import abort, redirect
+    from flask import abort, redirect, request
 
     @app.route("/_redirect/<path:path>", methods=["GET", "HEAD"])
     def redirect_fallback(path: str):
-        from .services.redirect_service import resolve
+        from .services.redirect_service import resolve, with_query
 
         found = resolve("/" + path)
         if found is None:
             abort(404)
-        response = redirect(found["destination"], code=found["status_code"])
+        destination = with_query(found["destination"], request.query_string.decode("latin-1"))
+        response = redirect(destination, code=found["status_code"])
         response.headers["Cache-Control"] = "public, max-age=300"
         return response

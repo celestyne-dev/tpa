@@ -481,3 +481,23 @@ def test_media_used_by_a_course_is_tracked(seeded, as_role):
         uses = usage_index().get(media_id, [])
         assert any(u["type"] == "course" for u in uses)
         assert db.session.get(Course, course["id"]).cover_media_id == media_id
+
+
+def test_course_listing_enters_the_sitemap_only_with_a_published_course(seeded, as_role, client):
+    """An empty /courses listing is a placeholder: left out of the sitemap until the first
+    course is published, and back out when none is published any more."""
+
+    def sitemap_paths():
+        return {e["path"] for e in client.get("/api/v1/sitemap").get_json()["data"]}
+
+    assert "/courses" not in sitemap_paths()
+    editor = as_role("editor")
+    draft = create_course(editor, "Draft Only")  # a draft never counts
+    assert "/courses" not in sitemap_paths()
+    course, _module, _lessons = ready_course(editor, "Calm Foundations")
+    paths = sitemap_paths()
+    assert "/courses" in paths and "/courses/calm-foundations" in paths
+    assert f"/courses/{draft['slug']}" not in paths
+    assert not any(p.startswith("/learn") for p in paths)
+    assert editor.post(f"{COURSES}/{course['id']}/unpublish", {}).status_code == 200
+    assert not {"/courses", "/courses/calm-foundations"} & sitemap_paths()
