@@ -68,6 +68,9 @@ export function CoursesPage() {
     return sortCourses(filtered, sort);
   }, [courses, q, category, topic, access, level, sort]);
   const filtering = Boolean(q || category || topic || access || level);
+  // No published course yet: the listing is an empty placeholder, so it is noindex (and
+  // left out of the sitemap by the API) until the first course is published.
+  const noCourses = !isLoading && !isError && (courses ?? []).length === 0;
   const crumbs = [
     { name: "Home", href: routes.home },
     { name: "Courses", href: routes.courses },
@@ -79,6 +82,7 @@ export function CoursesPage() {
         title="Courses — Self-Paced Written Courses for Personal Growth"
         description="Self-paced, text-based Think Positive Always courses: practical lessons, exercises, reflections and worksheets you can read on any device. Free and premium courses."
         path={routes.courses}
+        noIndex={noCourses}
         jsonLd={[breadcrumbJsonLd(crumbs)]}
       />
       <PageHeader
