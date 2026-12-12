@@ -33,7 +33,7 @@ describe("head builder", () => {
   });
 
   it("keeps special characters in titles and leaves the canonical off error pages", () => {
-    expect(brandedTitle("Q&A: \"Calm\" <Mornings>", "Think Positive Always")).toBe(
+    expect(brandedTitle('Q&A: "Calm" <Mornings>', "Think Positive Always")).toBe(
       'Q&A: "Calm" <Mornings> | Think Positive Always',
     );
     const html = renderHeadToString(buildHead({ title: 'Q&A "x"', path: "/q" }));
