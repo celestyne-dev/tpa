@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@/entry-server";
 import { ApiError } from "@/services/apiClient";
+import { products } from "@/test/fixtures";
 import { createFakeApi } from "@/test/utils";
 
 describe("prerender (entry-server)", () => {
@@ -26,6 +27,60 @@ describe("prerender (entry-server)", () => {
     const home = await render("/", createFakeApi());
     expect(home.html).toContain("Explore What Matters to You");
     expect(home.html).toContain("Know Your Worth");
+  });
+
+  it("prerenders the published free resources and their links on /free-resources", async () => {
+    const base = products[0];
+    const catalogue = [
+      {
+        ...base,
+        id: "f1",
+        slug: "free-journal",
+        title: "Free Journal",
+        is_free: true,
+        availability: "free",
+      },
+      {
+        ...base,
+        id: "f2",
+        slug: "paid-workbook",
+        title: "Paid Workbook",
+        is_free: false,
+        availability: "available",
+        purchasable: true,
+      },
+      {
+        ...base,
+        id: "f3",
+        slug: "soon-guide",
+        title: "Soon Guide",
+        is_free: true,
+        availability: "coming-soon",
+      },
+    ];
+    const api = createFakeApi({ getProducts: async () => ({ data: catalogue, meta: {} }) });
+    const result = await render("/free-resources", api);
+    expect(result.status).toBe(200);
+    // In the static HTML (not a loading placeholder): the free title and its link.
+    expect(result.html).toContain("Free Journal");
+    expect(result.html).toContain('href="/shop/free-journal"');
+    // Never paid or not-yet-available titles.
+    expect(result.html).not.toContain("Paid Workbook");
+    expect(result.html).not.toContain("Soon Guide");
+    expect(result.head).not.toMatch(/is preparing/);
+    expect(result.head).toMatch(/content="Free printable guides, workbooks and journals/);
+    expect(result.head).toMatch(/<link data-seo rel="canonical" href="[^"]+\/free-resources"/);
+    expect(result.head).toContain('content="index, follow');
+  });
+
+  it("titles /free-resources once and makes no promise without free titles", async () => {
+    const api = createFakeApi({ getProducts: async () => ({ data: [], meta: {} }) });
+    const result = await render("/free-resources", api);
+    expect(result.head).toContain(
+      "<title>Free Personal Growth Resources | Think Positive Always</title>",
+    );
+    // Without free titles the description doesn't promise any.
+    expect(result.head).toMatch(/content="Free articles on mindset/);
   });
 
   it("reports 404 for unknown routes and slugs", async () => {

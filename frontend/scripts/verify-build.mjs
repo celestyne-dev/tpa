@@ -91,12 +91,30 @@ for (const route of paged) {
 if (paged.length === 0) fail("pagination", "no /page/N listing pages were prerendered");
 if (!pages.some((p) => p.startsWith("/authors/"))) fail("authors", "no author page prerendered");
 
+// Newsletter confirm / preferences / unsubscribe: crawlable (see robots.txt) but never
+// indexable. Their token is only ever in the #fragment, never in the HTML.
+for (const route of ["/newsletter/confirm", "/newsletter/preferences", "/newsletter/unsubscribe"]) {
+  const entry = manifest.pages.find((p) => p.path === route);
+  if (!entry) {
+    fail(route, "not prerendered");
+    continue;
+  }
+  const html = await read(entry.file);
+  if (!/<meta name="robots" content="noindex/.test(html))
+    fail(route, "newsletter page is indexable");
+  if (/[?#&]token=[A-Za-z0-9_-]{8,}/.test(html)) fail(route, "contains a token");
+}
+
 // robots.txt
 const robots = await read("robots.txt");
 if (manifest.indexing) {
   for (const bot of SEARCH_CRAWLERS) {
     if (!isAllowed(robots, bot, "/articles/example")) fail("robots.txt", `${bot} is blocked`);
     if (isAllowed(robots, bot, "/admin/")) fail("robots.txt", `${bot} may crawl /admin/`);
+    // /newsletter/ must stay fetchable (crawlers follow its 301 to /newsletter), and so must
+    // the newsletter's noindex pages: a robots block would hide their noindex.
+    for (const path of ["/newsletter", "/newsletter/", "/newsletter/confirm"])
+      if (!isAllowed(robots, bot, path)) fail("robots.txt", `${bot} is blocked from ${path}`);
   }
   for (const bot of ["GPTBot", "ClaudeBot", "Google-Extended", "CCBot"]) {
     if (isAllowed(robots, bot, "/articles/example"))

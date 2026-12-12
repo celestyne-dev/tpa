@@ -32,6 +32,13 @@ export const SEARCH_CRAWLERS = [
   "Applebot",
 ];
 
+/**
+ * Paths crawlers may not fetch. The newsletter's confirm, preferences and unsubscribe pages
+ * are deliberately *not* listed: they are prerendered `noindex, nofollow` shells (their
+ * token is in the #fragment, which never reaches the server), and Google only honours a
+ * noindex it is allowed to fetch. A `/newsletter/` rule also blocked `/newsletter/` itself,
+ * so crawlers could never see its 301 to the canonical `/newsletter`.
+ */
 export const PRIVATE_PATHS = [
   "/api/",
   "/admin/",
@@ -39,7 +46,6 @@ export const PRIVATE_PATHS = [
   "/cart",
   "/checkout",
   "/purchases",
-  "/newsletter/",
   "/resources/access",
   "/learn/",
   "/certificates/",

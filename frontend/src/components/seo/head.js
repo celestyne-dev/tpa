@@ -2,6 +2,17 @@ import { siteConfig } from "@/config/site";
 import { absoluteUrl } from "@/utils/format";
 import { safeJson } from "@/utils/structuredData";
 
+/**
+ * "<title> | <site name>", unless the title already names the site (e.g. a CMS SEO title
+ * "The Positive Reset | Free Daily Encouragement from Think Positive Always"), so the brand
+ * is never repeated. Case and spacing differences don't count as a different name.
+ */
+export function brandedTitle(title, name) {
+  const plain = (text) => String(text ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+  if (!name || plain(title).includes(plain(name))) return title;
+  return `${title} | ${name}`;
+}
+
 /** Builds a serialisable description of the document head for a page. */
 export function buildHead({
   title,
@@ -41,7 +52,7 @@ export function buildHead({
   if (image === siteConfig.defaultOgImage) image = defaultImage;
   const fullTitle =
     exactTitle ||
-    (title ? `${title} | ${name}` : defaults?.default_title || siteConfig.defaultTitle);
+    (title ? brandedTitle(title, name) : defaults?.default_title || siteConfig.defaultTitle);
   const url = absoluteUrl(path, siteConfig.url);
   const imageUrl = absoluteUrl(image.src, siteConfig.url);
   let robots = "index, follow, max-image-preview:large";
