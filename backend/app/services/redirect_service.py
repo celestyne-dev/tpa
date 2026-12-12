@@ -349,6 +349,22 @@ def active_redirects() -> list[dict[str, Any]]:
     ]
 
 
+MAX_KEPT_QUERY = 1000
+
+
+def with_query(destination: str, query: str) -> str:
+    """The destination with the visitor's query string (campaign tags, page numbers...).
+
+    Only for destinations on this site: a query string is never handed to another host,
+    so nothing in it (e.g. a token in an old link) leaks off the site. An overlong query
+    string is dropped rather than truncated. A fragment stays at the end."""
+    if not query or len(query) > MAX_KEPT_QUERY or _internal_target(destination) is None:
+        return destination
+    base, hash_sign, fragment = destination.partition("#")
+    joiner = "&" if "?" in base else "?"
+    return f"{base}{joiner}{query}{hash_sign}{fragment}"
+
+
 def resolve(path: str) -> dict[str, Any] | None:
     try:
         source = normalise_source(path)

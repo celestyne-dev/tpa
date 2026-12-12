@@ -155,6 +155,39 @@ def test_redirect_crud_validation_and_resolution(app, as_role, client):
     )
 
 
+def test_redirects_keep_the_query_string_on_site_only(app, as_role, client):
+    """Campaign tags and similar survive a redirect; a query string never leaves the site."""
+    app.config["REDIRECT_ALLOWED_HOSTS"] = ["partners.example.org"]
+    seo = as_role("seo_manager")
+    for source, destination in (
+        ("/about-us", "/about"),
+        ("/old-list", "/articles?topic=calm"),
+        ("/old-anchor", "/about#team"),
+        ("/to-partner", "https://partners.example.org/welcome"),
+    ):
+        res = seo.post(RED, {"source_path": source, "destination": destination})
+        assert res.status_code == 201, res.get_json()
+
+    hop = client.get("/_redirect/about-us/?utm_source=linkedin&utm_medium=social")
+    assert hop.status_code == 301
+    assert hop.headers["Location"] == "/about?utm_source=linkedin&utm_medium=social"
+    assert client.get("/_redirect/about-us").headers["Location"] == "/about"
+    # Merged with the destination's own query, before a fragment.
+    assert (
+        client.get("/_redirect/old-list?page=2").headers["Location"]
+        == "/articles?topic=calm&page=2"
+    )
+    assert client.get("/_redirect/old-anchor?ref=x").headers["Location"] == "/about?ref=x#team"
+    # Never forwarded to another host (an old link's token can't leak off the site).
+    external = client.get("/_redirect/to-partner?token=secret123")
+    assert external.headers["Location"] == "https://partners.example.org/welcome"
+    # An overlong query string is dropped, not truncated.
+    long = client.get("/_redirect/about-us?q=" + "a" * 2000)
+    assert long.headers["Location"] == "/about"
+    # Unknown paths are still a genuine 404, with or without a query.
+    assert client.get("/_redirect/no-such-page?utm_source=x").status_code == 404
+
+
 @pytest.mark.parametrize(
     "source,destination,fragment",
     [
