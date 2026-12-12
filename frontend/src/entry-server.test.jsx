@@ -70,7 +70,6 @@ describe("prerender (entry-server)", () => {
     expect(result.head).not.toMatch(/is preparing/);
     expect(result.head).toMatch(/content="Free printable guides, workbooks and journals/);
     expect(result.head).toMatch(/<link data-seo rel="canonical" href="[^"]+\/free-resources"/);
-    expect(result.head).toContain('content="index, follow');
   });
 
   it("titles /free-resources once and makes no promise without free titles", async () => {

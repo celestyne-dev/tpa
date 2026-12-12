@@ -2,14 +2,18 @@ import { siteConfig } from "@/config/site";
 import { absoluteUrl } from "@/utils/format";
 import { safeJson } from "@/utils/structuredData";
 
+function comparable(text) {
+  const lower = String(text ?? "").toLowerCase();
+  return lower.replace(/\s+/g, " ").trim();
+}
+
 /**
  * "<title> | <site name>", unless the title already names the site (e.g. a CMS SEO title
  * "The Positive Reset | Free Daily Encouragement from Think Positive Always"), so the brand
  * is never repeated. Case and spacing differences don't count as a different name.
  */
 export function brandedTitle(title, name) {
-  const plain = (text) => String(text ?? "").toLowerCase().replace(/\s+/g, " ").trim();
-  if (!name || plain(title).includes(plain(name))) return title;
+  if (!name || comparable(title).includes(comparable(name))) return title;
   return `${title} | ${name}`;
 }
 
