@@ -80,6 +80,7 @@ For a CMS redirect, check the query is kept:
 | Admin › Products › The Confidence & Self-Worth Workbook | Description | Delete the same paragraph |
 | Settings › Website sections › Show courses on the website | Courses links in menus | Only once a course is published. While off, menus drop every `/courses` link by design. |
 | Admin › Navigation › Footer | Courses link | Optional, after courses are switched on |
+| Admin › Pages, for `/cookie-policy`, `/accessibility`, `/advertising-policy`, `/community-guidelines`, `/copyright-policy`, `/disclaimer`, `/editorial-policy`, `/refund-policy` | Publication | These pages currently show the built-in **draft**, which is `noindex`. Publish the reviewed text as a CMS page at exactly that path, or mark it reviewed. They then become indexable. Legal review comes first. |
 | Quote collections | Indexing | Unchanged: `noindex` until you approve specific collections |
 
 The paragraph came from the starter catalogue, which seeded these titles as paid and
@@ -93,16 +94,48 @@ Read-only check of course publication, on the VPS:
 SELECT slug, title, status, noindex FROM courses ORDER BY status, slug;
 ```
 
-## 6. Legacy redirects (prerequisites; nothing is imported yet)
+## 6. Legacy redirects (audit done 13 December 2026; nothing approved or imported)
 
-- **Input needed:** the full 840-URL audit export, with Search Console reason and status per URL. Keep the Search Console exports in their original CSV or ZIP form.
-- **Classify:** `python -m legacy_migration cleanup --coverage-report "<reason>" <file> ... --export <legacy CMS export> --new-site migration/new-site.csv --out migration/cleanup`.
-- **Review and approve:** an editor sets `decision`, `approved=yes` and `approved_by`. `--gate` must pass.
-- **Import:**
-  - On staging, run the dry run first: `flask --app wsgi legacy import-redirects migration/cleanup/approved-redirects.csv`.
-  - Then run it again with `--apply`.
-  - 410 rules go in `tpa-legacy-gone.conf` (staging, `nginx -t`).
-- **Verify:** `python -m legacy_migration verify-status ... --base https://staging... --expect`.
+Files are in [`docs/seo/legacy-audit-2026-12/`](seo/legacy-audit-2026-12/README.md). The findings are in its `reports/tpa-legacy-audit-summary.md`.
+
+**Audit result (840 URLs, 840 unique):**
+
+| Decision | URLs | Rules |
+|---|---:|---:|
+| KEEP | 294 | none |
+| 301 REDIRECT CANDIDATE | 79 | 61 |
+| 404 (correct as is) | 101 | none |
+| 410 CANDIDATE | 186 | 171 |
+| INDEXING REVIEW | 19 | none (CMS or Search Console) |
+| MANUAL REVIEW | 159 | editor decides |
+| FETCH ERROR (`http://` homepage variants, not checked) | 2 | none |
+
+Every 301 target is a page confirmed live on 13 December 2026. None points at the homepage, and none is a loop or a chain. Visitors' query strings are kept (PR #19).
+
+**Approval workflow (editor):**
+
+1. In `import/proposed-decisions.csv`, set `approved=yes` and `approved_by=<name>` on each accepted row. Correct `decision` or `target` where needed, and decide the manual-review rows. Never approve in bulk without reading the target.
+2. Re-run the cleanup command from the folder's README with `--gate --out migration/cleanup`. It must report 0 errors. "Ready for staging" stays "no" until every URL has a decision. That is acceptable for a partial import, but say so in the release notes.
+3. **Staging import:**
+   - `flask --app wsgi legacy import-redirects migration/cleanup/approved-redirects.csv` (dry run; read the output). With `--apply` add `--actor-email <admin>` for the audit log.
+   - then the same command with `--apply`
+4. **410 rules:**
+   - copy `migration/cleanup/tpa-legacy-gone.conf` to the staging Nginx include path
+   - run `sudo nginx -t`, then reload
+   - nothing goes into the production config at this stage
+5. **Verify on staging:** run `python -m legacy_migration verify-status migration/cleanup/cleanup-decisions.csv --base https://<staging host> --expect --out migration/verify-staging.csv`. Every approved 301 should be one hop to a 200, every 410 should return 410, and every KEEP URL should still return 200.
+6. **Rollback:**
+   - Redirects are CMS records; delete them in Admin › Redirects, or re-import the previous CSV.
+   - For the 410s, remove the include, run `nginx -t` and reload.
+   - Before step 3, take a database backup (see `docs/backups.md`).
+7. **Production promotion:** only after staging is verified and the editor signs off. Repeat steps 3 to 5 against production with the same approved files.
+
+**Before staging (needs server or CMS access):**
+
+- **Trailing-slash URLs.** Production returns 200 for slash URLs, with a canonical to the slashless URL. The repository's Nginx example sends a 301 instead. Compare the live Nginx config with the repository before deploying. Either behaviour is acceptable to Google, but the deployment should not change it by accident.
+- **`http://` URLs.** Confirm that `http://thinkpositivealways.com/` and `http://www.thinkpositivealways.com/` each 301 in one hop to `https://thinkpositivealways.com/`.
+- **`/article/<id>` URLs.** Seven URLs (`/article/36`, `/article/86`–`/article/96`) can only be mapped from the legacy CMS export.
+- **404 canonical.** The live 404 page declares `canonical …/404`. PR #19 removes it; confirm after deployment.
 
 ## 7. Search Console follow-up (after the production release)
 
@@ -113,5 +146,17 @@ SELECT slug, title, status, noindex FROM courses ORDER BY status, slug;
   - the five free product pages
   - `/about`
   - key articles
+- **Indexing review from the legacy audit:** after release, request indexing for:
+  - `/about`
+  - `/shop`
+  - `/free-resources`
+  - `/courses` (only once courses are public)
+  - `/partner-with-us`
+  - `/affiliate-disclosure`
+  - the four free product pages
+  - the eight policy pages, once published
+- **Legacy URLs:**
+  - Use "Validate fix" on "Not found (404)" and "Soft 404" after approved redirects and 410s are live.
+  - In "Excluded by 'noindex' tag", the 140 login, registration and search URLs and `/quotes` are expected.
 - **Sitemaps:** resubmit `https://thinkpositivealways.com/sitemap.xml`.
 - **Pages report:** watch "Blocked by robots.txt" for `/newsletter/` clear, and the 404 list shrink as redirects are approved. Expect weeks, not days. Indexing is Google's decision.
