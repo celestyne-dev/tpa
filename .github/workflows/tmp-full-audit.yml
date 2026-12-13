@@ -1,0 +1,15 @@
+name: Temporary full npm audit (throwaway branch, not for merge)
+on: push
+permissions: { contents: read }
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm ls cross-spawn
+      - run: npm audit || true
+      - run: npm audit --audit-level=high
