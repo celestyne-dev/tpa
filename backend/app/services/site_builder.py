@@ -71,6 +71,27 @@ def _command(raw: Any, default: list[str]) -> list[str]:
     return value
 
 
+RELEASE_DIR_MODE = 0o755
+RELEASE_FILE_MODE = 0o644
+
+
+def normalise_release_permissions(root: Path) -> None:
+    """Make a release world-readable: directories 755, files 644 (recursively).
+
+    Symlinks are left alone (copytree runs with symlinks=False, so a release has none).
+    """
+    os.chmod(root, RELEASE_DIR_MODE)
+    for dirpath, dirnames, filenames in os.walk(root):
+        for name in dirnames:
+            path = os.path.join(dirpath, name)
+            if not os.path.islink(path):
+                os.chmod(path, RELEASE_DIR_MODE)
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if not os.path.islink(path):
+                os.chmod(path, RELEASE_FILE_MODE)
+
+
 class LocalReleaseBuilder:
     def __init__(self, config: dict[str, Any] | None = None):
         cfg = config or current_app.config
@@ -187,7 +208,10 @@ class LocalReleaseBuilder:
             final = self.releases / release
             shutil.rmtree(staging, ignore_errors=True)
             shutil.copytree(self.dist, staging, symlinks=False)
-            os.chmod(staging, 0o755)
+            # The web server reads the release as another user, so a restrictive mode from
+            # the build (umask, npm, a copied file) would make the live site answer 403.
+            # Normalise the whole tree before it goes live.
+            normalise_release_permissions(staging)
             os.replace(staging, final)
             self._switch(final)
             details["removed_releases"] = self._prune()
