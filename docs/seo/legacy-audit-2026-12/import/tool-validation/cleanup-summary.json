@@ -1,0 +1,55 @@
+{
+  "import": {
+    "rows": 840,
+    "distinct_urls": 838,
+    "distinct_paths": 493,
+    "query_variants": 353,
+    "reports": [
+      "Alternate page with proper canonical tag",
+      "Blocked by robots.txt",
+      "Crawled - currently not indexed",
+      "Discovered - currently not indexed",
+      "Duplicate without user-selected canonical",
+      "Excluded by \u2018noindex\u2019 tag",
+      "Not found (404)",
+      "Page with redirect",
+      "Soft 404"
+    ]
+  },
+  "urls": 838,
+  "preserved_200": 302,
+  "redirected_301": 0,
+  "retired_410": 0,
+  "left_404": 121,
+  "unresolved": 415,
+  "awaiting_approval": 27,
+  "proposed": {
+    "KEEP_200": 302,
+    "ALLOW_404": 199,
+    "REDIRECT_301": 4,
+    "REVIEW": 310,
+    "RETIRE_410": 23
+  },
+  "families": {
+    "home": 1,
+    "page": 200,
+    "shop_account": 12,
+    "api": 2,
+    "filter": 213,
+    "unknown": 214,
+    "previous_article_route": 7,
+    "category": 167,
+    "forum": 17,
+    "asset": 1,
+    "search_feed": 4
+  },
+  "protected_urls": 269,
+  "errors": 0,
+  "errors_by_code": {},
+  "warnings_by_code": {
+    "awaiting_approval": 265
+  },
+  "nginx_snippet": "verified",
+  "nginx_snippet_errors": [],
+  "ready_for_staging": false
+}
