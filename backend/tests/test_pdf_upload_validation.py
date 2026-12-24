@@ -9,6 +9,7 @@ action chains, name escapes or objects left out of the cross-reference table.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import os
 import random
@@ -497,3 +498,69 @@ def test_product_upload_accepts_real_workbooks_and_refuses_scripts(seeded, as_ro
     attached = edit(workbook, lambda w: w.add_attachment("a.txt", b"x"))
     assert api.upload(url, attached, "attached.pdf").status_code == 400
     assert "Error" not in str(res.get_json())  # no parser internals leak
+
+
+# ---- pypdf 7 (Phase 0.1 security update) -----------------------------------------------------
+
+
+def test_pdf_library_includes_the_cmap_memory_fix():
+    """CVE-2026-150312 / GHSA-vxwm-8m4v-3m2w is fixed in pypdf 7.2.0: never run older."""
+    import pypdf
+
+    major, minor = (int(part) for part in pypdf.__version__.split(".")[:2])
+    assert (major, minor) >= (7, 2), pypdf.__version__
+
+
+def _font_page_with_cmap(cmap: bytes) -> bytes:
+    stream = b"<< /Length %d >>\nstream\n" % len(cmap) + cmap + b"\nendstream"
+    return raw_pdf(
+        CATALOG,
+        PAGES,
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 6 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 5 0 R >>",
+        stream,
+        b"<< /Length 26 >>\nstream\nBT /F1 12 Tf (Hi) Tj ET  \nendstream",
+    )
+
+
+CRAFTED_CMAPS = {
+    "oversized hex entry": b"1 beginbfchar\n<01> <" + b"0041" * 250_000 + b">\nendbfchar",
+    "huge range": b"1 beginbfrange\n<0000> <FFFFFFFF> <0041>\nendbfrange",
+    "many ranges": b"60000 beginbfrange\n" + b"<00> <FF> <0041>\n" * 60_000 + b"endbfrange",
+}
+
+
+@pytest.mark.parametrize("name", CRAFTED_CMAPS)
+def test_crafted_tounicode_cmaps_are_bounded(tmp_path, name):
+    """Uploads with hostile ToUnicode CMaps are checked quickly, and even pypdf's text
+    extraction (the vulnerable CMap path, which upload checks never use) stays bounded."""
+    import time
+    import tracemalloc
+
+    data = _font_page_with_cmap(CRAFTED_CMAPS[name])
+    started = time.perf_counter()
+    with contextlib.suppress(FileRejected):  # refusing it is fine; crashing or hanging is not
+        check(tmp_path, data)
+    assert time.perf_counter() - started < 10
+
+    tracemalloc.start()
+    started = time.perf_counter()
+    # pypdf may refuse the CMap; it must not exhaust memory or time.
+    with contextlib.suppress(Exception):
+        PdfReader(io.BytesIO(data)).pages[0].extract_text()
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert time.perf_counter() - started < 20
+    assert peak < 256 * 1024 * 1024, f"peak {peak / 1e6:.0f} MB"
+
+
+def test_writer_output_is_still_accepted_after_the_upgrade(tmp_path):
+    """pypdf 7 makes file identifiers non-deterministic; written PDFs stay valid uploads."""
+    writer = PdfWriter(clone_from=io.BytesIO(reportlab_pdf(pages=2)))
+    first, second = io.BytesIO(), io.BytesIO()
+    writer.write(first)
+    writer.write(second)
+    for out in (first, second):
+        check(tmp_path, out.getvalue())
+        assert len(PdfReader(io.BytesIO(out.getvalue())).pages) == 2
