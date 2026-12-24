@@ -387,6 +387,11 @@ for name in ("index.html", "404.html", "sitemap.xml"):
     "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "indexing": False, "pages": [{"path": "/"}],
 }))
+if os.environ.get("RESTRICTIVE_PERMS"):
+    (dist / "assets" / "js").mkdir(parents=True, exist_ok=True)
+    (dist / "assets" / "js" / "app.js").write_text("console.log(1)")
+    for path in [dist, *dist.rglob("*")]:
+        path.chmod(0o700 if path.is_dir() else 0o600)
 print("built with API", os.environ["PRERENDER_API_URL"])
 """
 
@@ -432,6 +437,46 @@ def test_release_is_switched_atomically_and_old_releases_pruned(builder_config, 
         assert job.status == "pending" and "exit code 3" in job.error
         assert "build failed on purpose" in job.log_tail
         assert current.resolve() == live
+
+
+def test_release_permissions_are_normalised_before_the_switch(builder_config, monkeypatch):
+    """A build that leaves 700 directories and 600 files must not make the live site 403."""
+    import stat
+
+    app = builder_config
+    monkeypatch.setenv("RESTRICTIVE_PERMS", "1")
+
+    def modes(root):
+        return {
+            p.relative_to(root).as_posix() or ".": stat.S_IMODE(p.stat().st_mode)
+            for p in [root, *root.rglob("*")]
+        }
+
+    dist = Path(app.config["PUBLISH_DIST_DIR"])
+    seen = {}
+    original_switch = LocalReleaseBuilder._switch
+
+    def recording_switch(self, target):
+        # The build output really was restrictive...
+        assert stat.S_IMODE((dist / "assets" / "js" / "app.js").stat().st_mode) == 0o600
+        assert stat.S_IMODE((dist / "assets").stat().st_mode) == 0o700
+        # ...and the release is already corrected when the live link is switched.
+        seen.update(modes(target))
+        return original_switch(self, target)
+
+    monkeypatch.setattr(LocalReleaseBuilder, "_switch", recording_switch)
+    with app.app_context():
+        publishing.request_build("t", None, trigger="manual")
+        db.session.commit()
+        job = publishing.run_job(publishing.claim_next(), LocalReleaseBuilder())
+        assert job.status == "succeeded", job.error
+
+    live = Path(app.config["PUBLISH_CURRENT_LINK"]).resolve()
+    assert "assets/js/app.js" in seen and "assets/js" in seen and "index.html" in seen
+    for found in (seen, modes(live)):
+        for rel, mode in found.items():
+            is_dir = (live / rel).is_dir()
+            assert mode == (0o755 if is_dir else 0o644), (rel, oct(mode))
 
 
 def test_concurrent_builds_are_prevented(builder_config):
