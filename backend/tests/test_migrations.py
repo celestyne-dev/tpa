@@ -1942,3 +1942,40 @@ def test_certificate_completion_awards_upgrade_keeps_certificates_as_they_are(tm
         ]
         columns = {c["name"] for c in inspect(db.engine).get_columns("course_certificates")}
         assert "email_status" not in columns and "replaces_id" not in columns
+
+
+def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
+    """Phase 0 baseline: one base, one head, no branches; a database at main's previous head
+    (c4e6a8b0d235, as on main before the release line was merged) upgrades to the head,
+    downgrades back to exactly the same tables, and upgrades again."""
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory(MIGRATIONS)
+    assert script.get_heads() == ["c3e9a5f17b42"]
+    assert len(script.get_bases()) == 1
+    for rev in script.walk_revisions():
+        assert not rev.is_merge_point, f"{rev.revision} is a merge point"
+        assert len(rev.nextrev) <= 1, f"{rev.revision} branches"
+    release_line = ["d7f1a3c5e908", "e1a4c6b8d920", "f2b6d8e0a314", "c3e9a5f17b42"]
+    chain = [
+        r.revision
+        for r in script.iterate_revisions("heads", "c4e6a8b0d235")
+        if r.revision != "c4e6a8b0d235"
+    ]
+    assert list(reversed(chain)) == release_line
+
+    app = _app(tmp_path, "baseline.db")
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="c4e6a8b0d235")
+        old_tables = set(inspect(db.engine).get_table_names())
+        upgrade(directory=MIGRATIONS)
+        version = db.session.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        assert version == "c3e9a5f17b42"
+        assert old_tables <= set(inspect(db.engine).get_table_names())
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="c4e6a8b0d235")
+        db.session.remove()
+        assert set(inspect(db.engine).get_table_names()) == old_tables
+        upgrade(directory=MIGRATIONS)
+        version = db.session.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        assert version == "c3e9a5f17b42"
