@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCRIPT_ELEMENT } from "../../scripts/lib/html.mjs";
-import { redactUrl } from "../../scripts/lib/redact-url.mjs";
+import { redactText, redactUrl } from "../../scripts/lib/redact-url.mjs";
 
 describe("redactUrl (prerender logs and build metadata)", () => {
   it("keeps the scheme, host, port and path of an ordinary API URL", () => {
@@ -27,6 +27,37 @@ describe("redactUrl (prerender logs and build metadata)", () => {
     const out = redactUrl(long);
     expect(out.startsWith("https://h.example/")).toBe(true);
     expect(out).not.toContain("ppp");
+  });
+});
+
+describe("redactText (prerender error messages)", () => {
+  const url = "http://ci:s3cr3t@127.0.0.1:5999/api/v1?token=abc";
+
+  it("removes the configured URL as Node's fetch repeats it in errors", () => {
+    const message = `Request cannot be constructed from a URL that includes credentials: ${url}/health`;
+    const out = redactText(message, url);
+    expect(out).toBe(
+      "Request cannot be constructed from a URL that includes credentials: http://127.0.0.1:5999/api/v1/health",
+    );
+    expect(out).not.toMatch(/s3cr3t|token=abc/);
+  });
+
+  it("strips credentials from any other URL in the text", () => {
+    expect(redactText("failed for https://a:b@other.example/x", undefined)).toBe(
+      "failed for https://other.example/x",
+    );
+  });
+
+  it("leaves ordinary messages alone and copes with empty input", () => {
+    expect(redactText("fetch failed", url)).toBe("fetch failed");
+    expect(redactText(undefined, url)).toBe("");
+  });
+
+  it("stays fast on long hostile input", () => {
+    const started = Date.now();
+    redactText(`http://${"a".repeat(200000)}`, url);
+    redactText("x://" + "a:".repeat(100000), url);
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 });
 

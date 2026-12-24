@@ -28,7 +28,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadEnv } from "vite";
 import { buildFeed } from "./lib/feed.mjs";
-import { redactUrl } from "./lib/redact-url.mjs";
+import { redactText, redactUrl } from "./lib/redact-url.mjs";
 import { buildRobots } from "./lib/robots.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -65,7 +65,7 @@ async function checkApi() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
   } catch (error) {
     fail(
-      `the Flask API is not reachable at ${apiLabel} (${error.message}).\n` +
+      `the Flask API is not reachable at ${apiLabel} (${redactText(error.message, apiUrl)}).\n` +
         "  Start it first (see README: 'Production build') or set PRERENDER_API_URL.",
     );
   }
