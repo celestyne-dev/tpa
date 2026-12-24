@@ -546,7 +546,8 @@ def test_instagram_unified_login_connects_with_a_non_expiring_token(fake, app, a
     assert (
         api.post(f"{API}/pinterest/callback", {"code": "good", "state": state}).status_code == 400
     )
-    assert not any("graph.facebook.com" in c[1] for c in fake.calls)
+    hosts = {urllib.parse.urlsplit(c[1]).hostname or "" for c in fake.calls}
+    assert not any(h == "facebook.com" or h.endswith(".facebook.com") for h in hosts), hosts
     body = _connect(api, "instagram")
     account = body["account"]
     assert body["connected"] and account["username"] == "thinkpositivealways"

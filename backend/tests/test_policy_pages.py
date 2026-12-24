@@ -135,7 +135,7 @@ def test_no_third_party_scripts_are_loaded():
     """Nothing that would need consent runs on page load: one first-party module script,
     and the recommended CSP only allows scripts from the site itself."""
     html = (FRONTEND / "index.html").read_text(encoding="utf-8")
-    scripts = re.findall(r"<script[^>]*>", html)
+    scripts = re.findall(r"<script\b[^>]*>", html, flags=re.IGNORECASE)
     assert scripts == ['<script type="module" src="/src/entry-client.jsx">']
     csp = (ROOT / "deploy/nginx/tpa-security-headers.conf.example").read_text()
     assert "script-src 'self';" in csp

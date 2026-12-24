@@ -360,7 +360,25 @@ def serve(token: str, customer: Customer | None) -> Response:
     return response
 
 
-_RANGE = re.compile(r"^\s*bytes\s*=\s*(\d*)\s*-")
+# A Range header longer than this is not a real client's: treat it as unparsable.
+_RANGE_MAX_LENGTH = 1024
+_DIGITS = re.compile(r"\d*")
+
+
+def _range_start(header: str) -> str | None:
+    """The first byte position of a ``bytes=`` Range header ("" for a suffix range), or
+    None when it can't be parsed. Same grammar as the former ``^\\s*bytes\\s*=\\s*(\\d*)\\s*-``
+    regex, parsed in linear time (that regex backtracked quadratically on whitespace)."""
+    if len(header) > _RANGE_MAX_LENGTH:
+        return None
+    unit, equals, spec = header.partition("=")
+    if not equals or unit.strip() != "bytes":
+        return None
+    start, dash, _ = spec.partition("-")
+    if not dash:
+        return None
+    start = start.strip()
+    return start if _DIGITS.fullmatch(start) else None
 
 
 def _is_continuation(header: str | None) -> bool:
@@ -371,10 +389,10 @@ def _is_continuation(header: str | None) -> bool:
     larger but still finite cap."""
     if not header:
         return False
-    match = _RANGE.match(header)
-    if not match:
+    start = _range_start(header)
+    if start is None:
         return True
-    return match.group(1) != "0"
+    return start != "0"
 
 
 def _use_allowance(entitlement: Entitlement, version_id: int) -> str | None:

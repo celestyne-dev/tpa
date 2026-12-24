@@ -28,6 +28,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadEnv } from "vite";
 import { buildFeed } from "./lib/feed.mjs";
+import { redactUrl } from "./lib/redact-url.mjs";
 import { buildRobots } from "./lib/robots.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -37,6 +38,8 @@ const ssrEntry = path.join(root, ".ssr", "entry-server.js");
 const mode = process.env.NODE_ENV === "development" ? "development" : "production";
 const env = { ...loadEnv(mode, root, ""), ...process.env };
 const apiUrl = (env.PRERENDER_API_URL || "http://127.0.0.1:5000/api/v1").replace(/\/$/, "");
+// For logs and build metadata only: never the credentials or query a setting may carry.
+const apiLabel = redactUrl(apiUrl);
 
 const {
   render,
@@ -62,7 +65,7 @@ async function checkApi() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
   } catch (error) {
     fail(
-      `the Flask API is not reachable at ${apiUrl} (${error.message}).\n` +
+      `the Flask API is not reachable at ${apiLabel} (${error.message}).\n` +
         "  Start it first (see README: 'Production build') or set PRERENDER_API_URL.",
     );
   }
@@ -389,7 +392,7 @@ await writeFile(
       release,
       siteUrl: siteConfig.url,
       indexing: siteConfig.allowIndexing,
-      apiUrl,
+      apiUrl: apiLabel,
       cmsPages: cmsPagesRes.data.map((p) => p.path),
       products: productsRes.data.map((p) => routes.product(p.slug)),
       courses: coursesRes.data.map((c) => routes.course(c.slug)),
@@ -402,6 +405,6 @@ await writeFile(
 await rm(path.join(root, ".ssr"), { recursive: true, force: true });
 
 console.log(
-  `✓ Prerendered ${manifest.length} pages + 404.html from ${apiUrl}` +
+  `✓ Prerendered ${manifest.length} pages + 404.html from ${apiLabel}` +
     ` (indexing ${siteConfig.allowIndexing ? "ENABLED" : "disabled"}, site ${siteConfig.url})`,
 );

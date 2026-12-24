@@ -18,6 +18,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SCRIPT_ELEMENT } from "./lib/html.mjs";
 import { policyPages } from "../src/config/navigation.js";
 import { isAllowed, SEARCH_CRAWLERS } from "./lib/robots.mjs";
 
@@ -37,7 +38,7 @@ const manifest = JSON.parse(await read("prerender-manifest.json"));
 const siteUrl = manifest.siteUrl.replace(/\/$/, "");
 if (!manifest.release || manifest.release === "unknown") fail("manifest", "no release id");
 
-const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+const SCRIPT = SCRIPT_ELEMENT;
 const INERT = /type="application\/(ld\+)?json"/;
 
 function checkScripts(where, html) {
