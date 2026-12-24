@@ -549,9 +549,11 @@ def test_normalising_touches_only_the_new_release(builder_config, monkeypatch):
         marker.chmod(0o640)  # a deliberate, different mode on the old release
 
         monkeypatch.setenv("RESTRICTIVE_PERMS", "1")
+        first_release = first.release
         second = _publish(app)
         assert second.status == "succeeded", second.error
-    assert second.release != first.release and previous.is_dir()
+        second_release = second.release
+    assert second_release != first_release and previous.is_dir()
     assert _modes(previous)["index.html"] == 0o640
     assert _modes(dist)["assets/js/app.js"] == 0o600  # build output itself is not changed
     assert _modes(private)["."] == 0o700 and _modes(private)["paid-download.pdf"] == 0o600
@@ -569,7 +571,8 @@ def test_publish_succeeds_end_to_end_and_live_pages_are_readable(builder_config,
         assert job.finished_at is not None and job.details["pages"] == 1
         actions = [a for (a,) in db.session.execute(db.select(AuditLog.action))]
         assert "publish.succeeded" in actions
-    assert current.is_symlink() and current.resolve().name == job.release
+        release = job.release
+    assert current.is_symlink() and current.resolve().name == release
     for rel in ("index.html", "404.html", "sitemap.xml", "articles/hello/index.html"):
         mode = (current / rel).stat().st_mode
         assert mode & stat.S_IROTH, f"{rel} is not world-readable"
