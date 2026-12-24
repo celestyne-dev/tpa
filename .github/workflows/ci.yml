@@ -50,7 +50,10 @@ jobs:
   backend-postgres:
     name: Backend tests (PostgreSQL 16)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # The full suite on PostgreSQL took 26-38 minutes on the release line (Dec 2026) and
+    # one run reached the old 40-minute limit after every test had passed. The limit only
+    # stops a hung job; failing tests still fail it at once.
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16
