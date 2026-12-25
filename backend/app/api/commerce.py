@@ -100,6 +100,16 @@ class ShopProductResource(Resource):
         return success(data)
 
 
+class ShopProductSampleResource(Resource):
+    def get(self, slug: str, sample_id: str):
+        from ..models import Product
+        from ..services.commerce import product_samples
+
+        require_slug(slug, "Product")
+        product = db.session.scalar(db.select(Product).where(Product.slug == slug))
+        return product_samples.serve(product, sample_id)
+
+
 class ShopCollectionListResource(Resource):
     def get(self):
         return success([c for c in catalogue.public_collections() if c["product_count"]])
@@ -700,6 +710,7 @@ class PaystackWebhookResource(Resource):
 PUBLIC_COMMERCE_ROUTES = [
     (ShopProductListResource, "/shop/products"),
     (ShopProductResource, "/shop/products/<string:slug>"),
+    (ShopProductSampleResource, "/shop/products/<string:slug>/samples/<string:sample_id>"),
     (ShopCollectionListResource, "/shop/collections"),
     (ShopCollectionResource, "/shop/collections/<string:slug>"),
     (ShopStatusResource, "/shop/status"),

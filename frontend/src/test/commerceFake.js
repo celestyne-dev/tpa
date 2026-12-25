@@ -1009,6 +1009,17 @@ export function createCommerceAdminFake(getUser) {
       ),
       uploadVersion: vi.fn(() => ok({})),
       updateFile: vi.fn(() => ok({})),
+      samples: vi.fn(() => ok([])),
+      uploadSample: vi.fn(() =>
+        ok({
+          id: 1,
+          title: "Sample",
+          format: "PDF",
+          size_bytes: 1000,
+          scan_status: "not_configured",
+        }),
+      ),
+      removeSample: vi.fn(() => ok({ removed: true })),
       fileDownloadUrl: (id, fileId, versionId) =>
         `/api/v1/admin/products/${id}/files/${fileId}/versions/${versionId}/download`,
     },

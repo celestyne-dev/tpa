@@ -58,3 +58,44 @@ class ContentImport(db.Model):
     )
 
     created_by = relationship("User", foreign_keys=[created_by_id], lazy="joined")
+
+
+SAMPLE_SCAN_STATUSES = ("not_configured", "pending", "clean", "infected", "error")
+
+
+class ProductSample(db.Model):
+    """A free, public sample of a product (an excerpt PDF, a sample chapter, an audio clip).
+
+    Deliberately separate from ``ProductFile``: samples are never part of a purchase or an
+    entitlement, and paid files are never served by the public sample address. Stored in
+    private storage under ``samples/`` and streamed only while the product is published.
+    """
+
+    __tablename__ = "product_samples"
+    __table_args__ = (
+        CheckConstraint(f"scan_status IN {SAMPLE_SCAN_STATUSES}", name="scan_status_valid"),
+        Index("ix_product_samples_product", "product_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    public_id: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(300), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    file_format: Mapped[str] = mapped_column(String(10), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    scan_status: Mapped[str] = mapped_column(String(20), default="not_configured", nullable=False)
+    scanned_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+
+    @property
+    def deliverable(self) -> bool:
+        return self.scan_status in ("not_configured", "clean")

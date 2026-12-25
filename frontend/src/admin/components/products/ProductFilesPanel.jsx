@@ -20,10 +20,39 @@ const SCAN_LABEL = {
   error: "Scan failed — not delivered",
 };
 
-function UploadForm({ onUpload, label = "Upload file", withMeta = true }) {
+const PAID_ACCEPT =
+  ".pdf,.epub,.docx,.xlsx,.zip,.mp3,.m4a,application/pdf,application/epub+zip,application/zip,audio/mpeg,audio/mp4";
+
+export function UploadForm({
+  onUpload,
+  label = "Upload file",
+  withMeta = true,
+  accept = PAID_ACCEPT,
+  hint = "Choose or drop a PDF, EPUB, Word, Excel, ZIP, MP3 or M4A file",
+  titleLabel = "Title shown to buyers",
+}) {
   const input = useRef(null);
   const [meta, setMeta] = useState({ title: "", description: "" });
   const [state, setState] = useState({ busy: false, progress: null, error: null });
+  const [chosen, setChosen] = useState("");
+  const [over, setOver] = useState(false);
+  const onDrop = (event) => {
+    event.preventDefault();
+    setOver(false);
+    const dropped = event.dataTransfer?.files;
+    if (!dropped?.length || !input.current) return;
+    if (dropped.length > 1) {
+      setState({ busy: false, progress: null, error: { message: "Drop one file at a time." } });
+      return;
+    }
+    try {
+      input.current.files = dropped;
+    } catch {
+      // Older browsers: fall back to the file chooser.
+    }
+    setChosen(dropped[0].name);
+    setState({ busy: false, progress: null, error: null });
+  };
   const submit = async (event) => {
     event.preventDefault();
     const file = input.current?.files?.[0];
@@ -36,6 +65,7 @@ function UploadForm({ onUpload, label = "Upload file", withMeta = true }) {
       await onUpload(file, withMeta ? meta : {}, (p) => setState((s) => ({ ...s, progress: p })));
       setMeta({ title: "", description: "" });
       input.current.value = "";
+      setChosen("");
       setState({ busy: false, progress: null, error: null });
     } catch (error) {
       setState({ busy: false, progress: null, error });
@@ -45,21 +75,37 @@ function UploadForm({ onUpload, label = "Upload file", withMeta = true }) {
     <form
       aria-label={label}
       onSubmit={submit}
-      className="space-y-3 rounded-xl border border-dashed border-charcoal/20 p-4"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={onDrop}
+      className={`space-y-3 rounded-xl border border-dashed p-4 ${over ? "border-sage-700 bg-sage-50" : "border-charcoal/20"}`}
     >
       <label className="block text-sm font-medium">
-        Choose a PDF, EPUB or ZIP file
+        {hint}
         <input
           ref={input}
           type="file"
-          accept=".pdf,.epub,.zip,application/pdf,application/epub+zip,application/zip"
+          accept={accept}
           className="mt-2 block w-full text-sm"
+          onChange={(e) => setChosen(e.target.files?.[0]?.name ?? "")}
         />
       </label>
+      {chosen && <p className="text-sm text-muted">Ready to upload: {chosen}</p>}
+      {state.busy && state.progress != null && (
+        <progress
+          className="w-full"
+          max={100}
+          value={state.progress}
+          aria-label="Upload progress"
+        />
+      )}
       {withMeta && (
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField
-            label="Title shown to buyers"
+            label={titleLabel}
             value={meta.title}
             placeholder="e.g. Workbook (printable PDF)"
             onChange={(e) => setMeta({ ...meta, title: e.target.value })}

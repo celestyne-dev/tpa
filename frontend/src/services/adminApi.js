@@ -334,6 +334,10 @@ export function createAdminApi({ baseURL = `${siteConfig.apiBaseUrl}/admin`, ada
       uploadVersion: (id, fileId, file, fields, onProgress) =>
         upload(`/products/${id}/files/${fileId}/versions`, file, fields, onProgress),
       updateFile: (id, fileId, body) => patch(`/products/${id}/files/${fileId}`, body),
+      samples: (id) => get(`/products/${id}/samples`),
+      uploadSample: (id, file, fields, onProgress) =>
+        upload(`/products/${id}/samples`, file, fields, onProgress),
+      removeSample: (id, sampleId) => del(`/products/${id}/samples/${sampleId}`),
       fileDownloadUrl: (id, fileId, versionId) =>
         `${baseURL}/products/${id}/files/${fileId}/versions/${versionId}/download`,
     },

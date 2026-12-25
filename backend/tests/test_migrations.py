@@ -2000,14 +2000,14 @@ def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
 
 
 def test_content_imports_migration_is_additive_and_reversible(tmp_path):
-    """a4d7e2c9b630 only adds content_imports; downgrade removes just that table."""
+    """a4d7e2c9b630 only adds content_imports and product_samples; downgrade removes just those."""
     app = _app(tmp_path, "imports.db")
     with app.app_context():
         upgrade(directory=MIGRATIONS, revision="c3e9a5f17b42")
         before = set(inspect(db.engine).get_table_names())
         upgrade(directory=MIGRATIONS, revision="a4d7e2c9b630")
         after = set(inspect(db.engine).get_table_names())
-        assert after - before == {"content_imports"}
+        assert after - before == {"content_imports", "product_samples"}
         columns = {c["name"]: c for c in inspect(db.engine).get_columns("courses")}
         assert "format" in columns and not columns["format"]["nullable"]
         db.session.execute(

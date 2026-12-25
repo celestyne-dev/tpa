@@ -111,7 +111,8 @@ describe("product management", () => {
 
   it("explains why a product cannot be published or a file was refused", async () => {
     const user = userEvent.setup();
-    renderApp("/admin/products/1", { adminApi: createFakeAdminApi() });
+    const adminApi = createFakeAdminApi();
+    renderApp("/admin/products/1", { adminApi });
     await user.click(await screen.findByRole("button", { name: "Publish" }));
     expect(
       await screen.findByText(/not ready to publish\. No deliverable files uploaded\./),
@@ -120,9 +121,18 @@ describe("product management", () => {
     expect(await screen.findByText(/Replacing a file adds a new version/)).toBeInTheDocument();
     const file = new File(["%PDF-1.4"], "workbook.pdf", { type: "application/pdf" });
     const form = screen.getByRole("form", { name: "Upload a new file" });
-    await user.upload(within(form).getByLabelText("Choose a PDF, EPUB or ZIP file"), file);
+    await user.upload(within(form).getByLabelText(/Choose or drop a PDF/), file);
+    expect(within(form).getByText("Ready to upload: workbook.pdf")).toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "Upload a new file" }));
     expect(await screen.findByText(/active content \(JavaScript\)/)).toBeInTheDocument();
+    // Free samples are a separate, clearly labelled list.
+    const samples = screen.getByRole("form", { name: "Upload sample" });
+    await user.upload(
+      within(samples).getByLabelText(/PDF, EPUB, MP3 or M4A sample/),
+      new File(["%PDF-1.4"], "excerpt.pdf", { type: "application/pdf" }),
+    );
+    await user.click(within(samples).getByRole("button", { name: "Upload sample" }));
+    await waitFor(() => expect(adminApi.products.uploadSample).toHaveBeenCalled());
   });
 });
 

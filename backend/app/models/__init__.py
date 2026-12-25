@@ -84,7 +84,7 @@ from .customer import (
     Entitlement,
     EntitlementEvent,
 )
-from .imports import ContentImport
+from .imports import ContentImport, ProductSample
 from .memberships import (
     CustomerSubscription,
     MembershipGrant,
@@ -264,6 +264,7 @@ __all__ = [
     "MediaVariant",
     "PublishJob",
     "ContentImport",
+    "ProductSample",
     "Redirect",
     "SocialAccount",
     "SocialImport",

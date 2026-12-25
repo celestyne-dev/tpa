@@ -13,6 +13,7 @@ import { CheckboxField, SelectField, TextAreaField, TextField } from "../compone
 import { ImageChooser } from "../components/media/ImageChooser";
 import { useNotify } from "../components/notifyContext";
 import { ProductFilesPanel } from "../components/products/ProductFilesPanel";
+import { ProductSamplesPanel } from "../components/products/ProductSamplesPanel";
 import { ProductPricingPanel } from "../components/products/ProductPricingPanel";
 import {
   RelatedResourcesEditor,
@@ -767,6 +768,9 @@ export function ProductEditorPage() {
           ) : (
             <p className="text-sm text-muted">Loading files…</p>
           ))}
+        {tab === "files" && !product.is_bundle && (
+          <ProductSamplesPanel productId={product.id} canManage={can.files} />
+        )}
         {tab === "pricing" && (
           <ProductPricingPanel
             product={product}
