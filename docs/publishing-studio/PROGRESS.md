@@ -12,7 +12,7 @@ Single source of truth for the 2027 publishing modernisation. Update after each 
 
 **Live production (baseline for phase 2):** commit `dfd52b8710e70794a6328067236cbe1dbcbcfba3`,
 checkout `/var/www/tpa-production-studio-dfd52b8`, systemd drop-in
-`zzzz-90-publishing-studio.conf` on `tpa-production-api` and `tpa-publish-worker`, database
+override `"z" × 64 + "-publishing-studio.conf"` (recorded in `/etc/tpa-studio/production.state`) on `tpa-production-api` and `tpa-publish-worker`, database
 `a4d7e2c9b630`, release `/var/www/tpa-production-site/releases/20261225-123251-job218`.
 The previous checkout `/var/www/tpa-production-seo-c4a4387` is kept. Staging is left as it
 is (database `a4d7e2c9b630`, behind HTTP Basic authentication). Claude deploys nothing.
@@ -138,7 +138,7 @@ exports of such courses).
   placeholders, save as template) and `components/learningPaths` (prerendered directory and
   path, canonical and ItemList structured data, noindex while empty, 404, sign-in to start).
 - Deployment scripts: ShellCheck clean; simulated production (PR #24 layout, checkout owned
-  by the service user, `zzzz-90` drop-in, separate `.env`/`.worker.env`, quoted and
+  by the service user, the 64-character Phase 1 override and its state record, a GitHub-style remote, separate `.env`/`.worker.env`, quoted and
   whitespace-padded values): full deployment, rollback to `dfd52b8`, automatic restore after
   a failed build, pre-check refusal with nothing changed.
 - Known unrelated flakes: `test_social_publishing.py::test_pinterest_oauth_…` (one of two
