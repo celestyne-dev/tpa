@@ -7,10 +7,11 @@ Single source of truth for the 2027 publishing modernisation. Update after each 
 | Branch | Base | PR | State |
 | --- | --- | --- | --- |
 | `claude/tpa-phase0-baseline` | `main` | #23 | **Merged** with a merge commit: `main` = `d78fe78` (parents `8884ba5`, `115fdca`); `c4a4387` is an ancestor. |
-| `claude/tpa-publishing-studio` | `main` | #24 | This work. **Do not merge** until the owner has tested it on staging and approved. |
+| `claude/tpa-publishing-studio` | `main` | #24 | This work. The owner approved merging it and deploying straight to production (2026-12-25). |
 
 Production: `c4a4387` + server-only `site_builder.py` fix. Database revision on staging and
-production: `c3e9a5f17b42`. Nothing has been deployed or migrated by Claude.
+production: `c3e9a5f17b42`. Staging was migrated to `a4d7e2c9b630` by the owner's staging
+run (code and release restored afterwards; staging stays as is). Claude deploys nothing.
 
 ## Completed milestones
 
@@ -98,9 +99,13 @@ Single head `a4d7e2c9b630`. Not run on staging or production.
 
 ## Known issues / decisions
 
-- **Pillow GHSA-rr9w-vmjp-9cg9** (no fixed release): unreachable here (no ImageMath, TIFF
-  refused before decoding), pinned by tests; the dependency check stays red until Pillow
-  ships a fix. Not suppressed.
+- **Pillow 13.0.0 — CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9, no fixed release (13.0.0 is
+  the latest).** The flaw is in ImageMath's integer divide/modulo (`INT32_MIN / -1` crashes
+  the process). Residual risk here is low: the application never uses ImageMath (enforced
+  by `test_application_code_never_uses_pillow_imagemath`) and TIFF uploads are refused
+  before decoding, so a crafted image can't reach the vulnerable code. The CI dependency
+  check stays red on purpose (not suppressed) until Pillow publishes a fix; then bump the
+  pin and re-run CI.
 - `mode: update` imports (changing existing records) stay refused on purpose, so learner
   progress, live pages and prices are never overwritten by a package.
 - Audio playback uses the download grants: each play is a "delivery" and counts once per
@@ -115,9 +120,8 @@ Single head `a4d7e2c9b630`. Not run on staging or production.
 
 ## Outstanding
 
-1. Owner: deploy to staging with `deploy/publishing-studio/staging-deploy.sh`, test (see
-   DEPLOYMENT.md), then approve and merge PR #24 (merge commit), then production with
-   `production-deploy.sh`.
+1. Owner: run the SHA-pinned production command from the final PR #24 comment (see
+   DEPLOYMENT.md), then the CMS checks.
 2. Learning paths (design first: path → ordered courses, progress derived from existing
    enrolments, no automatic access).
 3. Saved content templates in the CMS; newsletter Markdown export.

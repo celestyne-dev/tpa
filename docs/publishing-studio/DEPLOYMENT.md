@@ -1,38 +1,20 @@
-# Publishing Studio — deployment (staging, then production) and rollback
+# Publishing Studio — production deployment and rollback
 
-**Nothing here has been run.** Claude did not deploy, migrate, restart services or touch
-either database. The owner runs these on the VPS, staging first, and merges PR #24 only
-after testing staging.
+**Nothing here has been run by Claude.** The owner approved deploying straight to
+production (2026-12-25) after the staging run, which completed migration, backend switch,
+API/Studio checks, compile, prerender and release, and was rolled back automatically only
+because the staging site is behind HTTP Basic authentication. Staging (database at
+`a4d7e2c9b630`, Basic auth, configuration) is left as it is.
 
-| Script (copy and paste as root) | What it does |
+| Script | Use |
 | --- | --- |
-| [`deploy/publishing-studio/staging-deploy.sh`](../../deploy/publishing-studio/staging-deploy.sh) | Deploys `origin/claude/tpa-publishing-studio` to staging (`tpa-staging-api`, port 8100) |
-| [`deploy/publishing-studio/production-deploy.sh`](../../deploy/publishing-studio/production-deploy.sh) | Deploys `origin/main` to production (`tpa-production-api`, `tpa-publish-worker`, port 8101) — only the tree that was tested on staging |
-| [`deploy/publishing-studio/rollback-publishing-studio.sh`](../../deploy/publishing-studio/rollback-publishing-studio.sh) | Rolls either environment back (`TARGET=staging` or `TARGET=production`) |
+| [`deploy/publishing-studio/production-deploy.sh`](../../deploy/publishing-studio/production-deploy.sh) | The production deployment (one command; SHA-pinned block in the final PR #24 comment) |
+| [`deploy/publishing-studio/rollback-publishing-studio.sh`](../../deploy/publishing-studio/rollback-publishing-studio.sh) | Code + frontend rollback (`TARGET=production`); never touches the database |
+| `deploy/publishing-studio/staging-deploy.sh` | Historical (the staging run). Do not run again. |
 
-### SHA-pinned staging commands (Hostinger VPS terminal)
-
-Use the commit SHA and script checksums given in the latest PR #24 comment. The scripts are
-taken from git at that exact commit (not from a branch that could move):
-
-```bash
-sudo -i
-SHA=<commit SHA from the PR #24 comment>
-REPO=$(git -C "$(systemctl show -p WorkingDirectory --value tpa-staging-api)" rev-parse --show-toplevel)
-git -C "$REPO" fetch --quiet origin claude/tpa-publishing-studio
-git -C "$REPO" merge-base --is-ancestor "$SHA" origin/claude/tpa-publishing-studio && echo "commit OK"
-git -C "$REPO" show "$SHA:deploy/publishing-studio/staging-deploy.sh" > /root/tpa-staging-deploy-${SHA:0:7}.sh
-git -C "$REPO" show "$SHA:deploy/publishing-studio/rollback-publishing-studio.sh" > /root/tpa-rollback-${SHA:0:7}.sh
-sha256sum /root/tpa-staging-deploy-${SHA:0:7}.sh /root/tpa-rollback-${SHA:0:7}.sh   # compare with the PR comment
-REF=$SHA EXPECTED_SHA=$SHA bash /root/tpa-staging-deploy-${SHA:0:7}.sh
-```
-
-If anything fails, the script reverts by itself. To roll back later:
-`TARGET=staging bash /root/tpa-rollback-${SHA:0:7}.sh`.
-
-Production (only after staging approval and the PR #24 merge) uses the same pattern with
-`production-deploy.sh` and `REF=origin/main`; it refuses any tree other than the one
-recorded for staging.
+The command block fetches `main` into the existing production checkout (as its owner, or
+with a per-command `safe.directory`), extracts the script **from the approved commit**,
+verifies its SHA-256 and runs it with `APPROVED_SHA=<merged commit> CONFIRM=yes`.
 
 ## What changes
 
