@@ -176,6 +176,8 @@ export function createAdminApi({ baseURL = `${siteConfig.apiBaseUrl}/admin`, ada
       articleExportUrl: (id, format = "markdown") =>
         `${baseURL}/articles/${id}/export?format=${encodeURIComponent(format)}`,
       duplicateArticle: (id) => post(`/articles/${id}/duplicate`),
+      courseExportUrl: (id) => `${baseURL}/courses/${id}/export`,
+      productExportUrl: (id) => `${baseURL}/products/${id}/export`,
       bulkCheck: (items) => post("/bulk-publish/check", { items }),
       bulkPublish: (items, publishAt) =>
         post("/bulk-publish", {

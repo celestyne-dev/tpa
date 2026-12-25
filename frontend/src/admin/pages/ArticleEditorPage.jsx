@@ -431,6 +431,18 @@ export function ArticleEditorPage({ contentType = "article" }) {
                 Export
               </a>
             )}
+            {!isNew && kind.key === "quotes" && (
+              <a
+                href={api.imports.articleExportUrl(id, "csv")}
+                download
+                data-allow-unsaved
+                className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-sage-800 hover:bg-sage-50"
+                title="Download the quotes as CSV (re-importable)"
+              >
+                <Download aria-hidden className="size-4" />
+                CSV
+              </a>
+            )}
             {!isNew && can("articles.create") && (
               <Button variant="ghost" size="sm" onClick={duplicate} disabled={busy || dirty}>
                 <Copy aria-hidden />

@@ -155,9 +155,17 @@ class ArticleExportResource(Resource):
 
         article = article_admin.get_article_for(article_id, current_user)
         fmt = request.args.get("format", "markdown")
-        if fmt not in ("markdown", "json"):
-            raise ValidationError("format must be markdown or json.")
-        filename, mime, content = article_export(article, fmt)
+        if fmt not in ("markdown", "json", "csv"):
+            raise ValidationError("format must be markdown, json or csv.")
+        if fmt == "csv":
+            if article.content_type != "quotes":
+                raise ValidationError("CSV exports are for quote collections.")
+            from ...services.imports.exports import quotes_csv
+
+            filename, content = quotes_csv(article)
+            mime = "text/csv; charset=utf-8"
+        else:
+            filename, mime, content = article_export(article, fmt)
         audit_service.record(
             "article.exported", "article", article.id, actor=current_user, details={"format": fmt}
         )
@@ -165,6 +173,39 @@ class ArticleExportResource(Resource):
         response = Response(content, mimetype=mime)
         response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response
+
+
+def _attachment(filename: str, data, mime: str) -> Response:
+    response = Response(data, mimetype=mime)
+    response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+class CourseExportResource(Resource):
+    @require_permission(P.COURSES_EDIT)
+    def get(self, course_id: int):
+        from ...services.courses import admin as course_admin
+        from ...services.imports.exports import programme_export
+
+        course = course_admin.get_course(course_id)
+        filename, data = programme_export(course)
+        audit_service.record("course.exported", "course", course.id, actor=current_user)
+        db.session.commit()
+        return _attachment(filename, data, "application/zip")
+
+
+class ProductExportResource(Resource):
+    @require_permission(P.PRODUCTS_EDIT)
+    def get(self, product_id: int):
+        from ...services.commerce import product_admin
+        from ...services.imports.exports import product_export
+
+        product = product_admin.get_product(product_id)
+        filename, data = product_export(product, current_user)
+        audit_service.record("product.exported", "product", product.id, actor=current_user)
+        db.session.commit()
+        return _attachment(filename, data, "application/zip")
 
 
 class ArticleDuplicateResource(Resource):
@@ -213,4 +254,6 @@ IMPORT_ROUTES = [
     (ImportUndoResource, "/admin/imports/<int:import_id>/undo"),
     (ArticleExportResource, "/admin/articles/<int:article_id>/export"),
     (ArticleDuplicateResource, "/admin/articles/<int:article_id>/duplicate"),
+    (CourseExportResource, "/admin/courses/<int:course_id>/export"),
+    (ProductExportResource, "/admin/products/<int:product_id>/export"),
 ]

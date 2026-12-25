@@ -638,9 +638,48 @@ def from_blocks(blocks: list[dict[str, Any]], *, media_path: Callable[[int], str
                     line += f" — {item['publisher']}"
                 items.append(line)
             parts.append("## Sources\n\n" + "\n".join(items))
+        elif kind == "key_points":
+            head = f"title: {block['title']}\n" if block.get("title") else ""
+            items = "\n".join(f"- {i}" for i in block.get("items", []))
+            parts.append(f"::: key_points\n{head}{items}\n:::")
+        elif kind == "example":
+            lines = [f"title: {block['title']}"]
+            if block.get("variant", "example") != "example":
+                lines.append(f"variant: {block['variant']}")
+            parts.append("::: example\n" + "\n".join(lines) + f"\n{block['text']}\n:::")
+        elif kind == "exercise":
+            lines = [f"id: {block['id']}"]
+            if block.get("title"):
+                lines.append(f"title: {block['title']}")
+            lines.append(f"prompt: {block['prompt']}")
+            lines.append(f"required: {'true' if block.get('required') else 'false'}")
+            if block.get("allow_response", True) is False:
+                lines.append("allow_response: false")
+            parts.append("::: exercise\n" + "\n".join(lines) + "\n:::")
+        elif kind == "checklist":
+            lines = []
+            if block.get("title"):
+                lines.append(f"title: {block['title']}")
+            if block.get("required"):
+                lines.append("required: true")
+            items = [i["text"] if isinstance(i, dict) else i for i in block.get("items", [])]
+            lines += [f"- [ ] {i}" for i in items]
+            parts.append("::: checklist\n" + "\n".join(lines) + "\n:::")
+        elif kind == "further_reading":
+            lines = [f"title: {block['title']}"] if block.get("title") else []
+            for i in block.get("items", []):
+                note = f" — {i['note']}" if i.get("note") else ""
+                lines.append(f"- [{i['label']}]({i['href']}){note}")
+            parts.append("::: further_reading\n" + "\n".join(lines) + "\n:::")
+        elif kind == "download":
+            lines = [f"file_id: {block['file_id']}"]
+            for key in ("title", "description"):
+                if block.get(key):
+                    lines.append(f"{key}: {block[key]}")
+            parts.append("::: download\n" + "\n".join(lines) + "\n:::")
         elif kind in ("related", "gallery"):
             # No Markdown form: kept in the JSON export (and listed in front matter).
             continue
-        else:  # lesson-only blocks never appear in articles
+        else:
             continue
     return "\n\n".join(parts) + ("\n" if parts else "")
