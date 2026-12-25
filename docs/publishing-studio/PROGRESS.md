@@ -83,8 +83,10 @@ exports of such courses).
 - Frontend: `PublishingStudio.test.jsx` (12), `AudioLesson.test.jsx`,
   `CourseFormatLabels.test.jsx`, newsletter draft recovery, product samples; full suite 773
   passing; lint 0 errors (10 pre-existing warnings); Prettier clean.
-- Deployment scripts: `bash -n` and ShellCheck clean; staging script and rollback exercised
-  end to end against a simulated systemd/PostgreSQL layout (not against the VPS).
+- Deployment scripts: ShellCheck clean; against a simulated systemd/PostgreSQL/nginx layout
+  (not the VPS): full staging deployment incl. release switch, rollback (backend + release),
+  automatic revert on a readable protected file, refusal when both environments reach the
+  same database through different URLs, and the explicit staging prerender API.
 
 ## Database migrations
 

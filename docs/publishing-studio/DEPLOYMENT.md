@@ -10,10 +10,29 @@ after testing staging.
 | [`deploy/publishing-studio/production-deploy.sh`](../../deploy/publishing-studio/production-deploy.sh) | Deploys `origin/main` to production (`tpa-production-api`, `tpa-publish-worker`, port 8101) — only the tree that was tested on staging |
 | [`deploy/publishing-studio/rollback-publishing-studio.sh`](../../deploy/publishing-studio/rollback-publishing-studio.sh) | Rolls either environment back (`TARGET=staging` or `TARGET=production`) |
 
-Open a script on GitHub, press **Raw**, copy everything, then on the VPS run `sudo -i` and
-paste. Optional before pasting: `EXPECTED_SHA=<sha from the PR #24 comment>` pins the
-commit. The scripts stop at the first problem and ask for `YES` before the deployment, the
-migration and (production) the final go-ahead.
+### SHA-pinned staging commands (Hostinger VPS terminal)
+
+Use the commit SHA and script checksums given in the latest PR #24 comment. The scripts are
+taken from git at that exact commit (not from a branch that could move):
+
+```bash
+sudo -i
+SHA=<commit SHA from the PR #24 comment>
+REPO=$(git -C "$(systemctl show -p WorkingDirectory --value tpa-staging-api)" rev-parse --show-toplevel)
+git -C "$REPO" fetch --quiet origin claude/tpa-publishing-studio
+git -C "$REPO" merge-base --is-ancestor "$SHA" origin/claude/tpa-publishing-studio && echo "commit OK"
+git -C "$REPO" show "$SHA:deploy/publishing-studio/staging-deploy.sh" > /root/tpa-staging-deploy-${SHA:0:7}.sh
+git -C "$REPO" show "$SHA:deploy/publishing-studio/rollback-publishing-studio.sh" > /root/tpa-rollback-${SHA:0:7}.sh
+sha256sum /root/tpa-staging-deploy-${SHA:0:7}.sh /root/tpa-rollback-${SHA:0:7}.sh   # compare with the PR comment
+REF=$SHA EXPECTED_SHA=$SHA bash /root/tpa-staging-deploy-${SHA:0:7}.sh
+```
+
+If anything fails, the script reverts by itself. To roll back later:
+`TARGET=staging bash /root/tpa-rollback-${SHA:0:7}.sh`.
+
+Production (only after staging approval and the PR #24 merge) uses the same pattern with
+`production-deploy.sh` and `REF=origin/main`; it refuses any tree other than the one
+recorded for staging.
 
 ## What changes
 
@@ -27,30 +46,50 @@ migration and (production) the final go-ahead.
 
 ## How the scripts work
 
-1. **Discover, don't assume.** The checkout, environment file, virtualenv and owner are read
-   from the systemd units; every `tpa-*` service running from that checkout (API, publish
-   worker, timer services) moves with it. `/var/www/tpa` is never assumed.
-2. **Refuse unsafe states**: staging and production sharing a checkout, database, media
-   root, product-files root or site link; a database not at `c3e9a5f17b42`; a commit
-   without the migration. Production additionally refuses unless `origin/main` has exactly
-   the file tree deployed to staging (recorded in `/etc/tpa-studio/staging.state`) and the
-   staging commit is part of `main` (PR #24 merged).
-3. **Back up** to `/var/backups/tpa-studio-<env>-<time>/`: `pg_dump` (checked readable), the
-   environment file, old commit, uncommitted diff, `site_builder.py` hash, media and
-   product-file archives, unit definitions, the live site release.
-4. **New checkout** `/var/www/tpa-<env>-studio-<sha7>` cloned from the old one; the old
-   directory (with production's server-only fix) is not modified and is the rollback. New
-   virtualenv, `npm ci` and a test build before anything is switched.
-5. **New environment file** `/etc/tpa-studio/<env>-<sha7>.env` (mode 600): a copy of the
-   live one with `FRONTEND_DIR` moved to the new checkout; data paths that defaulted to the
-   old checkout are pinned, so media, product files and site releases stay where they are.
-6. **Migrate** (additive) from the new code, then **switch** with systemd drop-ins
-   (`/etc/systemd/system/<unit>.d/50-publishing-studio.conf`: working directory, environment
-   file, `ExecStart` with the new paths). Every new path is verified before any drop-in is
-   written.
-7. **Smoke test**: API health (the code switch is reverted automatically if it fails), unit
-   states, public pages, `/redirects.json` and `/prerender-manifest.json` (expect 403),
-   release permissions (directories 755, files 644).
+Order: checks → backups → new checkout → migrate → switch backend → health → build and
+prerender with the new code against this environment's new API → atomic frontend release
+→ public verification. The old backend never has to render the new frontend, and the new
+frontend is never prerendered against the old schema or the other environment.
+
+1. **Discover and prove isolation.** Checkout, environment file, virtualenv, service users
+   and every `tpa-*` unit running from the checkout (API, publish worker, timer services)
+   are read from systemd; the API must bind its own port (8100 staging, 8101 production).
+   Isolation is proven, not assumed: databases are compared by **server identity** (the
+   PostgreSQL instance's start time and port, plus the database name, so `localhost`,
+   `127.0.0.1` and a socket all resolve the same), and the effective media, product-file,
+   upload, release and `current` paths of both environments must not overlap. `current`
+   must be `<site>/current` pointing into `<site>/releases`; product files must not sit under
+   a public directory or any nginx `root`; the build user must be able to write releases.
+2. **Back up** database (`pg_dump`, verified), environment file (+ checksum), old commit,
+   uncommitted diff, `site_builder.py` hash, media and product-file archives, unit files and
+   the live release path.
+3. **New checkout** `/var/www/tpa-<env>-studio-<sha7>`; the old directory (with production's
+   server-only fix) is untouched. Untracked frontend setting files (`frontend/.env*`, e.g.
+   `VITE_SITE_URL`, indexing) are carried over so each environment keeps its own public
+   settings. New virtualenv; `npm ci` and a compile check (client + SSR, no prerender).
+4. **New environment file** `/etc/tpa-studio/<env>-<sha7>.env` (600): the live one with
+   `FRONTEND_DIR` → new checkout, data paths pinned to where they are today, and
+   **`PUBLISH_API_URL` set explicitly**: staging `http://127.0.0.1:8100/api/v1`, production
+   `http://127.0.0.1:8101/api/v1` (the build passes it to the prerenderer as
+   `PRERENDER_API_URL`).
+5. **Migrate** (additive; the old code keeps working on the new schema).
+6. **Switch the backend** with systemd drop-ins (working directory, environment file,
+   `ExecStart`; `User=` and permissions unchanged), then require API health and the Studio
+   endpoint (401/403 when signed out).
+7. **Release the frontend** through the existing publishing pipeline: a build job runs as
+   the worker's user with the new code — build, prerender against the new API, copy to
+   `<site>/releases/<release>`, `normalise_release_permissions()` (755/644), atomic rename of
+   `current`.
+8. **Verify** release permissions; the release contains the Studio; the public home page
+   references the new release's script (proves nginx serves it); `/`, `/articles`,
+   `/courses`, `/shop`, `/sitemap.xml`, `/robots.txt`, `/api/v1/health` answer 200;
+   `/redirects.json`, `/prerender-manifest.json`, `/.env`, `/backend/.env`, `/frontend/.env`,
+   `/.git/HEAD` are not readable; the Studio API refuses anonymous visitors.
+   **Any failure after the switch reverts automatically**: drop-ins removed, units
+   restarted on the old code, `current` pointed back at the previous release.
+
+Secrets are never printed: database credentials reach `psql`/`pg_dump` through libpq
+environment variables, not command lines or output.
 
 ## Test on staging before approving PR #24
 
@@ -78,15 +117,17 @@ In the staging CMS (**Content › Publishing Studio**):
 ```bash
 sudo -i
 TARGET=staging        # or production
-# paste deploy/publishing-studio/rollback-publishing-studio.sh
+bash /root/tpa-rollback-<sha7>.sh     # or paste deploy/publishing-studio/rollback-publishing-studio.sh
 ```
 
-It removes the drop-ins and restarts the units on the old checkout (always safe: the old
-code ignores the new tables and column), then asks whether to downgrade the database to
-`c3e9a5f17b42` (drops `content_imports`, `product_samples`, `courses.format`; import
-history, sample records and course formats are lost, imported drafts stay) or restore the
-pre-deployment dump, and whether to point the site back at the previous release. Media and
-product files are never moved by the deployment; archives are in the backup folder.
+It removes the drop-ins and restarts the units on the old checkout, so the **previous
+backend configuration** (unit files and the original environment file, verified against
+its backup checksum) is in force again; points `<site>/current` back at the **previous
+release** recorded before deploying (atomic rename) and checks the public site serves it;
+then asks whether to downgrade the database to `c3e9a5f17b42` (drops `content_imports`,
+`product_samples`, `courses.format`) or restore the pre-deployment dump. The old code works
+with the migrated schema, so the database step is optional. Media and product files are
+never moved.
 
 Roll back if: API health fails, public pages, redirects or the sitemap regress, learners
 can't open lessons, premium downloads fail, a site build fails, or a release has wrong
