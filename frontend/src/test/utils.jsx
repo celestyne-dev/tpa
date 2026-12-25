@@ -95,6 +95,8 @@ export function createFakeApi(overrides = {}) {
     }),
     getMediaKit: vi.fn(async () => notFound("The media kit has not been published yet.")),
     getAuthors: vi.fn(async () => ({ data: [] })),
+    getLearningPaths: vi.fn(async () => ({ data: [], meta: { total: 0 } })),
+    getLearningPath: vi.fn(async () => notFound("Learning path not found.")),
     getAuthor: vi.fn(async () => notFound("Author not found.")),
     search: vi.fn(async ({ q, page = 1 } = {}) => {
       const terms = String(q ?? "")

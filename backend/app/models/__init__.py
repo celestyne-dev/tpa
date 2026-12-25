@@ -85,6 +85,12 @@ from .customer import (
     EntitlementEvent,
 )
 from .imports import ContentImport, ProductSample
+from .learning_paths import (
+    ContentTemplate,
+    LearningPath,
+    LearningPathEnrollment,
+    LearningPathItem,
+)
 from .memberships import (
     CustomerSubscription,
     MembershipGrant,
@@ -264,6 +270,10 @@ __all__ = [
     "MediaVariant",
     "PublishJob",
     "ContentImport",
+    "ContentTemplate",
+    "LearningPath",
+    "LearningPathEnrollment",
+    "LearningPathItem",
     "ProductSample",
     "Redirect",
     "SocialAccount",

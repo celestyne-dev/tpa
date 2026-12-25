@@ -1,0 +1,14 @@
+{
+  "schema": "tpa.learning-path/1",
+  "title": "Foundations of Positive Thinking",
+  "slug": "foundations-of-positive-thinking",
+  "summary": "Three programmes in a recommended order.",
+  "level": "beginner",
+  "order_mode": "recommended",
+  "objectives": ["Keep a daily reflection habit for three weeks"],
+  "stages": [{"key": "foundations", "title": "Foundations"}],
+  "programmes": [
+    {"course": "replace-with-an-existing-course-slug", "stage": "foundations", "required": true}
+  ],
+  "description_markdown": "Write the full description here."
+}

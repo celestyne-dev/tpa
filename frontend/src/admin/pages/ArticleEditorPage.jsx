@@ -40,6 +40,7 @@ import { useAdminQuery } from "../hooks/useAdminQuery";
 import { useAutosave } from "../hooks/useAutosave";
 import { usePermissions } from "../hooks/usePermissions";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { SaveAsTemplateButton } from "./templates/SaveAsTemplateButton";
 
 const EMPTY = {
   title: "",
@@ -442,6 +443,13 @@ export function ArticleEditorPage({ contentType = "article" }) {
                 <Download aria-hidden className="size-4" />
                 CSV
               </a>
+            )}
+            {!isNew && can("articles.create") && (
+              <SaveAsTemplateButton
+                sourceType="article"
+                sourceId={Number(id)}
+                defaultName={form.title}
+              />
             )}
             {!isNew && can("articles.create") && (
               <Button variant="ghost" size="sm" onClick={duplicate} disabled={busy || dirty}>

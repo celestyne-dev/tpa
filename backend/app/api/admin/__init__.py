@@ -8,6 +8,7 @@ from . import (
     content,
     courses,
     imports,
+    learning_paths,
     media,
     memberships,
     newsletter,
@@ -18,6 +19,7 @@ from . import (
     site,
     social,
     storage,
+    templates,
 )
 
 ADMIN_ROUTES = [
@@ -157,6 +159,8 @@ ADMIN_ROUTES = [
     *social.SOCIAL_ROUTES,
     *storage.STORAGE_ROUTES,
     *courses.COURSE_ADMIN_ROUTES,
+    *learning_paths.LEARNING_PATH_ADMIN_ROUTES,
+    *templates.TEMPLATE_ADMIN_ROUTES,
     *assignments.ASSIGNMENT_ADMIN_ROUTES,
     *question_banks.QUESTION_BANK_ROUTES,
     *memberships.MEMBERSHIP_ADMIN_ROUTES,

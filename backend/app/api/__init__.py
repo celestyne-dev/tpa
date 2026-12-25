@@ -72,6 +72,12 @@ from .courses import COURSE_PRIVATE_PREFIXES, PUBLIC_COURSE_ROUTES  # noqa: E402
 for resource, path in PUBLIC_COURSE_ROUTES:
     api.add_resource(resource, path, endpoint=f"course_{resource.__name__.lower()}")
 
+# ---- Learning paths (Publishing Studio phase 2) -----------------------------------
+from .learning_paths import PUBLIC_LEARNING_PATH_ROUTES  # noqa: E402
+
+for resource, path in PUBLIC_LEARNING_PATH_ROUTES:
+    api.add_resource(resource, path, endpoint=f"learning_path_{resource.__name__.lower()}")
+
 # ---- Membership plans (Batch 10.1: published plans; no billing yet) ------------------
 from .memberships import PUBLIC_MEMBERSHIP_ROUTES  # noqa: E402
 

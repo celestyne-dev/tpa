@@ -242,6 +242,7 @@ const [
   coursesRes,
   authorsRes,
   quoteCollections,
+  learningPathsRes,
 ] = await Promise.all([
   api.getTopics(),
   fetchAllArticles(),
@@ -253,6 +254,7 @@ const [
   api.getCourses(),
   api.getAuthors(),
   fetchAllQuotes(),
+  api.getLearningPaths(),
 ]);
 const topics = topicsRes.data;
 const authors = authorsRes.data;
@@ -285,6 +287,9 @@ const pages = [
   ...collectionsRes.data.map((c) => ({ path: routes.collection(c.slug) })),
   // Published course pages (marketing content and syllabus titles; never lesson content).
   ...coursesRes.data.map((c) => ({ path: routes.course(c.slug) })),
+  // Learning paths: the directory (noindex while empty) and each published path.
+  { path: routes.learningPaths },
+  ...learningPathsRes.data.map((p) => ({ path: routes.learningPath(p.slug) })),
   // Policy pages not yet published in the CMS: their built-in drafts render with
   // "noindex" (a published one is rendered above, as a CMS page).
   ...policyPages.filter((p) => !cmsPaths.has(p.path)).map((p) => ({ path: p.path })),
@@ -396,6 +401,7 @@ await writeFile(
       cmsPages: cmsPagesRes.data.map((p) => p.path),
       products: productsRes.data.map((p) => routes.product(p.slug)),
       courses: coursesRes.data.map((c) => routes.course(c.slug)),
+      learningPaths: learningPathsRes.data.map((p) => routes.learningPath(p.slug)),
       pages: manifest,
     },
     null,

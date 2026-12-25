@@ -21,6 +21,8 @@ const KIND_HELP = {
   newsletter:
     "One edition as Markdown with front matter (subject, preview text, featured articles, products, quotes, buttons). Saved as a draft; it is never approved, scheduled or sent by an import.",
   page: "One page as Markdown with front matter (title, slug, SEO, FAQ). Created as a new draft page; built-in, legal and existing pages are never replaced.",
+  learning_path:
+    "One path as Markdown with front matter (or JSON, or a ZIP with its images). Programmes are referenced by slug and must already exist; the path is a draft and nobody is enrolled.",
   quotes:
     "A CSV or JSON of quotes or affirmations (or a ZIP with images). Each collection is a draft with indexing off; unverified attributions are flagged.",
 };
@@ -30,6 +32,7 @@ const RECORD_LINKS = {
   product: (r) => `/admin/products/${r.id}`,
   newsletter: (r) => `/admin/newsletters/${r.id}`,
   page: (r) => `/admin/pages/${r.id}`,
+  learning_path: (r) => `/admin/learning-paths/${r.id}`,
 };
 const RECORD_LABELS = {
   article: "Article",
@@ -37,6 +40,7 @@ const RECORD_LABELS = {
   product: "Product",
   newsletter: "Newsletter",
   page: "Page",
+  learning_path: "Learning path",
   media: "Image",
 };
 

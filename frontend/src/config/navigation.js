@@ -50,6 +50,8 @@ export const routes = {
   courses: "/courses",
   membership: "/membership",
   course: (slug) => `/courses/${slug}`,
+  learningPaths: "/learning-paths",
+  learningPath: (slug) => `/learning-paths/${slug}`,
   learn: (courseSlug, lessonSlug) =>
     lessonSlug ? `/learn/${courseSlug}/${lessonSlug}` : `/learn/${courseSlug}`,
   accountLearning: "/account/learning",
@@ -123,6 +125,7 @@ export const footerNav = [
     items: [
       { label: "Shop", href: routes.shop },
       { label: "Courses", href: routes.courses },
+      { label: "Learning Paths", href: routes.learningPaths },
       { label: "Resource Library", href: routes.resources },
       { label: "Free Resources", href: routes.freeResources },
       { label: "The Positive Reset Newsletter", href: routes.newsletter },

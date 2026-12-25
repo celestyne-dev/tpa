@@ -18,6 +18,7 @@ import { SendingModeNotice } from "../../components/SendingModeNotice";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useAdminQuery } from "../../hooks/useAdminQuery";
 import { useLocalDraft } from "../../hooks/useLocalDraft";
+import { SaveAsTemplateButton } from "../templates/SaveAsTemplateButton";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 
@@ -267,6 +268,13 @@ function CampaignEditor({ data, setData }) {
             <Button variant="outline" onClick={showPreview}>
               <Eye aria-hidden className="size-4" /> Preview
             </Button>
+            {can("newsletters.create") && (
+              <SaveAsTemplateButton
+                sourceType="newsletter"
+                sourceId={data.id}
+                defaultName={data.name}
+              />
+            )}
             {editable && (
               <Button onClick={save} disabled={!dirty}>
                 Save draft

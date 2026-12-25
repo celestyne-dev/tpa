@@ -940,6 +940,7 @@ def sitemap_entries() -> list[dict[str, Any]]:
             )
     entries.extend(_shop_entries(excluded))
     entries.extend(_course_entries(excluded))
+    entries.extend(_learning_path_entries(excluded))
     return entries
 
 
@@ -1015,6 +1016,42 @@ def _course_entries(excluded: set[str]) -> list[dict[str, Any]]:
                 "priority": 0.7,
                 "changefreq": "weekly",
                 "lastmod": iso(course.updated_at),
+                "images": images,
+            }
+        )
+    return entries
+
+
+def _learning_path_entries(excluded: set[str]) -> list[dict[str, Any]]:
+    """Published, indexable learning paths, plus the directory once one exists."""
+    from ..models import LearningPath
+
+    paths = db.session.scalars(
+        select(LearningPath).where(
+            LearningPath.status == "published", LearningPath.noindex.is_(False)
+        )
+    ).all()
+    entries = []
+    if paths and "/learning-paths" not in excluded:
+        entries.append(
+            {"type": "page", "path": "/learning-paths", "priority": 0.6, "changefreq": "weekly"}
+        )
+    for path in paths:
+        url = f"/learning-paths/{path.slug}"
+        if url in excluded:
+            continue
+        images = []
+        asset = db.session.get(MediaAsset, path.cover_media_id) if path.cover_media_id else None
+        if asset is not None and asset.visibility == "public" and asset.status != "archived":
+            image = asset.as_image() or {}
+            images.append({"loc": _absolute(image.get("src") or asset.public_url)})
+        entries.append(
+            {
+                "type": "learning_path",
+                "path": url,
+                "priority": 0.7,
+                "changefreq": "weekly",
+                "lastmod": iso(path.updated_at),
                 "images": images,
             }
         )

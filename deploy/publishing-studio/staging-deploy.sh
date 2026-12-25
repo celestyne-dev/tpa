@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =========================================================================================
-# TPA Publishing Studio — STAGING deployment (copy and paste as root: sudo -i, then paste).
+# HISTORICAL (PR #24 staging run). Do not run again: staging is left as it is.
 #
 # Not run by Claude. It discovers the real layout from systemd, backs up, builds a NEW
 # checkout next to the old one (the old one is never modified), migrates the STAGING

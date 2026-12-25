@@ -20,6 +20,8 @@ import { AuthorsPage } from "@/pages/AuthorsPage";
 import { ContactPage } from "@/pages/ContactPage";
 import { CourseDetailPage } from "@/pages/CourseDetailPage";
 import { CoursesPage } from "@/pages/CoursesPage";
+import { LearningPathDetailPage } from "@/pages/LearningPathDetailPage";
+import { LearningPathsPage } from "@/pages/LearningPathsPage";
 import { MembershipPage } from "@/pages/MembershipPage";
 import { FreeResourcesPage } from "@/pages/FreeResourcesPage";
 import { HomePage } from "@/pages/HomePage";
@@ -44,6 +46,7 @@ import * as commerce from "@/routes/commerceRoutes";
 import { fetchArticle, fetchArticles } from "@/store/slices/articlesSlice";
 import { fetchAuthor, fetchAuthors } from "@/store/slices/authorsSlice";
 import { fetchCourse, fetchCourses } from "@/store/slices/coursesSlice";
+import { fetchLearningPath, fetchLearningPaths } from "@/store/slices/learningPathsSlice";
 import { fetchMediaKit } from "@/store/slices/mediaKitSlice";
 import { fetchMemberships } from "@/store/slices/membershipsSlice";
 import { fetchPage } from "@/store/slices/pagesSlice";
@@ -155,6 +158,12 @@ export const routeTable = [
     path: "/courses/:slug",
     Component: CourseDetailPage,
     load: ({ slug }) => [fetchCourse({ slug })],
+  },
+  { path: routes.learningPaths, Component: LearningPathsPage, load: () => [fetchLearningPaths()] },
+  {
+    path: "/learning-paths/:slug",
+    Component: LearningPathDetailPage,
+    load: ({ slug }) => [fetchLearningPath({ slug })],
   },
   {
     path: "/shop/collections/:slug",

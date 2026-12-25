@@ -1953,7 +1953,7 @@ def test_certificate_completion_awards_upgrade_keeps_certificates_as_they_are(tm
         assert "email_status" not in columns and "replaces_id" not in columns
 
 
-HEAD = "a4d7e2c9b630"
+HEAD = "c5e1f7a2b948"
 
 
 def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
@@ -1974,6 +1974,7 @@ def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
         "f2b6d8e0a314",
         "c3e9a5f17b42",
         "a4d7e2c9b630",  # content imports (Publishing Studio)
+        "c5e1f7a2b948",  # learning paths and saved templates
     ]
     chain = [
         r.revision
@@ -2023,3 +2024,46 @@ def test_content_imports_migration_is_additive_and_reversible(tmp_path):
         downgrade(directory=MIGRATIONS, revision="c3e9a5f17b42")
         db.session.remove()
         assert set(inspect(db.engine).get_table_names()) == before
+
+
+def test_learning_paths_migration_is_additive_and_reversible(tmp_path):
+    """c5e1f7a2b948 only adds the path and template tables and widens content_imports.kind;
+    existing rows (courses, enrolments, import history) survive upgrade and downgrade."""
+    app = _app(tmp_path, "paths.db")
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="a4d7e2c9b630")
+        before = set(inspect(db.engine).get_table_names())
+        db.session.execute(
+            text(
+                "INSERT INTO content_imports (kind, status, source_name, source_format, checksum,"
+                " size_bytes, preview, records, error, created_by_id, created_at) VALUES "
+                "('article', 'committed', 'a.md', 'markdown', 'abc', 10, '{}', '[]', '', NULL, "
+                "CURRENT_TIMESTAMP)"
+            )
+        )
+        db.session.commit()
+        upgrade(directory=MIGRATIONS, revision="c5e1f7a2b948")
+        after = set(inspect(db.engine).get_table_names())
+        assert after - before == {
+            "learning_paths",
+            "learning_path_topics",
+            "learning_path_items",
+            "learning_path_enrollments",
+            "content_templates",
+        }
+        db.session.execute(
+            text(
+                "INSERT INTO content_imports (kind, status, source_name, source_format, checksum,"
+                " size_bytes, preview, records, error, created_by_id, created_at) VALUES "
+                "('learning_path', 'previewed', 'p.md', 'markdown', 'def', 10, '{}', '[]', '', "
+                "NULL, CURRENT_TIMESTAMP)"
+            )
+        )
+        db.session.commit()
+        assert db.session.execute(text("SELECT count(*) FROM content_imports")).scalar() == 2
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="a4d7e2c9b630")
+        db.session.remove()
+        assert set(inspect(db.engine).get_table_names()) == before
+        kinds = db.session.execute(text("SELECT kind FROM content_imports")).scalars().all()
+        assert kinds == ["article"]

@@ -37,6 +37,9 @@ const ImportHistoryPage = screen("studio/ImportHistoryPage", "ImportHistoryPage"
 const BulkPublishPage = screen("studio/BulkPublishPage", "BulkPublishPage");
 const MediaToolsPage = screen("studio/MediaToolsPage", "MediaToolsPage");
 const CalendarPage = screen("studio/CalendarPage", "CalendarPage");
+const LearningPathsPage = screen("learning/LearningPathsPage", "LearningPathsPage");
+const LearningPathEditorPage = screen("learning/LearningPathEditorPage", "LearningPathEditorPage");
+const TemplatesPage = screen("templates/TemplatesPage", "TemplatesPage");
 const AnnouncementsPage = screen("AnnouncementsPage", "AnnouncementsPage");
 const BrandingPage = screen("BrandingPage", "BrandingPage");
 const FooterPage = screen("FooterPage", "FooterPage");
@@ -337,6 +340,12 @@ export default function AdminApp() {
           />
           <Route path="studio/media-tools" element={guarded(["media.edit"], <MediaToolsPage />)} />
           <Route path="studio/calendar" element={guarded(STUDIO_ACCESS, <CalendarPage />)} />
+          <Route path="studio/templates" element={guarded(IMPORT_ACCESS, <TemplatesPage />)} />
+          <Route path="learning-paths" element={guarded("courses.view", <LearningPathsPage />)} />
+          <Route
+            path="learning-paths/:id"
+            element={guarded("courses.view", <LearningPathEditorPage />)}
+          />
           <Route path="articles" element={guarded(ARTICLE_ACCESS, <ArticlesPage />)} />
           <Route path="articles/new" element={guarded("articles.create", <ArticleEditorPage />)} />
           <Route

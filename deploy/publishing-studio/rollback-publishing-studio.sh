@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # =========================================================================================
-# TPA Publishing Studio — ROLLBACK of code and frontend release (run as root). Not run by
+# TPA Publishing Studio — ROLLBACK of the latest code and frontend release (run as root).
+# For phase 2 it removes only the phase 2 override recorded in production.state, so the
+# services run dfd52b8 again through the Phase 1 override (PREVIOUS_DROPIN, kept). Not run by
 # Claude.   TARGET=production bash rollback-publishing-studio.sh
 #
 # Reads $STATE_DIR/$TARGET.state written by the deployment script, then:
@@ -25,7 +27,16 @@ STATE="$STATE_DIR/$TARGET.state"
 val() { grep -E "^$1=" "$STATE" | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
 OLD=$(val OLD); NEW=$(val NEW); B=$(val BACKUP); PORT=$(val PORT); SITE_DIR=$(val SITE_DIR)
 SITE_URL=$(val SITE_URL); PREV=$(val PREVIOUS_RELEASE); DROPIN_NAME=$(val DROPIN_NAME)
+PREVIOUS_DROPIN=$(val PREVIOUS_DROPIN)
 read -r -a UNITS <<< "$(val UNITS)"
+[ -n "$DROPIN_NAME" ] || die "The deployment record has no drop-in name; remove the override by hand."
+[ "$DROPIN_NAME" != "$PREVIOUS_DROPIN" ] || die "The record's override equals the previous one; refusing."
+if [ -n "$PREVIOUS_DROPIN" ]; then
+  for unit in "${UNITS[@]}"; do
+    [ ! -d "$UNIT_DIR/$unit.d" ] || [ -f "$UNIT_DIR/$unit.d/$PREVIOUS_DROPIN" ] \
+      || die "$unit: the previous override $PREVIOUS_DROPIN is missing; nothing would run the old code."
+  done
+fi
 [ -d "$OLD" ] || die "The old checkout $OLD is missing."
 [ -n "$PREV" ] && [ -f "$PREV/index.html" ] || die "The previous release $PREV is missing."
 http_code() { local c; c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" || true); echo "${c:-000}"; }
@@ -37,12 +48,13 @@ fi
 
 # ---- 1. Backend -------------------------------------------------------------------------
 for unit in "${UNITS[@]}"; do
-  rm -f "$UNIT_DIR/$unit.d/${DROPIN_NAME:-zzzz-90-publishing-studio.conf}" "$UNIT_DIR/$unit.d/50-publishing-studio.conf"
+  rm -f "$UNIT_DIR/$unit.d/$DROPIN_NAME"  # only this release's override; earlier ones stay
 done
 systemctl daemon-reload
 for unit in "${UNITS[@]}"; do
   wd=$(systemctl show -p WorkingDirectory --value "$unit")
   [[ -z "$wd" || "$wd" != "$NEW"* ]] || die "$unit still points at $NEW after removing the drop-in."
+  [[ -z "$wd" || "$wd" == "$OLD"* ]] || echo "  WARNING: $unit now runs from $wd (expected $OLD)."
   if [ "$(systemctl show -p Type --value "$unit")" != oneshot ] && systemctl is-enabled --quiet "$unit"; then
     systemctl restart "$unit"; echo "  restarted $unit (from ${wd:-default directory})"
   fi

@@ -18,6 +18,12 @@ import {
   selectCourse,
   selectCourses,
 } from "@/store/slices/coursesSlice";
+import {
+  fetchLearningPath,
+  fetchLearningPaths,
+  selectLearningPath,
+  selectLearningPaths,
+} from "@/store/slices/learningPathsSlice";
 import { fetchPage, selectPage } from "@/store/slices/pagesSlice";
 import {
   fetchQuoteCollection,
@@ -189,6 +195,20 @@ export function useCourses() {
 export function useCourse(slug) {
   const entry = useSelector(selectCourse(slug));
   const load = useCallback((force) => fetchCourse({ slug, force }), [slug]);
+  return useResource(entry, load, [load], (s) => s.data);
+}
+
+/** Published learning paths. */
+export function useLearningPaths() {
+  const entry = useSelector(selectLearningPaths);
+  const load = useCallback((force) => fetchLearningPaths({ force }), []);
+  return useResource(entry, load, [load], (s) => s.items);
+}
+
+/** One published learning path. */
+export function useLearningPath(slug) {
+  const entry = useSelector(selectLearningPath(slug));
+  const load = useCallback((force) => fetchLearningPath({ slug, force }), [slug]);
   return useResource(entry, load, [load], (s) => s.data);
 }
 

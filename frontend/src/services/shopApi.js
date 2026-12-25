@@ -100,6 +100,9 @@ export function createShopApi({ baseURL = siteConfig.apiBaseUrl, adapter } = {})
       }),
     // Text-based courses: learner area (signed-in customers with a confirmed email).
     learning: () => get("/account/learning"),
+    myLearningPaths: () => get("/account/learning-paths"),
+    learningPathProgress: (slug) => get(`/account/learning-paths/${enc(slug)}`),
+    startLearningPath: (slug) => post(`/account/learning-paths/${enc(slug)}`),
     learningStatus: (slug) => get(`/account/learning/${enc(slug)}/status`),
     enroll: (slug) => post(`/account/learning/${enc(slug)}/enroll`),
     learningCourse: (slug) => get(`/account/learning/${enc(slug)}`),
