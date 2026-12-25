@@ -351,6 +351,54 @@ export function LearningSearchForm({ initial = "", compact = false }) {
   );
 }
 
+/** Learning paths the learner started, with progress derived from their courses. */
+function MyLearningPaths() {
+  const shopApi = useShopApi();
+  const [paths, setPaths] = useState([]);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve(shopApi.myLearningPaths?.())
+      .then((res) => live && setPaths(res?.data ?? []))
+      .catch(() => live && setPaths([]));
+    return () => {
+      live = false;
+    };
+  }, [shopApi]);
+  if (!paths.length) return null;
+  return (
+    <section aria-labelledby="my-paths-heading" className="mb-8">
+      <h2 id="my-paths-heading" className="text-xl font-medium">
+        My learning paths
+      </h2>
+      <ul className="mt-4 grid gap-4 md:grid-cols-2">
+        {paths.map((p) => (
+          <li key={p.slug} className="rounded-2xl border border-charcoal/10 bg-white p-5">
+            <Link
+              to={routes.learningPath(p.slug)}
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {p.title}
+            </Link>
+            <div className="mt-3">
+              <ProgressBar percent={p.percent} label={`Progress in ${p.title}`} />
+            </div>
+            <p className="mt-2 text-sm text-muted">
+              {p.completed
+                ? "Path complete"
+                : `${p.required_completed} of ${p.required_total} required programmes complete`}
+            </p>
+            {!p.completed && p.next && (
+              <ButtonLink to={routes.course(p.next)} size="sm" className="mt-3">
+                Continue learning <ArrowRight aria-hidden className="size-4" />
+              </ButtonLink>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function LearningList() {
   const shopApi = useShopApi();
   const [state] = useLearnerData(() => shopApi.learning(), "learning");
@@ -383,6 +431,7 @@ function LearningList() {
     return (
       <>
         {unverifiedNote}
+        <MyLearningPaths />
         <EmptyState
           icon={GraduationCap}
           title="No courses yet"
@@ -396,6 +445,7 @@ function LearningList() {
     <>
       {unverifiedNote}
       {tools}
+      <MyLearningPaths />
       <ul className="grid gap-5 md:grid-cols-2">
         {items.map((item) => (
           <li

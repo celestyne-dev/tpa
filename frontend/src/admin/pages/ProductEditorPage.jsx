@@ -24,6 +24,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { useAdminQuery } from "../hooks/useAdminQuery";
 import { usePermissions } from "../hooks/usePermissions";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { SaveAsTemplateButton } from "./templates/SaveAsTemplateButton";
 
 const CONTENT_KEYS = [
   "title",
@@ -434,6 +435,13 @@ export function ProductEditorPage() {
               >
                 <Download aria-hidden className="size-4" /> Export package
               </a>
+            )}
+            {hasPermission("products.create") && (
+              <SaveAsTemplateButton
+                sourceType="product"
+                sourceId={product.id}
+                defaultName={product.title}
+              />
             )}
             <Link
               to={`/admin/products/${product.id}/preview`}

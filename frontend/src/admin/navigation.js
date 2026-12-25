@@ -1,4 +1,5 @@
 import {
+  Route,
   BarChart3,
   FolderTree,
   GraduationCap,
@@ -111,6 +112,12 @@ export const adminSections = [
     title: "Learning",
     items: [
       { label: "Courses", to: "/admin/courses", icon: GraduationCap, permission: "courses.view" },
+      {
+        label: "Learning paths",
+        to: "/admin/learning-paths",
+        icon: Route,
+        permission: "courses.view",
+      },
       {
         label: "Membership plans",
         to: "/admin/membership-plans",

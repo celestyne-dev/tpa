@@ -27,6 +27,7 @@ const KIND_LABELS = {
   quotes: "Quotes",
   newsletter: "Newsletter",
   page: "Page",
+  learning_path: "Learning path",
 };
 
 /** Every import: what was previewed, saved, cancelled or undone, and by whom. */

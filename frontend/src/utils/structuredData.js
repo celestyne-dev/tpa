@@ -289,3 +289,27 @@ export function courseJsonLd(course, { isoDuration } = {}) {
     ...(offers.length && { offers }),
   };
 }
+
+/** A learning path as an ordered ItemList of its published programmes (Course items). */
+export function learningPathJsonLd(path) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: path.title,
+    description: path.summary,
+    url: url(`/learning-paths/${path.slug}`),
+    numberOfItems: path.curriculum.length,
+    itemListOrder: "https://schema.org/ItemListOrderAscending",
+    itemListElement: path.curriculum.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      item: {
+        "@type": "Course",
+        name: item.course.title,
+        description: item.course.summary || item.course.title,
+        url: url(`/courses/${item.course.slug}`),
+        provider: { "@type": "Organization", name: siteConfig.name, sameAs: siteConfig.url },
+      },
+    })),
+  };
+}

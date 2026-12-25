@@ -32,6 +32,7 @@ import { CourseAssessmentsPanel } from "./CourseAssessmentsPanel";
 import { CourseAssignmentsPanel } from "./CourseAssignmentsPanel";
 import { CourseContentPanel } from "./CourseContentPanel";
 import { CourseEnrollmentsPanel } from "./CourseEnrollmentsPanel";
+import { SaveAsTemplateButton } from "../templates/SaveAsTemplateButton";
 
 const TEXT_BLOCKS = [
   "paragraph",
@@ -556,6 +557,13 @@ export function CourseEditorPage({ section = "" }) {
             <ButtonLink to={`/admin/courses/${course.id}/preview`} variant="outline" size="sm">
               <Eye aria-hidden /> Preview
             </ButtonLink>
+            {hasPermission("courses.create") && (
+              <SaveAsTemplateButton
+                sourceType="course"
+                sourceId={course.id}
+                defaultName={course.title}
+              />
+            )}
             {can.publish && ["draft", "scheduled"].includes(course.status) && (
               <Button size="sm" onClick={() => setDialog("publish")} disabled={busy}>
                 {course.status === "scheduled" ? (
