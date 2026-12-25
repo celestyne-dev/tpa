@@ -107,9 +107,19 @@ def test_product_package_imports_a_private_draft(app, manager):
         assert db.session.scalar(select(func.count()).select_from(Entitlement)) == 0
         assert db.session.scalar(select(func.count()).select_from(PublishJob)) == 0
         key = version.storage_key
-    # The protected file is in private product storage, never in public media.
+        from app.models import ProductSample
+
+        sample = db.session.scalar(select(ProductSample))
+        assert sample.title == "First pages (free sample)" and sample.product_id == product.id
+        sample_key = sample.storage_key
+    assert item["summary"]["samples"][0]["name"] == "first-pages.pdf"
+    # The protected file is in private product storage, never in public media; the free
+    # sample is stored apart under samples/.
     files = _private_files(app)
-    assert [p.name for p in files] == [pathlib.Path(key).name]
+    assert sorted(p.name for p in files) == sorted(
+        [pathlib.Path(key).name, pathlib.Path(sample_key).name]
+    )
+    assert sample_key.startswith("samples/") and not key.startswith("samples/")
     public = pathlib.Path(app.config["MEDIA_ROOT"]) / "public"
     assert not any(p.suffix == ".pdf" for p in public.rglob("*"))
 
@@ -215,7 +225,7 @@ def test_undo_removes_the_draft_product_its_private_files_and_images(app, manage
     media_before = _count(app, MediaAsset)
     job = _preview(manager, _template(manager)).get_json()["data"]
     assert _commit(manager, job["id"]).status_code == 200
-    assert len(_private_files(app)) == 1
+    assert len(_private_files(app)) == 2  # the paid file and the free sample
     res = manager.post(f"/api/v1/admin/imports/{job['id']}/undo")
     assert res.status_code == 200, res.get_json()
     assert _count(app, Product) == 0 and _count(app, ProductFileVersion) == 0
@@ -264,3 +274,22 @@ def test_single_yaml_product_without_files(app, manager):
     assert _commit(manager, job["id"]).status_code == 200
     with app.app_context():
         assert db.session.scalar(select(Product.title)) == "Plain ebook"
+
+
+def test_a_paid_file_cannot_also_be_a_sample_and_undo_removes_samples(app, manager):
+    bad = _rezip(
+        _template(manager),
+        lambda d: d.update(samples=[{"file": "files/confidence-workbook.pdf"}]),
+    )
+    item = _preview(manager, bad).get_json()["data"]["preview"]["items"][0]
+    assert any("paid file cannot also be a public sample" in e for e in item["errors"])
+
+    job = _preview(manager, _template(manager)).get_json()["data"]
+    assert _commit(manager, job["id"]).status_code == 200
+    from app.models import ProductSample
+
+    assert _count(app, ProductSample) == 1
+    res = manager.post(f"/api/v1/admin/imports/{job['id']}/undo", json={})
+    assert res.status_code == 200, res.get_json()
+    assert _count(app, ProductSample) == 0 and _count(app, Product) == 0
+    assert _private_files(app) == []

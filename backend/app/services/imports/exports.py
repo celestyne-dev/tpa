@@ -311,6 +311,20 @@ def product_export(product: Product, actor: User) -> tuple[str, bytes]:
         )
     if entries:
         doc["files"] = entries
+    from ...models import ProductSample
+
+    samples = []
+    for sample in db.session.scalars(
+        select(ProductSample)
+        .where(ProductSample.product_id == product.id)
+        .order_by(ProductSample.id)
+    ):
+        name = f"samples/{sample.public_id}.{sample.file_format}"
+        with storage.path(sample.storage_key).open("rb") as handle:
+            files[name] = handle.read()
+        samples.append({"file": name, "title": sample.title})
+    if samples:
+        doc["samples"] = samples
     notes = ["Prices, orders and customer access are not exported."]
     if omitted:
         notes.append("Protected files omitted (needs products.manage_files): " + ", ".join(omitted))

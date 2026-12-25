@@ -270,11 +270,6 @@ class ProductImporter:
             data["gallery"] = list(dict.fromkeys(gallery))[:MAX_GALLERY]
         if root.get("social_image"):
             data["social_image_id"] = image(root["social_image"], "", "social_image")
-        if root.get("sample_file"):
-            item.warnings.append(
-                "sample_file was not imported: public sample downloads are not available yet; "
-                "use sample_text or preview images."
-            )
         data = {k: v for k, v in data.items() if v is not None}
 
         # Validate with the product editor's own rules (temporary image ids left out).
@@ -289,11 +284,15 @@ class ProductImporter:
             item.errors += _messages(errors)
 
         files = self._files(package, root, source, item)
+        samples = self._samples(package, root, source, item, files)
         prices = self._prices(root, item, perms)
         item.summary = {
             "product_type": ptype,
             "edition": data.get("edition", ""),
             "files": [{"title": f["title"], "name": posixpath.basename(f["path"])} for f in files],
+            "samples": [
+                {"title": f["title"], "name": posixpath.basename(f["path"])} for f in samples
+            ],
             "images": len(images),
             "prices": [
                 {"currency": p["currency"], "amount_minor": p["amount_minor"]} for p in prices
@@ -304,6 +303,7 @@ class ProductImporter:
         item.data = {
             "payload": {"product_type": ptype, "title": title, "slug": slug, **data},
             "files": files,
+            "samples": samples,
             "prices": prices,
             "image_meta": image_meta,
         }
@@ -371,6 +371,58 @@ class ProductImporter:
             )
         return files
 
+    def _samples(self, package, root, source, item, files) -> list[dict[str, Any]]:
+        """Free public samples (``samples:`` or ``sample_file:``), kept apart from files."""
+        from ..commerce import product_samples
+
+        entries = as_list(root.get("samples") or root.get("sample_file"))
+        if len(entries) > product_samples.MAX_SAMPLES:
+            item.errors.append(f"A product can have at most {product_samples.MAX_SAMPLES} samples.")
+        limits = {
+            **product_files._limits(),
+            "max_bytes": product_samples.MAX_SAMPLE_MB * 1024 * 1024,
+            "formats": product_samples.SAMPLE_FORMATS,
+        }
+        out = []
+        for k, entry in enumerate(entries[: product_samples.MAX_SAMPLES]):
+            where = f"Sample {k + 1}"
+            entry = {"file": entry} if isinstance(entry, str) else entry
+            if not isinstance(entry, dict) or not entry.get("file"):
+                item.errors.append(
+                    f"{where}: write samples as {{file: samples/name.pdf, title: …}}."
+                )
+                continue
+            if package.format != "zip":
+                item.errors.append(f"{where}: sample files need a ZIP package.")
+                continue
+            try:
+                path = package.resolve(str(entry["file"]), source)
+            except ValidationError as exc:
+                item.errors.append(f"{where}: {exc.message}")
+                continue
+            if path not in package.files:
+                item.errors.append(f'{where}: "{entry["file"]}" is not in the package.')
+                continue
+            if any(path == f["path"] for f in files):
+                item.errors.append(f"{where}: a paid file cannot also be a public sample.")
+                continue
+            data = package.files[path]
+            if len(data) > limits["max_bytes"]:
+                item.errors.append(f"{where}: larger than {product_samples.MAX_SAMPLE_MB} MB.")
+                continue
+            problem = _validate_bytes(data, path, limits)
+            if problem:
+                item.errors.append(f'{where} ("{posixpath.basename(path)}"): {problem}')
+                continue
+            title = str(entry.get("title") or Path(posixpath.basename(path)).stem)[:200]
+            out.append({"path": path, "title": title})
+        if out:
+            item.warnings.append(
+                f"{len(out)} free sample(s) will be public on the product page once it is "
+                "published. Never put paid content in samples."
+            )
+        return out
+
     def _prices(self, root, item, perms) -> list[dict[str, Any]]:
         raw = as_list(root.get("prices") or root.get("pricing"))
         if not raw:
@@ -434,6 +486,8 @@ class ProductImporter:
             product = product_admin.create(payload, actor)
             for position, entry in enumerate(item.data["files"]):
                 _store_file(product, package.files[entry["path"]], entry, actor, written, position)
+            for entry in item.data.get("samples", []):
+                _store_sample(product, package.files[entry["path"]], entry, actor, written)
             for price in item.data["prices"]:
                 product_admin.set_price(product, price, actor)
             db.session.flush()
@@ -473,6 +527,13 @@ class ProductImporter:
             if product is None:
                 return []
             keys = [v.storage_key for f in product.files for v in f.versions]
+            from ...models import ProductSample
+
+            for sample in db.session.scalars(
+                select(ProductSample).where(ProductSample.product_id == product.id)
+            ):
+                keys.append(sample.storage_key)
+                db.session.delete(sample)
             # Versions don't cascade from their file (on purpose, for live products): this
             # unchanged, never-sold draft's versions are removed explicitly first.
             for file in product.files:
@@ -575,6 +636,50 @@ def _store_file(
         details={"file_id": file.id, "version": 1, "format": report.format.key, "imported": True},
     )
     return file
+
+
+def _store_sample(product: Product, data: bytes, entry: dict, actor: User, written) -> None:
+    from ...models import ProductSample
+    from ..commerce import product_samples
+
+    storage = get_private_storage()
+    limits = {
+        **product_files._limits(),
+        "max_bytes": product_samples.MAX_SAMPLE_MB * 1024 * 1024,
+        "formats": product_samples.SAMPLE_FORMATS,
+    }
+    name = posixpath.basename(entry["path"])
+    tmp, size, digest = storage.receive(io.BytesIO(data), limits["max_bytes"])
+    try:
+        report = validate_file(tmp, name, limits)
+    except FileRejected as exc:
+        storage.discard(tmp)
+        raise ValidationError("A sample was not accepted.", details={"file": [str(exc)]}) from None
+    except BaseException:
+        storage.discard(tmp)
+        raise
+    key = f"samples/{secrets.token_hex(8)}/{secrets.token_hex(16)}{report.format.extensions[0]}"
+    sample = ProductSample(
+        public_id=secrets.token_hex(8),
+        product_id=product.id,
+        title=entry["title"],
+        storage_key=key,
+        original_filename=safe_display_name(name),
+        file_format=report.format.key,
+        mime_type=report.format.mime_type,
+        size_bytes=size,
+        sha256=digest,
+        scan_status="pending" if product_files.scanner_configured() else "not_configured",
+        created_by_id=actor.id,
+    )
+    db.session.add(sample)
+    db.session.flush()
+    try:
+        storage.commit(tmp, key)
+    except BaseException:
+        storage.discard(tmp)
+        raise
+    written.callbacks.append(lambda: storage.delete(key))
 
 
 register(ProductImporter())

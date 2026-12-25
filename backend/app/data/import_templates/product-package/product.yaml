@@ -29,6 +29,9 @@ mockup_image: { file: media/mockup.jpg, alt: "The workbook shown as a printed bo
 files:                       # always protected: private storage, delivered after an access check
   - file: files/confidence-workbook.pdf
     title: "Workbook (PDF, A4)"
+samples:                     # optional, up to 3 FREE public samples (PDF, EPUB, MP3, M4A); shown on
+  - file: samples/first-pages.pdf  # the product page once published. Never put paid content here.
+    title: "First pages (free sample)"
 # prices:                    # optional; added only if you may manage prices. The product stays a
 #   - { currency: USD, amount: 12.00 }   # draft and not on sale until you publish it.
 #   - { currency: KES, amount: 1500 }
