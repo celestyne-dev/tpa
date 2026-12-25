@@ -1,0 +1,36 @@
+{
+  "schema": "tpa.quote-library/1",
+  "kind": "quotes",
+  "defaults": {
+    "content_type": "tpa_original",
+    "daily_eligible": true,
+    "allow_social": true,
+    "allow_downloads": true
+  },
+  "items": [
+    {
+      "external_id": "tpa-2027-o001",
+      "text": "Confidence grows where you keep your promises to yourself.",
+      "categories": [
+        "confidence",
+        "self-respect"
+      ]
+    },
+    {
+      "external_id": "tpa-2027-o002",
+      "text": "You are allowed to outgrow the person you were trying to be.",
+      "categories": [
+        "personal-growth",
+        "new-beginnings"
+      ]
+    },
+    {
+      "external_id": "tpa-2027-o003",
+      "text": "Hope is a habit you can practise on ordinary days.",
+      "categories": [
+        "hope",
+        "positive-thinking"
+      ]
+    }
+  ]
+}

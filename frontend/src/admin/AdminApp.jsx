@@ -40,6 +40,19 @@ const CalendarPage = screen("studio/CalendarPage", "CalendarPage");
 const LearningPathsPage = screen("learning/LearningPathsPage", "LearningPathsPage");
 const LearningPathEditorPage = screen("learning/LearningPathEditorPage", "LearningPathEditorPage");
 const TemplatesPage = screen("templates/TemplatesPage", "TemplatesPage");
+const QSQuotesStudioOverviewPage = screen("quotesStudio/OverviewPage", "QuotesStudioOverviewPage");
+const QSQuotesListPage = screen("quotesStudio/QuotesListPage", "QuotesListPage");
+const QSAffirmationsListPage = screen("quotesStudio/QuotesListPage", "AffirmationsListPage");
+const QSQuoteEditorPage = screen("quotesStudio/QuoteEditorPage", "QuoteEditorPage");
+const QSQuoteTermsPage = screen("quotesStudio/TermsPage", "QuoteTermsPage");
+const QSQuoteAuthorsPage = screen("quotesStudio/AuthorsPage", "QuoteAuthorsPage");
+const QSDailyContentPage = screen("quotesStudio/DailyPage", "DailyContentPage");
+const QSImageStudioPage = screen("quotesStudio/ImageStudioPage", "ImageStudioPage");
+const QSImageJobsPage = screen("quotesStudio/ImageJobsPage", "ImageJobsPage");
+const QSQuoteImportExportPage = screen("quotesStudio/ImportExportPage", "QuoteImportExportPage");
+const QSQuoteQualityPage = screen("quotesStudio/QualityPage", "QuoteQualityPage");
+const QSQuoteAnalyticsPage = screen("quotesStudio/AnalyticsPage", "QuoteAnalyticsPage");
+const QSQuoteHomeSettingsPage = screen("quotesStudio/HomeSettingsPage", "QuoteHomeSettingsPage");
 const AnnouncementsPage = screen("AnnouncementsPage", "AnnouncementsPage");
 const BrandingPage = screen("BrandingPage", "BrandingPage");
 const FooterPage = screen("FooterPage", "FooterPage");
@@ -355,6 +368,56 @@ export default function AdminApp() {
           <Route
             path="articles/:id/preview"
             element={guarded("articles.preview", <ArticlePreviewPage />)}
+          />
+          {/* Quotes Studio: the structured quote library, daily content and Image Studio. */}
+          <Route
+            path="quotes-studio"
+            element={guarded(ARTICLE_ACCESS, <QSQuotesStudioOverviewPage />)}
+          />
+          <Route
+            path="quotes-studio/quotes"
+            element={guarded(ARTICLE_ACCESS, <QSQuotesListPage />)}
+          />
+          <Route
+            path="quotes-studio/affirmations"
+            element={guarded(ARTICLE_ACCESS, <QSAffirmationsListPage />)}
+          />
+          <Route
+            path="quotes-studio/quotes/:id"
+            element={guarded(ARTICLE_ACCESS, <QSQuoteEditorPage />)}
+          />
+          <Route
+            path="quotes-studio/categories"
+            element={guarded(ARTICLE_ACCESS, <QSQuoteTermsPage />)}
+          />
+          <Route
+            path="quotes-studio/authors"
+            element={guarded(ARTICLE_ACCESS, <QSQuoteAuthorsPage />)}
+          />
+          <Route
+            path="quotes-studio/daily"
+            element={guarded(ARTICLE_ACCESS, <QSDailyContentPage />)}
+          />
+          <Route
+            path="quotes-studio/images"
+            element={guarded(ARTICLE_ACCESS, <QSImageStudioPage />)}
+          />
+          <Route path="quotes-studio/jobs" element={guarded(ARTICLE_ACCESS, <QSImageJobsPage />)} />
+          <Route
+            path="quotes-studio/import-export"
+            element={guarded(ARTICLE_ACCESS, <QSQuoteImportExportPage />)}
+          />
+          <Route
+            path="quotes-studio/quality"
+            element={guarded(ARTICLE_ACCESS, <QSQuoteQualityPage />)}
+          />
+          <Route
+            path="quotes-studio/analytics"
+            element={guarded(ARTICLE_ACCESS, <QSQuoteAnalyticsPage />)}
+          />
+          <Route
+            path="quotes-studio/homepage"
+            element={guarded(ARTICLE_ACCESS, <QSQuoteHomeSettingsPage />)}
           />
           {/* Quote collections: the article tools with content_type "quotes". */}
           <Route

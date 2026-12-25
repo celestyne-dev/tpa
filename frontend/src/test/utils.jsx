@@ -97,6 +97,28 @@ export function createFakeApi(overrides = {}) {
     getAuthors: vi.fn(async () => ({ data: [] })),
     getLearningPaths: vi.fn(async () => ({ data: [], meta: { total: 0 } })),
     getLearningPath: vi.fn(async () => notFound("Learning path not found.")),
+    // Quote library: an empty library by default (pages hide empty sections).
+    quoteHome: vi.fn(async (page) => ({
+      data: {
+        page,
+        hero: { eyebrow: "", title: "", text: "" },
+        sections: [{ key: "hero" }, { key: "search" }, { key: "newsletter", title: "Newsletter" }],
+        has_quotes: false,
+        daily: { date: "2027-01-01", quote: null, affirmation: null },
+      },
+    })),
+    quoteTerms: vi.fn(async () => ({ data: [] })),
+    quoteTerm: vi.fn(async () => notFound("Category not found.")),
+    quoteRecord: vi.fn(async () => notFound("Quote not found.")),
+    quoteSearch: vi.fn(async () => ({
+      data: [],
+      meta: { pagination: { page: 1, page_size: 24, total: 0, total_pages: 1 }, sort: "latest" },
+    })),
+    quoteSuggest: vi.fn(async () => ({ data: [] })),
+    quoteDaily: vi.fn(async () => ({
+      data: { date: "2027-01-01", quote: null, affirmation: null },
+    })),
+    quoteSlugs: vi.fn(async () => ({ data: [] })),
     getAuthor: vi.fn(async () => notFound("Author not found.")),
     search: vi.fn(async ({ q, page = 1 } = {}) => {
       const terms = String(q ?? "")

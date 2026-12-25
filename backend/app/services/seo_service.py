@@ -941,6 +941,7 @@ def sitemap_entries() -> list[dict[str, Any]]:
     entries.extend(_shop_entries(excluded))
     entries.extend(_course_entries(excluded))
     entries.extend(_learning_path_entries(excluded))
+    entries.extend(_quote_library_entries(excluded))
     return entries
 
 
@@ -1018,6 +1019,26 @@ def _course_entries(excluded: set[str]) -> list[dict[str, Any]]:
                 "lastmod": iso(course.updated_at),
                 "images": images,
             }
+        )
+    return entries
+
+
+def _quote_library_entries(excluded: set[str]) -> list[dict[str, Any]]:
+    """Approved, non-empty quote category pages; individual quote pages only when an
+    editor approved them for indexing; /affirmations once affirmations are published."""
+    from ..models import Quote
+    from .quotes.public import indexable_quote_entries
+    from .quotes.terms import sitemap_entries as term_entries
+
+    entries = [e for e in term_entries() + indexable_quote_entries() if e["path"] not in excluded]
+    has_affirmations = db.session.scalar(
+        select(Quote.id)
+        .where(Quote.status == "published", Quote.content_type == "affirmation")
+        .limit(1)
+    )
+    if has_affirmations and "/affirmations" not in excluded:
+        entries.append(
+            {"type": "page", "path": "/affirmations", "priority": 0.6, "changefreq": "daily"}
         )
     return entries
 

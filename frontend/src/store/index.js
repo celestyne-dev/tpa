@@ -8,6 +8,7 @@ import auth, { sessionExpired } from "./slices/authSlice";
 import authors from "./slices/authorsSlice";
 import courses from "./slices/coursesSlice";
 import learningPaths from "./slices/learningPathsSlice";
+import quoteLibrary from "./slices/quoteLibrarySlice";
 import customer from "./slices/customerSlice";
 import mediaKit from "./slices/mediaKitSlice";
 import memberships from "./slices/membershipsSlice";
@@ -30,6 +31,7 @@ export const rootReducer = combineReducers({
   products,
   courses,
   learningPaths,
+  quoteLibrary,
   pages,
   mediaKit,
   memberships,

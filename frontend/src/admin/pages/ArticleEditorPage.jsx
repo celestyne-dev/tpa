@@ -41,6 +41,7 @@ import { useAutosave } from "../hooks/useAutosave";
 import { usePermissions } from "../hooks/usePermissions";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { SaveAsTemplateButton } from "./templates/SaveAsTemplateButton";
+import { CollectionStudioPanel } from "./quotesStudio/CollectionStudioPanel";
 
 const EMPTY = {
   title: "",
@@ -722,6 +723,9 @@ export function ArticleEditorPage({ contentType = "article" }) {
                 err={err}
                 onRefreshChecks={isNew ? undefined : seoChecks.reload}
               />
+              {contentType === "quotes" && !isNew && (
+                <CollectionStudioPanel collectionId={Number(id)} />
+              )}
             </fieldset>
           )}
 

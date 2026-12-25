@@ -1,0 +1,20 @@
+{
+  "schema": "tpa.quote-image-template/1",
+  "name": "TPA Sage Morning (example)",
+  "base_preset": "sage_botanical",
+  "design": {
+    "quote": {
+      "font": "fraunces",
+      "italic": false,
+      "weight": 440,
+      "color": "#2F3A2B"
+    },
+    "heading": {
+      "text": "Good morning"
+    },
+    "branding": {
+      "text": "Think Positive Always",
+      "position": "bottom-center"
+    }
+  }
+}

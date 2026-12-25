@@ -92,8 +92,9 @@ describe("quote collection pages", () => {
   it("lists collections with categories and links to /quotes/…", async () => {
     renderApp(routes.quotes, { api: quotesApi() });
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Quote collections" }),
+      await screen.findByRole("heading", { level: 1, name: "Quotes for a better mindset" }),
     ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Quote collections" })).toBeVisible();
     const card = await screen.findByRole("link", { name: collection.title });
     expect(card).toHaveAttribute("href", routes.quote(collection.slug));
     const categories = screen.getByRole("navigation", { name: "Quote categories" });

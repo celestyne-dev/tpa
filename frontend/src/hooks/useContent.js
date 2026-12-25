@@ -24,6 +24,7 @@ import {
   selectLearningPath,
   selectLearningPaths,
 } from "@/store/slices/learningPathsSlice";
+import { fetchQuoteData, selectQuoteData } from "@/store/slices/quoteLibrarySlice";
 import { fetchPage, selectPage } from "@/store/slices/pagesSlice";
 import {
   fetchQuoteCollection,
@@ -217,4 +218,12 @@ export function usePage(path) {
   const entry = useSelector(selectPage(path));
   const load = useCallback((force) => fetchPage({ path, force }), [path]);
   return useResource(entry, load, [load], (s) => s.data);
+}
+
+/** Quote library data by key (see quoteLibrarySlice.quoteKeys). */
+export function useQuoteData(key) {
+  const entry = useSelector(selectQuoteData(key));
+  const load = useCallback((force) => fetchQuoteData({ key, force }), [key]);
+  const result = useResource(entry, load, [load], (s) => s.data);
+  return { ...result, meta: entry?.meta ?? {} };
 }

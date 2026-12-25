@@ -204,9 +204,72 @@ def calendar(actor: User, start: datetime | None, days: int = 42) -> dict[str, A
                     "link": f"/admin/newsletters/{n.id}",
                 }
             )
+    if perms & {P.ARTICLES_VIEW.value, P.ARTICLES_EDIT_ANY.value, P.ARTICLES_CREATE.value}:
+        _quote_items(items, start, end)
     items.sort(key=lambda i: i["at"] or "")
     return {"from": start.isoformat(), "to": end.isoformat(), "items": items}
 
 
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _quote_items(items: list[dict[str, Any]], start: datetime, end: datetime) -> None:
+    """Quotes Studio: scheduled quotes, daily content (shown at the start of its day in the
+    publication timezone) and planned social drafts."""
+    from ..models import DailyQuote, Quote, QuoteSocialDraft
+    from .quotes.daily import day_window
+
+    for q in db.session.scalars(
+        select(Quote).where(
+            Quote.status.in_(("scheduled", "published")),
+            Quote.published_at >= start,
+            Quote.published_at < end,
+        )
+    ):
+        items.append(
+            {
+                "type": "quote",
+                "id": q.id,
+                "title": q.text[:80],
+                "status": q.status,
+                "at": _iso(q.published_at),
+                "link": f"/admin/quotes-studio/quotes/{q.id}",
+            }
+        )
+    for d in db.session.scalars(
+        select(DailyQuote).where(
+            DailyQuote.day >= (start - timedelta(days=1)).date(),
+            DailyQuote.day <= end.date(),
+        )
+    ):
+        at = day_window(d.day)[0]
+        if not start <= at < end:
+            continue
+        items.append(
+            {
+                "type": f"daily_{d.kind}",
+                "id": d.id,
+                "title": d.quote.text[:80],
+                "status": "scheduled" if d.quote.status == "published" else d.quote.status,
+                "at": _iso(at),
+                "link": "/admin/quotes-studio/daily",
+            }
+        )
+    for sd in db.session.scalars(
+        select(QuoteSocialDraft).where(
+            QuoteSocialDraft.status == "draft",
+            QuoteSocialDraft.planned_for >= start,
+            QuoteSocialDraft.planned_for < end,
+        )
+    ):
+        items.append(
+            {
+                "type": "social_draft",
+                "id": sd.id,
+                "title": f"{sd.platform.title()}: {sd.quote.text[:70] if sd.quote else ''}",
+                "status": "draft",
+                "at": _iso(sd.planned_for),
+                "link": f"/admin/quotes-studio/quotes/{sd.quote_id}",
+            }
+        )

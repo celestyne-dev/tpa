@@ -1,0 +1,49 @@
+{
+  "schema": "tpa.quote-library/1",
+  "kind": "collection",
+  "collections": [
+    {
+      "title": "When Everything Feels Like Too Much",
+      "slug": "when-everything-feels-like-too-much",
+      "excerpt": "Original words for overwhelming weeks. For reflection, not a substitute for support.",
+      "intro": "When everything feels urgent, it helps to make the next hour smaller. These lines were written for exactly that.",
+      "items": [
+        {
+          "external_id": "tpa-2027-e001",
+          "text": "You don't have to solve the whole week tonight.",
+          "content_type": "encouragement",
+          "emotional_themes": [
+            "feeling-overwhelmed"
+          ],
+          "categories": [
+            "inner-peace"
+          ]
+        },
+        {
+          "external_id": "tpa-2027-e002",
+          "text": "Put one thing down. You can pick it up later, or not at all.",
+          "content_type": "encouragement",
+          "emotional_themes": [
+            "feeling-overwhelmed",
+            "feeling-exhausted"
+          ],
+          "categories": [
+            "letting-go"
+          ]
+        },
+        {
+          "external_id": "tpa-2027-e003",
+          "text": "Overwhelm is information, not a failure.",
+          "content_type": "tpa_original",
+          "emotional_themes": [
+            "feeling-overwhelmed"
+          ],
+          "categories": [
+            "emotional-strength"
+          ],
+          "reflection": "Notice what is asking for too much of you, and what you could ask for in return."
+        }
+      ]
+    }
+  ]
+}

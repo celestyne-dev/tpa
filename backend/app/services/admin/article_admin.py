@@ -287,6 +287,10 @@ def _apply(article: Article, data: dict[str, Any], refs: dict[str, Any]) -> None
             setattr(article, field, data[field])
     if "body" in data:
         article.body = data["body"]
+        if article.content_type == "quotes" and article.id is not None:
+            from ..quotes.collections import sync
+
+            sync(article)
     if "author" in refs:
         article.author = refs["author"]
     if "primary_topic" in refs:
@@ -384,6 +388,10 @@ def create_article(data: dict[str, Any], actor: User) -> Article:
     _apply(article, data, refs)
     db.session.add(article)
     db.session.flush()
+    if article.content_type == "quotes":
+        from ..quotes.collections import sync
+
+        sync(article)
     revisions.record(article, actor, "manual", "Created")
     audit_service.record(
         "article.created",
@@ -676,6 +684,15 @@ def publish_readiness(article: Article) -> dict[str, list[str]]:
     sponsorship_problems = publish_problems(article)
     if sponsorship_problems:
         problems["sponsorship"] = sponsorship_problems
+    if article.content_type == "quotes":
+        from ..quotes.collections import unpublished_references
+
+        if waiting := unpublished_references(article):
+            problems["quotes"] = [
+                "Publish the referenced quotes first (Quotes Studio › All quotes): "
+                + "; ".join(waiting[:5])
+                + (f" and {len(waiting) - 5} more" if len(waiting) > 5 else "")
+            ]
     from ..content_templates import placeholder_issue
 
     if issue := placeholder_issue(

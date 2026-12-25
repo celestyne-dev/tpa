@@ -160,13 +160,26 @@ def publish_due_scheduled(now: datetime | None = None) -> dict[str, Any]:
     from .learning_paths import publish_due as publish_due_paths
 
     paths = publish_due_paths(now)
+    from .quotes.daily import boundary_passed as daily_boundary
+    from .quotes.library import publish_due as publish_due_quotes
+
+    quotes = publish_due_quotes(now)
     rebuild = _visibility_boundaries_passed(now)
+    # A new Quote / Affirmation of the Day starts at midnight in the configured timezone:
+    # one rebuild then, so prerendered pages show the new day's content.
+    if daily_boundary(now):
+        record_public_change("daily_quote", None, "daily_quote_changed", None)
+        rebuild = True
     from .commerce.payments import expire_orders
 
     expired = expire_orders(now)
     return {
         "expired_orders": expired,
-        "published": published + pages["published"] + courses["published"] + paths["published"],
+        "published": published
+        + pages["published"]
+        + courses["published"]
+        + paths["published"]
+        + [f"quote:{i}" for i in quotes],
         "failed": failed + pages["failed"] + courses["failed"] + paths["failed"],
         "boundary_rebuild": rebuild,
     }

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { ArticleGrid, ArticleRows } from "@/components/articles/ArticleGrid";
 import { ArticleMeta } from "@/components/articles/ArticleMeta";
 import { ShareLinks } from "@/components/articles/ShareLinks";
+import { ResourceCards } from "@/components/quotes/QuoteHub";
 import { LessonBody } from "@/components/courses/LessonBody";
 import { ArticleNewsletterCta } from "@/components/newsletter/ArticleNewsletterCta";
 import { Seo } from "@/components/seo/Seo";
@@ -15,7 +16,7 @@ import { ArticleSkeleton } from "@/components/ui/Skeleton";
 import { routes } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { useQuoteCollection } from "@/hooks/useContent";
-import { absoluteUrl } from "@/utils/format";
+import { absoluteUrl, slugify } from "@/utils/format";
 import { articleJsonLd, breadcrumbJsonLd } from "@/utils/structuredData";
 import { CmsRoute } from "./CmsPage";
 
@@ -24,7 +25,42 @@ import { CmsRoute } from "./CmsPage";
  * between them, the editor's reflections, then related articles and collections. The
  * whole collection is one page (images are never pages of their own).
  */
-export function QuoteCollectionView({ collection, relatedArticles = [], relatedCollections = [] }) {
+function TableOfContents({ blocks }) {
+  const headings = (blocks ?? []).filter((b) => b.type === "heading" && b.text);
+  if (headings.length < 2) return null;
+  return (
+    <nav
+      aria-labelledby="collection-toc"
+      className="mt-8 rounded-2xl border border-charcoal/10 bg-ivory p-5"
+    >
+      <p
+        id="collection-toc"
+        className="text-sm font-semibold tracking-[0.12em] text-sage-700 uppercase"
+      >
+        In this collection
+      </p>
+      <ol className="mt-3 space-y-1.5 text-base">
+        {headings.map((h) => {
+          const id = h.anchorId ?? h.id ?? slugify(h.text);
+          return (
+            <li key={id}>
+              <a href={`#${id}`} className="hover:text-sage-800 hover:underline">
+                {h.text}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+export function QuoteCollectionView({
+  collection,
+  relatedArticles = [],
+  relatedCollections = [],
+  resources = [],
+}) {
   const topic = collection.topic;
   const path = routes.quote(collection.slug);
   const pinPage = collection.canonical_url || absoluteUrl(path, siteConfig.url);
@@ -77,6 +113,7 @@ export function QuoteCollectionView({ collection, relatedArticles = [], relatedC
             />
           </div>
         )}
+        <TableOfContents blocks={collection.body} />
         <div className="mt-10">
           {/* Article blocks plus the read-only lesson blocks (key points, examples, reflections,
               further reading); exercises show their prompt only. */}
@@ -90,8 +127,19 @@ export function QuoteCollectionView({ collection, relatedArticles = [], relatedC
             title={collection.title}
             path={path}
             canonicalUrl={collection.canonical_url}
+            label="Share this collection"
           />
         </footer>
+        {resources.length > 0 && (
+          <section aria-labelledby="collection-resources-heading" className="mt-14">
+            <EditorialHeading
+              id="collection-resources-heading"
+              title="Helpful next steps"
+              size="sm"
+            />
+            <ResourceCards items={resources} />
+          </section>
+        )}
         <ArticleNewsletterCta className="mt-14" />
         {relatedArticles.length > 0 && (
           <section aria-labelledby="related-articles-heading" className="mt-16">
@@ -174,6 +222,7 @@ export function QuoteCollectionPage() {
         collection={collection}
         relatedArticles={data.related_articles ?? []}
         relatedCollections={data.related_collections ?? []}
+        resources={data.resources ?? []}
       />
     </>
   );

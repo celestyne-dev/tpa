@@ -203,6 +203,8 @@ class _Loader:
         # context an article also never appears in two sections.
         self.article: str | None = None
         self.exclude: set[str] = set()
+        # Quote / Affirmation of the Day already placed on this page (shown once).
+        self.daily_shown: set[str] = set()
 
     def touch_products(self, products: list[dict[str, Any]]) -> None:
         for product in products:
@@ -470,6 +472,41 @@ def _computed(
             )[0]
         data["collections"] = collections[:count]
         data.pop("topic", None)
+    elif section_type == "daily_inspiration":
+        from .quotes.daily import public_today
+
+        today = public_today()
+        wanted = {
+            "quote": ["quote"],
+            "affirmation": ["affirmation"],
+            "both": ["quote", "affirmation"],
+        }
+        kinds = [
+            k
+            for k in wanted.get(content.get("show") or "quote", ["quote"])
+            if k not in loader.daily_shown
+        ]
+        data["items"] = [{"kind": k, "item": today[k]} for k in kinds if today.get(k)]
+        loader.daily_shown.update(k for k in kinds if today.get(k))
+        data["date"] = today["date"]
+    elif section_type == "quote_cards":
+        from ..models import QuoteTerm
+        from .quotes import public as quote_public
+
+        count = content.get("count") or 3
+        mode = content.get("mode") or "featured"
+        if mode == "category" and content.get("category"):
+            tid = db.session.scalar(
+                select(QuoteTerm.id).where(
+                    QuoteTerm.slug == content["category"], QuoteTerm.status == "active"
+                )
+            )
+            picks = quote_public.latest(count, term_id=tid) if tid else []
+        elif mode == "affirmations":
+            picks = quote_public.latest(count, kind="affirmations")
+        else:
+            picks = quote_public.latest(count, featured=mode == "featured")
+        data["quotes"] = [quote_public.card(q) for q in picks]
     elif section_type == "latest_articles":
         topic = (data.get("topic") or [None])[0]
         data["topic"] = topic

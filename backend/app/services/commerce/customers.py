@@ -485,6 +485,9 @@ def anonymise(customer: Customer, actor) -> None:
     from ..courses.learning import erase_learner
 
     erase_learner(customer)
+    from ..quotes.saves import erase as erase_quote_saves
+
+    erase_quote_saves(customer)  # saved quotes and private boards
     audit_service.record(
         "customer.anonymised",
         "customer",

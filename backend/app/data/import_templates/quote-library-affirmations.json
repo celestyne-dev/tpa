@@ -1,0 +1,35 @@
+{
+  "schema": "tpa.quote-library/1",
+  "kind": "affirmations",
+  "items": [
+    {
+      "external_id": "tpa-2027-a010",
+      "text": "I bring calm and focus to my work today.",
+      "content_type": "affirmation",
+      "affirmation_categories": [
+        "career-confidence"
+      ],
+      "daily_eligible": true
+    },
+    {
+      "external_id": "tpa-2027-a011",
+      "text": "I am grateful for the small good things that found me today.",
+      "content_type": "affirmation",
+      "affirmation_categories": [
+        "gratitude",
+        "evening-reflection"
+      ],
+      "daily_eligible": true
+    },
+    {
+      "external_id": "tpa-2027-a012",
+      "text": "I trust myself to handle what comes.",
+      "content_type": "affirmation",
+      "affirmation_categories": [
+        "confidence",
+        "emotional-resilience"
+      ],
+      "daily_eligible": true
+    }
+  ]
+}

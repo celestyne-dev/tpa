@@ -408,7 +408,15 @@ def get_quote_collection(slug: str) -> dict[str, Any]:
             public_article(a, include_body=False)
             for a in _related_by_topic(collection, quotes_published_filter(), 3)
         ],
+        # Quotes Studio: recommended resources chosen for this collection (published only).
+        "resources": _collection_resources(collection.id),
     }
+
+
+def _collection_resources(collection_id: int) -> list[dict[str, Any]]:
+    from .quotes.links import public_links
+
+    return public_links("collection", collection_id, limit=3)
 
 
 def quote_collections_for_article(slug: str, limit: int = 2) -> list[dict[str, Any]]:

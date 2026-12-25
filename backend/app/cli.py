@@ -858,8 +858,45 @@ def legacy_check_links(cleanup_csv: str, legacy_host: tuple[str, ...]):
         sys.exit(1)
 
 
+quotes_cli = AppGroup("quotes", help="Quotes & Daily Inspiration Studio.")
+
+
+@quotes_cli.command("seed-terms")
+def quotes_seed_terms():
+    """Add any missing initial quote categories/themes (never changes edited ones)."""
+    from .services.quotes.terms import ensure_defaults
+
+    added = ensure_defaults()
+    db.session.commit()
+    click.echo(f"Added {added} quote categories/themes.")
+
+
+@quotes_cli.command("run-image-jobs")
+@click.option("--seconds", default=50, show_default=True, help="Stop after this long.")
+def quotes_run_image_jobs(seconds: int):
+    """Work through queued Image Studio jobs (they also run from the Image Studio page)."""
+    from .services.quotes.images.jobs import run_pending
+
+    result = run_pending(float(seconds))
+    db.session.commit()
+    click.echo(f"Image jobs: {result['steps']} step(s) processed.")
+
+
+@quotes_cli.command("prune")
+def quotes_prune():
+    """Delete expired Image Studio job files and anonymous counters past retention."""
+    from .services.quotes.events import prune as prune_events
+    from .services.quotes.images.jobs import prune as prune_jobs
+
+    jobs_removed = prune_jobs()
+    events_removed = prune_events()
+    db.session.commit()
+    click.echo(f"Removed {jobs_removed} expired image job(s), {events_removed} old counter row(s).")
+
+
 def register_cli(app: Flask) -> None:
     for group in (
+        quotes_cli,
         admin_cli,
         seed_cli,
         cms_cli,

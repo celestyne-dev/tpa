@@ -101,6 +101,22 @@ export function createShopApi({ baseURL = siteConfig.apiBaseUrl, adapter } = {})
     // Text-based courses: learner area (signed-in customers with a confirmed email).
     learning: () => get("/account/learning"),
     myLearningPaths: () => get("/account/learning-paths"),
+    // Saved quotes and private boards (signed-in customers only).
+    savedQuotes: (params) => get("/account/quotes/saved", params),
+    saveQuote: (quote) => post("/account/quotes/saved", { quote }),
+    unsaveQuote: (quote) =>
+      client.delete(`/account/quotes/saved/${enc(quote)}`).then((r) => r.data),
+    mergeSavedQuotes: (quotes) => post("/account/quotes/saved/merge", { quotes }),
+    quoteBoards: () => get("/account/quotes/boards"),
+    quoteBoard: (id) => get(`/account/quotes/boards/${id}`),
+    createQuoteBoard: (name) => post("/account/quotes/boards", { name }),
+    renameQuoteBoard: (id, name) => patch(`/account/quotes/boards/${id}`, { name }),
+    deleteQuoteBoard: (id) => client.delete(`/account/quotes/boards/${id}`).then((r) => r.data),
+    addToQuoteBoard: (id, quote) => post(`/account/quotes/boards/${id}/items`, { quote }),
+    removeFromQuoteBoard: (id, quote) =>
+      client
+        .delete(`/account/quotes/boards/${id}/items`, { params: { quote } })
+        .then((r) => r.data),
     learningPathProgress: (slug) => get(`/account/learning-paths/${enc(slug)}`),
     startLearningPath: (slug) => post(`/account/learning-paths/${enc(slug)}`),
     learningStatus: (slug) => get(`/account/learning/${enc(slug)}/status`),

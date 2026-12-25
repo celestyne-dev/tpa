@@ -27,3 +27,4 @@ export const CertificateRoute = lazyPage("CertificatePage");
 export const LearnAssignmentRoute = lazyPage("LearnAssignmentPage");
 export const AssessmentHistoryRoute = lazyPage("AssessmentHistoryPage");
 export const AccountMembershipRoute = lazyPage("AccountMembershipPage");
+export const SavedQuotesRoute = lazyPage("SavedQuotesPage");

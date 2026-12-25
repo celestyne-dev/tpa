@@ -7,6 +7,7 @@ import { CheckboxField, SelectField, TextAreaField, TextField } from "./Fields";
 import { inlineFormattingProps } from "./inlineFormatting";
 import { LessonBlockFields } from "./LessonBlockFields";
 import { ImageChooser, MediaThumb } from "./media/ImageChooser";
+import { QuoteListFields } from "./QuoteListFields";
 import { SocialActions } from "./social/SocialActions";
 import { rememberMedia } from "./media/mediaCache";
 import { MediaPicker } from "./media/MediaPicker";
@@ -372,6 +373,8 @@ function BlockFields({ block, index, onChange, errors, files, previous = [], soc
         </div>
       );
     }
+    case "quote_list":
+      return <QuoteListFields block={block} onChange={onChange} error={error} />;
     case "quote":
     case "pullquote":
       return (
@@ -685,7 +688,9 @@ export function BlockEditor({
   const templates = Object.entries(BLOCK_TEMPLATES).filter(([key, t]) =>
     allowed
       ? allowed.includes(key)
-      : !t.lessonOnly || (contentType === "quotes" && QUOTE_LESSON_BLOCKS.includes(key)),
+      : t.quotesOnly
+        ? contentType === "quotes"
+        : !t.lessonOnly || (contentType === "quotes" && QUOTE_LESSON_BLOCKS.includes(key)),
   );
   if (contentType === "quotes" && !allowed && continuedStart(blocks) > 1)
     templates.unshift([

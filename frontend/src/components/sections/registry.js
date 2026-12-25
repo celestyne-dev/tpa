@@ -33,6 +33,7 @@ import { HeroSection, PageHeaderSection } from "./IntroSections";
 import { AudienceMetricsSection, ContactCardsSection, NoticePanelSection } from "./CompanySections";
 import { LegalDocumentSection } from "./LegalSections";
 import { ResourceShowcaseSection } from "./ResourceSections";
+import { DailyInspirationSection, QuoteCardsSection } from "./QuoteLibrarySections";
 import {
   AffiliateRecommendationsSection,
   BrandSpotlightSection,
@@ -63,6 +64,8 @@ export const SECTION_COMPONENTS = {
   topic_articles: TopicArticlesSection,
   topics_grid: TopicsSection,
   quote: QuoteSection,
+  daily_inspiration: DailyInspirationSection,
+  quote_cards: QuoteCardsSection,
   inspirational_message: MessageSection,
   image_text: ImageTextSection,
   newsletter_cta: NewsletterSection,

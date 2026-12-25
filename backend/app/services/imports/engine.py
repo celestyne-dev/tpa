@@ -110,6 +110,7 @@ def importers() -> dict[str, Importer]:
             pages,
             products,
             programmes,
+            quote_library,
             quotes,
         )
     return _REGISTRY

@@ -114,7 +114,9 @@ def maintain(today: date | None = None) -> dict[str, int]:
     for day in old_days:
         counts["raw_deleted"] += db.session.execute(delete(V).where(V.day == day)).rowcount or 0
     agg_cutoff = today - timedelta(days=cfg["ANALYTICS_AGGREGATE_RETENTION_DAYS"])
-    for model in (AnalyticsDailyPage, AnalyticsDailySource, AnalyticsRollupDay):
+    from ...models import QuoteEventDaily
+
+    for model in (AnalyticsDailyPage, AnalyticsDailySource, AnalyticsRollupDay, QuoteEventDaily):
         counts["aggregates_deleted"] += (
             db.session.execute(delete(model).where(model.day < agg_cutoff)).rowcount or 0
         )

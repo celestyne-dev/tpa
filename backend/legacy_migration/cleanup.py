@@ -46,6 +46,7 @@ ESSENTIAL_PATHS = frozenset(
         "/", "/articles", "/authors", "/topics", "/shop", "/free-resources", "/resources",
         "/courses",
         "/learning-paths",
+        "/affirmations",
         "/membership", "/newsletter", "/partner-with-us", "/advertise", "/about", "/contact",
         "/privacy-policy", "/terms", "/affiliate-disclosure", "/login", "/register",
         "/verify-email", "/forgot-password", "/reset-password", "/sitemap.xml", "/robots.txt",

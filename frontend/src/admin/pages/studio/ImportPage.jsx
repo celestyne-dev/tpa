@@ -25,6 +25,10 @@ const KIND_HELP = {
     "One path as Markdown with front matter (or JSON, or a ZIP with its images). Programmes are referenced by slug and must already exist; the path is a draft and nobody is enrolled.",
   quotes:
     "A CSV or JSON of quotes or affirmations (or a ZIP with images). Each collection is a draft with indexing off; unverified attributions are flagged.",
+  quote_library:
+    "tpa.quote-library/1: quote records (CSV, JSON or Markdown, or a ZIP with images), optionally grouped into new collections. Everything is a draft awaiting review; duplicates reuse the existing record; existing records are never changed.",
+  daily_schedule:
+    "tpa.daily-schedule/1: dates with a Quote / Affirmation of the Day (CSV or JSON). Existing dates are kept unless the file says replace: true.",
 };
 const RECORD_LINKS = {
   article: (r) => `/admin/articles/${r.id}/edit`,
@@ -33,6 +37,8 @@ const RECORD_LINKS = {
   newsletter: (r) => `/admin/newsletters/${r.id}`,
   page: (r) => `/admin/pages/${r.id}`,
   learning_path: (r) => `/admin/learning-paths/${r.id}`,
+  quote: (r) => `/admin/quotes-studio/quotes/${r.id}`,
+  image_job: (r) => `/admin/quotes-studio/jobs?job=${r.id}`,
 };
 const RECORD_LABELS = {
   article: "Article",
@@ -42,6 +48,11 @@ const RECORD_LABELS = {
   page: "Page",
   learning_path: "Learning path",
   media: "Image",
+  quote: "Quote",
+  daily: "Daily entry",
+  daily_replaced: "Daily entry (replaced)",
+  collection_link: "Collection link",
+  image_job: "Image job",
 };
 
 /** Problems returned by the API for one field or the whole request, as plain lines. */

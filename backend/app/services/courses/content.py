@@ -339,7 +339,12 @@ def validate_editorial_blocks(blocks: Any) -> list[dict]:
     for index, block in enumerate(blocks):
         kind = block.get("type") if isinstance(block, dict) else None
         errors: list[str] = []
-        if kind in EDITORIAL_LESSON_BLOCKS:
+        if kind == "quote_list":
+            # A group of structured quote records (see services/quotes/collections.py).
+            from ..quotes.collections import validate_quote_list
+
+            out = validate_quote_list(block, errors)
+        elif kind in EDITORIAL_LESSON_BLOCKS:
             block = {k: v for k, v in block.items() if k != "uid"}
             if kind == "exercise":
                 block.setdefault("id", f"reflection-{index + 1}")
