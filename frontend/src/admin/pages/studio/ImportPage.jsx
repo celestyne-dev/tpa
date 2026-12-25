@@ -18,6 +18,8 @@ const KIND_HELP = {
     "programme.yaml (everything in one file) or a ZIP with module folders, lesson files, assessments and images.",
   product:
     "A ZIP with product.yaml, its description, cover and mockup images and the private files.",
+  quotes:
+    "A CSV or JSON of quotes or affirmations (or a ZIP with images). Each collection is a draft with indexing off; unverified attributions are flagged.",
 };
 const RECORD_LINKS = {
   article: (r) => `/admin/articles/${r.id}/edit`,
