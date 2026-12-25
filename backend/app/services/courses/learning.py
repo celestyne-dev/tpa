@@ -1046,10 +1046,17 @@ def lesson_view(customer: Customer, course: Course, lesson_slug: str) -> dict[st
     downloads = _downloads(customer, course, enrollment, lesson.body)
     body = []
     for block in expand_body(lesson.body or []):
-        if block.get("type") == "download":
+        if block.get("type") in ("download", "audio"):
             file = downloads.get(block.get("file_id"))
             if file is None:
                 continue  # file inactive or not covered by this learner's access
+            if block["type"] == "audio":
+                if file["format"].lower() not in ("mp3", "m4a"):
+                    continue
+                file = {
+                    **file,
+                    "mime_type": "audio/mpeg" if file["format"] == "MP3" else "audio/mp4",
+                }
             block = {**block, "file": file}
         body.append(block)
     assessments = [

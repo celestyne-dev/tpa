@@ -13,12 +13,14 @@ import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import {
   ANALYTICS_ACCESS,
   ARTICLE_ACCESS,
+  IMPORT_ACCESS,
   PAGE_READ,
   REDIRECT_READ,
   ROLE_READ,
   SEO_READ,
   SETTINGS_ACCESS,
   SHARED_ACCESS,
+  STUDIO_ACCESS,
   TAXONOMY_READ,
 } from "./permissions";
 
@@ -29,6 +31,12 @@ const screen = (module, name) =>
   lazy(() => PAGE_LOADERS[module]().then((m) => ({ default: m[name] })));
 
 const AccountPage = screen("AccountPage", "AccountPage");
+const StudioPage = screen("studio/StudioPage", "StudioPage");
+const ImportPage = screen("studio/ImportPage", "ImportPage");
+const ImportHistoryPage = screen("studio/ImportHistoryPage", "ImportHistoryPage");
+const BulkPublishPage = screen("studio/BulkPublishPage", "BulkPublishPage");
+const MediaToolsPage = screen("studio/MediaToolsPage", "MediaToolsPage");
+const CalendarPage = screen("studio/CalendarPage", "CalendarPage");
 const AnnouncementsPage = screen("AnnouncementsPage", "AnnouncementsPage");
 const BrandingPage = screen("BrandingPage", "BrandingPage");
 const FooterPage = screen("FooterPage", "FooterPage");
@@ -320,6 +328,15 @@ export default function AdminApp() {
             path="email-settings"
             element={guarded("email_settings.manage", <EmailSettingsPage />)}
           />
+          <Route path="studio" element={guarded(STUDIO_ACCESS, <StudioPage />)} />
+          <Route path="studio/import" element={guarded(IMPORT_ACCESS, <ImportPage />)} />
+          <Route path="studio/imports" element={guarded(IMPORT_ACCESS, <ImportHistoryPage />)} />
+          <Route
+            path="studio/bulk-publish"
+            element={guarded(["articles.publish", "courses.publish"], <BulkPublishPage />)}
+          />
+          <Route path="studio/media-tools" element={guarded(["media.edit"], <MediaToolsPage />)} />
+          <Route path="studio/calendar" element={guarded(STUDIO_ACCESS, <CalendarPage />)} />
           <Route path="articles" element={guarded(ARTICLE_ACCESS, <ArticlesPage />)} />
           <Route path="articles/new" element={guarded("articles.create", <ArticleEditorPage />)} />
           <Route

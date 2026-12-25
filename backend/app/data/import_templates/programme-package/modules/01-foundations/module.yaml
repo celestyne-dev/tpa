@@ -1,0 +1,7 @@
+title: "Module 1: Foundations"
+description: "Where self-doubt comes from, and how to answer it."
+objectives:
+  - "Name your three most common self-doubting thoughts"
+lessons:                     # in order
+  - file: lessons/01-notice-the-critic.md
+  - file: lessons/02-evidence-not-feelings.md

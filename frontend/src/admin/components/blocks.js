@@ -97,6 +97,11 @@ export const BLOCK_TEMPLATES = {
     lessonOnly: true,
     make: () => ({ type: "download", file_id: "", title: "", description: "" }),
   },
+  audio: {
+    label: "Audio",
+    lessonOnly: true,
+    make: () => ({ type: "audio", file_id: "", title: "", transcript: "" }),
+  },
   further_reading: {
     label: "Further reading",
     lessonOnly: true,
@@ -132,6 +137,7 @@ export const LESSON_BLOCKS = [
   "exercise",
   "checklist",
   "download",
+  "audio",
   "further_reading",
 ];
 

@@ -483,6 +483,7 @@ def public_product(
                 }
                 for f in files
             ],
+            samples=_samples(product),
             collections=[
                 {"slug": c.slug, "name": c.name}
                 for c in (collections or {}).get(product.id, [])
@@ -502,6 +503,12 @@ def public_product(
             updated_at=iso(product.published_at),
         )
     return data
+
+
+def _samples(product: Product) -> list[dict[str, Any]]:
+    from .product_samples import public_samples
+
+    return public_samples(product)
 
 
 def _collections_by_product() -> dict[int, list[ProductCollection]]:

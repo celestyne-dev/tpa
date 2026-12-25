@@ -13,6 +13,10 @@ const tones = {
   running: "bg-sage-100 text-sage-800",
   failed: "bg-red-50 text-red-800",
   cancelled: "bg-charcoal/10 text-muted",
+  previewed: "bg-gold-100 text-gold-700",
+  committed: "bg-sage-100 text-sage-800",
+  undone: "bg-charcoal/10 text-muted",
+  expired: "bg-charcoal/10 text-muted",
 };
 
 export function StatusBadge({ status, label, className }) {

@@ -3,6 +3,8 @@ import {
   BadgeCheck,
   CalendarClock,
   ClipboardCheck,
+  Copy,
+  Download,
   ExternalLink,
   Eye,
   RotateCcw,
@@ -376,6 +378,16 @@ export function ArticleEditorPage({ contentType = "article" }) {
     })),
   ];
   const err = (name) => fieldError(error, name);
+  const duplicate = async () => {
+    try {
+      const res = await api.imports.duplicateArticle(id);
+      notify("A draft copy was created.");
+      navigate(`${kind.base}/${res.data.id}/edit`);
+    } catch (err) {
+      notify(err.message || "The copy could not be created.", "error");
+    }
+  };
+
   const saveLabel = isNew
     ? "Create draft"
     : isLive && !allowed.save_live
@@ -406,6 +418,36 @@ export function ArticleEditorPage({ contentType = "article" }) {
                 <ExternalLink aria-hidden />
                 Full preview
               </ButtonLink>
+            )}
+            {!isNew && (
+              <a
+                href={api.imports.articleExportUrl(id, "markdown")}
+                download
+                data-allow-unsaved
+                className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-sage-800 hover:bg-sage-50"
+                title="Download the working copy as Markdown with front matter (re-importable)"
+              >
+                <Download aria-hidden className="size-4" />
+                Export
+              </a>
+            )}
+            {!isNew && kind.key === "quotes" && (
+              <a
+                href={api.imports.articleExportUrl(id, "csv")}
+                download
+                data-allow-unsaved
+                className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-sage-800 hover:bg-sage-50"
+                title="Download the quotes as CSV (re-importable)"
+              >
+                <Download aria-hidden className="size-4" />
+                CSV
+              </a>
+            )}
+            {!isNew && can("articles.create") && (
+              <Button variant="ghost" size="sm" onClick={duplicate} disabled={busy || dirty}>
+                <Copy aria-hidden />
+                Duplicate
+              </Button>
             )}
             {canWrite && (
               <Button

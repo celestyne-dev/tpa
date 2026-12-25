@@ -1,0 +1,40 @@
+# A digital product package. Import it in the Publishing Studio (Import product).
+# The product is created as a DRAFT and NOT on sale. Files are stored privately and are
+# only delivered to customers who have access. Nothing is published by an import.
+schema: tpa.product/1
+mode: create
+product_type: workbook       # ebook | workbook | journal | planner | reflection_guide | worksheet |
+                             # resource_pack | guide | template | checklist | learning_pack
+slug: example-confidence-workbook-2027
+title: "The Confidence Workbook"
+subtitle: "30 prompts to stop shrinking yourself"
+summary: "A printable workbook with 30 prompts and weekly check-ins."
+description_file: description.md
+edition: "2027 Edition"
+language: en
+page_count: 2
+author: celestine            # author slug or name (optional)
+highlights:
+  - "30 guided prompts"
+  - "Weekly confidence check-ins"
+included:
+  - { title: "Workbook (PDF, A4)", format: "PDF" }
+audience:
+  - "Professionals who second-guess themselves"
+faq:
+  - question: "Is it printable?"
+    answer: "Yes, it is designed for A4 printing."
+cover_image: { file: media/cover.jpg, alt: "Workbook cover in warm colours" }
+mockup_image: { file: media/mockup.jpg, alt: "The workbook shown as a printed book" }
+files:                       # always protected: private storage, delivered after an access check
+  - file: files/confidence-workbook.pdf
+    title: "Workbook (PDF, A4)"
+samples:                     # optional, up to 3 FREE public samples (PDF, EPUB, MP3, M4A); shown on
+  - file: samples/first-pages.pdf  # the product page once published. Never put paid content here.
+    title: "First pages (free sample)"
+# prices:                    # optional; added only if you may manage prices. The product stays a
+#   - { currency: USD, amount: 12.00 }   # draft and not on sale until you publish it.
+#   - { currency: KES, amount: 1500 }
+seo:
+  title: "The Confidence Workbook (2027 Edition)"
+  meta_description: "A printable confidence workbook: 30 prompts and weekly check-ins."

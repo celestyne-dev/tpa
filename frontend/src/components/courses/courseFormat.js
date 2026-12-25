@@ -15,6 +15,15 @@ export const LEVEL_LABELS = {
   all_levels: "All levels",
 };
 
+/** Programme formats shown publicly (a plain "course" shows no extra label). */
+export const FORMAT_LABELS = {
+  masterclass: "Masterclass",
+  workshop: "Workshop",
+  series: "Learning series",
+  challenge: "Challenge",
+  guided_programme: "Guided programme",
+};
+
 /** ISO 8601 duration for structured data (PT3H20M). */
 export function isoDuration(minutes) {
   const total = Math.max(1, Math.round(minutes ?? 0));

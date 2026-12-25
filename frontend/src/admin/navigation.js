@@ -47,6 +47,7 @@ import {
   Library,
   Plug,
   Share2,
+  Wand2,
 } from "lucide-react";
 import {
   ANALYTICS_ACCESS,
@@ -56,6 +57,7 @@ import {
   SEO_READ,
   SETTINGS_ACCESS,
   SHARED_ACCESS,
+  STUDIO_ACCESS,
   TAXONOMY_READ,
 } from "./permissions";
 
@@ -85,6 +87,12 @@ export const adminSections = [
   {
     title: "Content",
     items: [
+      {
+        label: "Publishing Studio",
+        to: "/admin/studio",
+        icon: Wand2,
+        anyOf: STUDIO_ACCESS,
+      },
       { label: "Articles", to: "/admin/articles", icon: PenSquare, anyOf: ARTICLE_ACCESS },
       { label: "Quotes", to: "/admin/quotes", icon: Quote, anyOf: ARTICLE_ACCESS },
       { label: "Topics", to: "/admin/topics", icon: FolderTree, anyOf: TAXONOMY_READ },

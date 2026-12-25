@@ -17,7 +17,9 @@ import { NewsletterSponsorship } from "../../components/partnerships/NewsletterS
 import { SendingModeNotice } from "../../components/SendingModeNotice";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useAdminQuery } from "../../hooks/useAdminQuery";
+import { useLocalDraft } from "../../hooks/useLocalDraft";
 import { usePermissions } from "../../hooks/usePermissions";
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 
 const FIELDS = [
   "name",
@@ -196,12 +198,18 @@ function CampaignEditor({ data, setData }) {
 
   const editable = ["draft", "approved"].includes(data.status) && can("newsletters.edit");
   const dirty = FIELDS.some((f) => JSON.stringify(form[f]) !== JSON.stringify(data[f]));
+  useUnsavedChanges(dirty && editable);
+  const draft = useLocalDraft(`tpa.newsletter-draft.${id}`, form, {
+    dirty: dirty && editable,
+    version: data.lock_version,
+  });
 
   const save = async () => {
     setSaveError(null);
     try {
       const res = await api.newsletters.update(id, { ...form, lock_version: data.lock_version });
       setData(res.data);
+      draft.clear();
       notify(data.status === "approved" ? "Saved. Editing withdrew the approval." : "Draft saved.");
       return true;
     } catch (err) {
@@ -278,6 +286,25 @@ function CampaignEditor({ data, setData }) {
               ))}
             </ul>
           )}
+        </div>
+      )}
+      {draft.recovered && editable && !dirty && (
+        <div role="status" className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+          <p>Unsaved changes to this newsletter were found in this browser.</p>
+          <div className="mt-2 flex gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                setForm({ ...form, ...draft.recovered });
+                draft.dismiss();
+              }}
+            >
+              Restore changes
+            </Button>
+            <Button size="sm" variant="secondary" onClick={draft.clear}>
+              Discard
+            </Button>
+          </div>
         </div>
       )}
       <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">

@@ -45,6 +45,22 @@ def course_file_ids(course: Course) -> set[str] | None:
     return {f.public_id for f in course.product.files if f.status == "active"}
 
 
+AUDIO_FORMATS = ("mp3", "m4a")
+
+
+def audio_file_ids(course: Course) -> set[str]:
+    """Public ids of the course product's active audio files (MP3/M4A)."""
+    if course.product is None:
+        return set()
+    return {
+        f.public_id
+        for f in course.product.files
+        if f.status == "active"
+        and f.current_version is not None
+        and f.current_version.file_format in AUDIO_FORMATS
+    }
+
+
 def _editable(course: Course) -> None:
     if course.status == "archived":
         raise ConflictError("Restore this course before changing its curriculum.")
@@ -250,6 +266,12 @@ def save_lesson(
             body = content.validate_lesson_blocks(
                 data["body"], file_ids=course_file_ids(course), previous=previous
             )
+            audio = audio_file_ids(course)
+            for i, block in enumerate(body):
+                if block.get("type") == "audio" and block.get("file_id") not in audio:
+                    raise ValidationError(
+                        details={"body": {str(i): ["Choose an MP3 or M4A file for audio."]}}
+                    )
         except ValidationError as exc:
             errors["body"] = (
                 exc.details.get("body") if isinstance(exc.details, dict) else [exc.message]

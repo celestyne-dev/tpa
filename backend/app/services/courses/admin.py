@@ -31,7 +31,7 @@ from ...models import (
     Topic,
     User,
 )
-from ...models.courses import COURSE_ACCESS, COURSE_AVAILABILITY, COURSE_LEVELS
+from ...models.courses import COURSE_ACCESS, COURSE_AVAILABILITY, COURSE_FORMATS, COURSE_LEVELS
 from ...utils.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from ...utils.validation import SLUG_RE, plain_text_problem, slugify
 from .. import audit_service
@@ -189,6 +189,7 @@ def course_summary(course: Course, counts: dict[str, int] | None = None) -> dict
         "public_id": course.public_id,
         "slug": course.slug,
         "title": course.title,
+        "format": course.format,
         "status": course.status,
         "access_type": course.access_type,
         "availability": course.availability,
@@ -285,6 +286,7 @@ def course_detail(course: Course, actor: User) -> dict[str, Any]:
         "prerequisites": course.prerequisites or [],
         "audience": course.audience or [],
         "level": course.level,
+        "format": course.format,
         "estimated_minutes": course.estimated_minutes,
         "total_minutes": total_minutes(course),
         "category_id": course.category_id,
@@ -365,6 +367,7 @@ DETAIL_FIELDS = {
     "prerequisites",
     "audience",
     "level",
+    "format",
     "estimated_minutes",
     "category_id",
     "author_id",
@@ -467,6 +470,7 @@ def _clean(data: dict[str, Any], course: Course | None) -> dict[str, Any]:
             clean[field] = _text_list(data[field], field, errors)
     for field, choices in (
         ("level", COURSE_LEVELS),
+        ("format", COURSE_FORMATS),
         ("access_type", COURSE_ACCESS),
         ("availability", COURSE_AVAILABILITY),
     ):
@@ -750,7 +754,7 @@ def duplicate(course: Course, actor: User) -> Course:
         for lesson in module.lessons:
             # The editors' latest version (draft included); files stay with the product.
             source = {**live_lesson_fields(lesson), **(lesson.draft or {})}
-            body = [b for b in source["body"] or [] if b.get("type") != "download"]
+            body = [b for b in source["body"] or [] if b.get("type") not in ("download", "audio")]
             new_lesson = CourseLesson(
                 course_id=copy.id,
                 module_id=new_module.id,

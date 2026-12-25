@@ -1406,12 +1406,21 @@ def test_batch092_question_banks_preserve_attempts_and_downgrade_protects_data(t
         from app.services.courses import learning
 
         # completion_snapshot is added by a later revision (c3e9a5f17b42).
+        # courses.format is added by a later revision (a4d7e2c9b630) and the learning
+        # services load courses through joined relationships: give this check a temporary
+        # column, removed again before the real upgrade adds it.
+        db.session.execute(
+            text("ALTER TABLE courses ADD COLUMN format VARCHAR(20) NOT NULL DEFAULT 'course'")
+        )
+        db.session.commit()
         enrollment = db.session.get(
             CourseEnrollment, 1, options=[defer(CourseEnrollment.completion_snapshot)]
         )
         state = learning.progress(enrollment)
         assert state["required_assessments"] == 1 and state["completed_assessments"] == 1
         db.session.rollback()
+        db.session.execute(text("ALTER TABLE courses DROP COLUMN format"))
+        db.session.commit()
 
         db.session.execute(
             text(
@@ -1944,6 +1953,9 @@ def test_certificate_completion_awards_upgrade_keeps_certificates_as_they_are(tm
         assert "email_status" not in columns and "replaces_id" not in columns
 
 
+HEAD = "a4d7e2c9b630"
+
+
 def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
     """Phase 0 baseline: one base, one head, no branches; a database at main's previous head
     (c4e6a8b0d235, as on main before the release line was merged) upgrades to the head,
@@ -1951,12 +1963,18 @@ def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory(MIGRATIONS)
-    assert script.get_heads() == ["c3e9a5f17b42"]
+    assert script.get_heads() == [HEAD]
     assert len(script.get_bases()) == 1
     for rev in script.walk_revisions():
         assert not rev.is_merge_point, f"{rev.revision} is a merge point"
         assert len(rev.nextrev) <= 1, f"{rev.revision} branches"
-    release_line = ["d7f1a3c5e908", "e1a4c6b8d920", "f2b6d8e0a314", "c3e9a5f17b42"]
+    release_line = [
+        "d7f1a3c5e908",
+        "e1a4c6b8d920",
+        "f2b6d8e0a314",
+        "c3e9a5f17b42",
+        "a4d7e2c9b630",  # content imports (Publishing Studio)
+    ]
     chain = [
         r.revision
         for r in script.iterate_revisions("heads", "c4e6a8b0d235")
@@ -1970,7 +1988,7 @@ def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
         old_tables = set(inspect(db.engine).get_table_names())
         upgrade(directory=MIGRATIONS)
         version = db.session.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "c3e9a5f17b42"
+        assert version == HEAD
         assert old_tables <= set(inspect(db.engine).get_table_names())
         db.session.remove()
         downgrade(directory=MIGRATIONS, revision="c4e6a8b0d235")
@@ -1978,4 +1996,30 @@ def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
         assert set(inspect(db.engine).get_table_names()) == old_tables
         upgrade(directory=MIGRATIONS)
         version = db.session.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "c3e9a5f17b42"
+        assert version == HEAD
+
+
+def test_content_imports_migration_is_additive_and_reversible(tmp_path):
+    """a4d7e2c9b630 only adds content_imports and product_samples; downgrade removes just those."""
+    app = _app(tmp_path, "imports.db")
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="c3e9a5f17b42")
+        before = set(inspect(db.engine).get_table_names())
+        upgrade(directory=MIGRATIONS, revision="a4d7e2c9b630")
+        after = set(inspect(db.engine).get_table_names())
+        assert after - before == {"content_imports", "product_samples"}
+        columns = {c["name"]: c for c in inspect(db.engine).get_columns("courses")}
+        assert "format" in columns and not columns["format"]["nullable"]
+        db.session.execute(
+            text(
+                "INSERT INTO content_imports (kind, status, source_name, source_format, checksum,"
+                " size_bytes, preview, records, error, created_by_id, created_at) VALUES "
+                "('article', 'committed', 'a.md', 'markdown', 'abc', 10, '{}', '[]', '', NULL, "
+                "CURRENT_TIMESTAMP)"
+            )
+        )
+        db.session.commit()
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="c3e9a5f17b42")
+        db.session.remove()
+        assert set(inspect(db.engine).get_table_names()) == before

@@ -208,6 +208,27 @@ export function ProductDetail({ product, currency, currencies, onCurrency, previ
                 </div>
               </section>
             )}
+            {product.samples?.length > 0 && (
+              <section aria-labelledby="free-samples-heading" className="mt-12">
+                <h2 id="free-samples-heading" className="text-2xl font-medium">
+                  Try a free sample
+                </h2>
+                <ul className="mt-4 space-y-3">
+                  {product.samples.map((s) => (
+                    <li key={s.id} className="rounded-2xl border border-charcoal/10 bg-white p-4">
+                      <p className="font-medium">{s.title}</p>
+                      {["MP3", "M4A"].includes(s.format) ? (
+                        <audio className="mt-2 w-full" controls preload="none" src={s.url} />
+                      ) : (
+                        <a className="mt-1 inline-block underline" href={s.url} rel="nofollow">
+                          Download sample ({s.format})
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {product.gallery.length > 0 && (
               <section aria-label="Preview pages" className="mt-12 grid gap-4 sm:grid-cols-2">
                 {product.gallery.map((image) => (

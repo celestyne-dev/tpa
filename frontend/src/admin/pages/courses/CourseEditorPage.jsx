@@ -1,4 +1,14 @@
-import { Archive, CalendarClock, Copy, Eye, RotateCcw, Send, Trash2, Undo2 } from "lucide-react";
+import {
+  Archive,
+  CalendarClock,
+  Copy,
+  Download,
+  Eye,
+  RotateCcw,
+  Send,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -533,6 +543,16 @@ export function CourseEditorPage({ section = "" }) {
         actions={
           <div className="flex flex-wrap gap-2">
             <StatusBadge status={course.status} />
+            {hasPermission("courses.edit") && (
+              <a
+                href={api.imports.courseExportUrl(course.id)}
+                download
+                className="inline-flex items-center gap-1 rounded-full border border-charcoal/20 px-4 py-2 text-sm"
+                title="Download a package that can be imported again (no learners, customers or prices)"
+              >
+                <Download aria-hidden className="size-4" /> Export package
+              </a>
+            )}
             <ButtonLink to={`/admin/courses/${course.id}/preview`} variant="outline" size="sm">
               <Eye aria-hidden /> Preview
             </ButtonLink>

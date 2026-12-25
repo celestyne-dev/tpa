@@ -1,4 +1,4 @@
-import { BookMarked, Download, FileText, Lightbulb, PenLine } from "lucide-react";
+import { BookMarked, Download, FileText, Headphones, Lightbulb, PenLine } from "lucide-react";
 import { useId, useState } from "react";
 import { Link } from "react-router";
 import { ArticleBody } from "@/components/articles/ArticleBody";
@@ -12,6 +12,7 @@ const LESSON_TYPES = new Set([
   "exercise",
   "checklist",
   "download",
+  "audio",
   "further_reading",
 ]);
 
@@ -228,6 +229,53 @@ function Exercise({ block, state, onSave }) {
   );
 }
 
+function AudioBlock({ block, onAudio }) {
+  const [state, setState] = useState({ busy: false, error: "", url: "" });
+  const file = block.file;
+  if (!file) return null;
+  const load = async () => {
+    setState({ busy: true, error: "", url: "" });
+    try {
+      const url = await onAudio(file);
+      setState({ busy: false, error: "", url });
+    } catch (error) {
+      setState({ busy: false, error: error.message, url: "" });
+    }
+  };
+  return (
+    <section
+      className="my-8 rounded-2xl border border-charcoal/10 bg-white p-5"
+      data-block-uid={block.uid}
+      aria-label={block.title || file.title}
+    >
+      <div className="flex items-center gap-3">
+        <Headphones aria-hidden className="size-7 shrink-0 text-sage-700" />
+        <p className="flex-1 font-medium">{block.title || file.title}</p>
+        {!state.url && (
+          <Button size="sm" onClick={load} disabled={state.busy}>
+            {state.busy ? "Loading…" : "Play audio"}
+          </Button>
+        )}
+      </div>
+      {state.url && (
+        // The transcript below is the text alternative for the recording.
+        <audio className="mt-3 w-full" controls autoPlay src={state.url} />
+      )}
+      {state.error && (
+        <p role="alert" className="mt-2 text-sm text-red-800">
+          {state.error}
+        </p>
+      )}
+      {block.transcript && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer">Transcript</summary>
+          <p className="mt-2 whitespace-pre-line">{block.transcript}</p>
+        </details>
+      )}
+    </section>
+  );
+}
+
 function DownloadBlock({ block, onDownload }) {
   const [state, setState] = useState({ busy: false, error: "" });
   const file = block.file;
@@ -300,7 +348,7 @@ function FurtherReading({ block }) {
 
 /**
  * Lesson content: article blocks (text, images, tables) plus the written-learning blocks.
- * ``onSaveExercise``, ``onDownload`` and ``onToggleChecklist`` are only given to enrolled
+ * ``onSaveExercise``, ``onDownload``, ``onAudio`` and ``onToggleChecklist`` are only given to enrolled
  * learners. Every block carries ``data-block-uid`` (highlights, notes and the reading
  * position point at it).
  */
@@ -310,6 +358,7 @@ export function LessonBody({
   checklist,
   onSaveExercise,
   onDownload,
+  onAudio,
   onToggleChecklist,
   articleProps,
 }) {
@@ -348,6 +397,8 @@ export function LessonBody({
             return onDownload ? (
               <DownloadBlock key={index} block={block} onDownload={onDownload} />
             ) : null;
+          case "audio":
+            return onAudio ? <AudioBlock key={index} block={block} onAudio={onAudio} /> : null;
           case "further_reading":
             return <FurtherReading key={index} block={block} />;
           default:

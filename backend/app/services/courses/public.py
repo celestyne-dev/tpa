@@ -63,6 +63,7 @@ def course_card(course: Course) -> dict[str, Any]:
         "access_type": course.access_type,
         "availability": course.availability,
         "level": course.level,
+        "format": course.format,
         "total_minutes": total_minutes(course),
         "lesson_count": len(lessons),
         "category": {"slug": course.category.slug, "name": course.category.name}
@@ -229,7 +230,7 @@ def preview_lesson(course_slug: str, lesson_slug: str) -> dict[str, Any]:
     if lesson is None:
         raise NotFoundError("Lesson not found.")
     # Worksheets stay behind enrolment even in a free preview.
-    body = [b for b in expand_body(lesson.body or []) if b.get("type") != "download"]
+    body = [b for b in expand_body(lesson.body or []) if b.get("type") not in ("download", "audio")]
     return {
         "course": {
             "slug": course.slug,

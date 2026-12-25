@@ -1,0 +1,435 @@
+#!/usr/bin/env bash
+# =========================================================================================
+# TPA Publishing Studio — PRODUCTION deployment (run as root on the VPS). Not run by Claude.
+#
+#   APPROVED_SHA=<merged main commit> CONFIRM=yes bash production-deploy.sh
+#
+# Order: verify commit → verify environment + isolation → backups → new checkout (old one
+# and the live release are kept untouched) → dependencies + compile → additive migration →
+# switch API + publishing worker (systemd drop-in that sorts after every older override)
+# → build + prerender with the NEW code against the production API → atomic release →
+# public verification. ANY failure after the switch restores the previous backend and
+# frontend release automatically. The database is never downgraded or restored by this
+# script (new production data must not be lost); the old code works with the new schema.
+# Credentials are never printed: database settings reach libpq through PG* variables.
+# =========================================================================================
+set -Eeuo pipefail
+umask 022
+export LC_ALL=C
+
+# ---- Verified production facts (from the owner, 2026-12-25) -----------------------------
+TARGET=production
+API_UNIT=tpa-production-api.service
+WORKER_UNIT=tpa-publish-worker.service
+OTHER_API_UNIT=tpa-staging-api.service
+EXPECTED_OLD=/var/www/tpa-production-seo-c4a4387
+EXPECTED_OLD_COMMIT=c4a43874cb5dbb1bf2fdeecdfb6349d8b0d023cf
+EXPECTED_DB=tpa_production
+EXPECTED_SVC_USER=tpa-staging
+PORT=8101
+PRERENDER_API=http://127.0.0.1:8101/api/v1
+SITE_DIR=/var/www/tpa-production-site
+NEW_PARENT=/var/www
+OLD_REVISION=c3e9a5f17b42
+NEW_REVISION=a4d7e2c9b630
+PROD_FIX_SHA256=7759c8d5e7e06d3820298cda356402517884bb88f58f20b103e27ff3e34f01ec
+DROPIN_NAME=zzzz-90-publishing-studio.conf      # sorts after any existing override
+APPROVED_SHA=${APPROVED_SHA:-}
+STATE_DIR=${STATE_DIR:-/etc/tpa-studio}
+BACKUP_PARENT=${BACKUP_PARENT:-/var/backups}
+UNIT_DIR=${UNIT_DIR:-/etc/systemd/system}
+FLASK=${FLASK:-}            # test hook only; normally the new virtualenv's flask
+CHECK_SLEEP=${CHECK_SLEEP:-2}
+
+die() { echo; echo "STOP: $*" >&2; exit 1; }
+step() { echo; echo "=== $*"; }
+confirm() {
+  [ "${CONFIRM:-}" = "yes" ] && { echo "  (confirmed by CONFIRM=yes) $1"; return 0; }
+  local answer; read -r -p "$1 Type YES to continue: " answer </dev/tty
+  [ "$answer" = "YES" ] || die "Cancelled by operator. Nothing after this point was changed."
+}
+trap '[ "$BASH_SUBSHELL" -ne 0 ] || echo "STOP: failed on line $LINENO before the services were switched; the live backend and site are unchanged." >&2' ERR
+[ "$(id -u)" -eq 0 ] || die "Run as root (sudo -i)."
+[[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] || die "Set APPROVED_SHA to the full 40-character merged commit."
+for tool in git python3 npm node psql pg_dump pg_restore curl tar sha256sum systemctl runuser realpath; do
+  command -v "$tool" >/dev/null || die "Missing tool: $tool"
+done
+
+# Git refuses repositories owned by another user ("dubious ownership"). Trust exactly the
+# checkouts involved, per command — never a global safe.directory setting.
+gitc() { local d=$1; shift; git -c safe.directory="$d" -c safe.directory="$d/.git" -C "$d" "$@"; }
+unit_prop() { systemctl show -p "$2" --value "$1" 2>/dev/null || true; }
+unit_user() { local u; u=$(unit_prop "$1" User); echo "${u:-root}"; }
+unit_group() { local g; g=$(unit_prop "$1" Group); [ -n "$g" ] && echo "$g" || id -gn "$(unit_user "$1")"; }
+exec_line() { systemctl cat "$1" 2>/dev/null | grep -E '^ExecStart=.' | tail -1 | cut -d= -f2- || true; }
+# Effective EnvironmentFiles in systemd's order (after every drop-in and reset), one per line.
+env_files() { unit_prop "$1" EnvironmentFiles | grep -oE '[^ ]+ \(ignore_errors=(yes|no)\)' | awk '{print $1}' | sed 's/^-//' || true; }
+env_value() { # KEY FILE -> last value in the file (quotes removed)
+  [ -f "$2" ] || return 0
+  { grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$2" || true; } | tail -1 | cut -d= -f2- \
+    | sed -E "s/^[\"'](.*)[\"']$/\1/"
+}
+# Effective value of KEY for a unit: systemd files (later wins), else backend/.env (wsgi.py
+# loads it without overriding), else the application default inside that checkout.
+unit_value() { # KEY UNIT CHECKOUT
+  local v="" f x
+  while read -r f; do x=$(env_value "$1" "$f"); [ -z "$x" ] || v=$x; done < <(env_files "$2")
+  [ -n "$v" ] || v=$(env_value "$1" "$3/backend/.env")
+  if [ -z "$v" ]; then
+    case "$1" in
+      MEDIA_ROOT) v="$3/backend/instance/media" ;;
+      PRODUCT_FILES_ROOT) v="$3/backend/instance/product-files" ;;
+      PUBLISH_RELEASES_DIR) v="$3/backend/instance/site/releases" ;;
+      PUBLISH_CURRENT_LINK) v="$3/backend/instance/site/current" ;;
+      UPLOAD_TEMP_ROOT) v="$3/backend/instance/tmp-uploads" ;;
+    esac
+  fi
+  echo "$v"
+}
+norm() { if [ "$1" = PUBLISH_CURRENT_LINK ]; then realpath -ms "$2"; else realpath -m "$2"; fi; }
+pg_env() { # export PG* from a DATABASE_URL value, silently
+  [ -n "$1" ] || die "DATABASE_URL is not set."
+  eval "$(URL="$1" python3 -c '
+import os, shlex, urllib.parse as u
+p = u.urlsplit(os.environ["URL"]); q = dict(u.parse_qsl(p.query))
+vals = {"PGHOST": q.get("host") or (u.unquote(p.hostname) if p.hostname else ""),
+        "PGPORT": str(p.port or q.get("port") or ""), "PGUSER": u.unquote(p.username or ""),
+        "PGPASSWORD": u.unquote(p.password or ""), "PGDATABASE": p.path.lstrip("/")}
+for k, v in vals.items():
+    print(f"export {k}={shlex.quote(v)}" if v else f"unset {k}")
+')"
+}
+db_sql() { ( pg_env "$1"; psql -X -v ON_ERROR_STOP=1 -tAc "$2" ) | tr -d '\r'; }
+db_identity() { db_sql "$1" "SELECT 'server started ' || pg_postmaster_start_time() || ' port ' || current_setting('port') || ' database ' || current_database()"; }
+http_code() { local c; c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" || true); echo "${c:-000}"; }
+exposed() { # 0 if URL returns 200 with real file content (not an HTML 404/fallback page)
+  local tmp code; tmp=$(mktemp)
+  code=$(curl -s -o "$tmp" -w '%{http_code}' --max-time 20 "$1" || true)
+  if [ "$code" = "200" ] && ! grep -qi '<html' < <(head -c 2048 "$tmp"); then rm -f "$tmp"; return 0; fi
+  rm -f "$tmp"; return 1
+}
+ROUTES=(/ /articles /quotes /courses /shop /sitemap.xml /robots.txt /api/v1/health)
+PROTECTED=(/redirects.json /prerender-manifest.json /.env /backend/.env /backend/.worker.env /frontend/.env /.git/HEAD)
+ADMIN_PROBES=(/api/v1/admin/articles /api/v1/admin/users)   # exist before and after
+check_public() { # SITE_URL ASSET -> prints table, returns 1 on the first problem (in $PROBLEM)
+  PROBLEM=""
+  local body path code
+  body=$(curl -fsS --max-time 20 "$1/" || true)
+  [[ "$body" == *"$2"* ]] || { PROBLEM="$1/ is not serving the expected release ($2 missing)"; return 1; }
+  for path in "${ROUTES[@]}"; do
+    code=$(http_code -L "$1$path"); printf '  %-28s %s\n' "$path" "$code"
+    [ "$code" = 200 ] || { PROBLEM="$path answered HTTP $code"; return 1; }
+  done
+  for path in "${PROTECTED[@]}"; do
+    printf '  %-28s %s (must not be readable)\n' "$path" "$(http_code "$1$path")"
+    ! exposed "$1$path" || { PROBLEM="$path is publicly readable"; return 1; }
+  done
+  for path in "${ADMIN_PROBES[@]}"; do
+    code=$(http_code "$1$path"); printf '  %-28s %s (anonymous: must be 401/403)\n' "$path" "$code"
+    [[ "$code" == 401 || "$code" == 403 ]] || { PROBLEM="anonymous $path answered HTTP $code"; return 1; }
+  done
+}
+release_asset() { grep -oE '/assets/[A-Za-z0-9_.-]+\.js' "$1/index.html" | head -1; }
+
+# ---- 1. Production environment -------------------------------------------------------
+step "1. Verifying the production environment"
+systemctl cat "$API_UNIT" >/dev/null 2>&1 || die "$API_UNIT not found."
+systemctl cat "$WORKER_UNIT" >/dev/null 2>&1 || die "$WORKER_UNIT not found."
+OLD=$(gitc "$(unit_prop "$API_UNIT" WorkingDirectory)" rev-parse --show-toplevel 2>/dev/null) \
+  || die "$API_UNIT's WorkingDirectory is not inside a git checkout."
+[ "$OLD" = "$EXPECTED_OLD" ] || die "$API_UNIT runs from $OLD, expected $EXPECTED_OLD."
+WOLD=$(gitc "$(unit_prop "$WORKER_UNIT" WorkingDirectory)" rev-parse --show-toplevel 2>/dev/null || true)
+[ "$WOLD" = "$OLD" ] || die "$WORKER_UNIT runs from '$WOLD', not $OLD."
+[ "$(gitc "$OLD" rev-parse HEAD)" = "$EXPECTED_OLD_COMMIT" ] || die "$OLD is not at $EXPECTED_OLD_COMMIT."
+SVC_USER=$(unit_user "$API_UNIT"); SVC_GROUP=$(unit_group "$API_UNIT")
+[ "$SVC_USER" = "$EXPECTED_SVC_USER" ] && [ "$(unit_user "$WORKER_UNIT")" = "$EXPECTED_SVC_USER" ] \
+  || die "Services do not run as $EXPECTED_SVC_USER."
+for u in "$API_UNIT" "$WORKER_UNIT"; do systemctl is-active --quiet "$u" || die "$u is not active."; done
+API_EXEC=$(exec_line "$API_UNIT")
+[[ "$API_EXEC" == *":$PORT"* ]] || die "$API_UNIT does not bind port $PORT."
+OLD_BIN=$(awk '{print $1}' <<< "$API_EXEC" | sed -E 's/^[-@:+!]+//')
+OLD_VENV=$(dirname "$(dirname "$OLD_BIN")")
+[ -x "$OLD_VENV/bin/python" ] || die "Could not find the virtualenv of $API_UNIT."
+[ "$(curl -fsS -o /dev/null -w '%{http_code}' "$PRERENDER_API/health" || true)" = 200 ] || die "Production API is not healthy now."
+actual=$(sha256sum "$OLD/backend/app/services/site_builder.py" | awk '{print $1}')
+[ "$actual" = "$PROD_FIX_SHA256" ] || confirm "WARNING: site_builder.py hash is $actual, not the verified fix."
+
+# Every tpa-* service that runs from this checkout moves with it.
+UNITS=()
+while read -r unit _; do
+  case "$unit" in tpa-*.service) ;; *) continue ;; esac
+  wd=$(unit_prop "$unit" WorkingDirectory); ex=$(exec_line "$unit")
+  if [[ "$wd" == "$OLD"* || "$ex" == *"$OLD"* ]]; then UNITS+=("$unit"); fi
+done < <(systemctl list-unit-files --type=service --no-legend 'tpa-*')
+[[ " ${UNITS[*]} " == *" $API_UNIT "* && " ${UNITS[*]} " == *" $WORKER_UNIT "* ]] || die "Unit discovery failed (${UNITS[*]})."
+
+# Isolation from staging: database server identity, storage and release paths.
+OTHER=$(gitc "$(unit_prop "$OTHER_API_UNIT" WorkingDirectory)" rev-parse --show-toplevel 2>/dev/null || true)
+[ -n "$OTHER" ] && [ "$OTHER" != "$OLD" ] || die "Cannot locate a separate staging checkout."
+MY_DBURL=$(unit_value DATABASE_URL "$API_UNIT" "$OLD")
+[ "$(unit_value DATABASE_URL "$WORKER_UNIT" "$OLD")" = "$MY_DBURL" ] || die "API and worker use different databases."
+OTHER_DBURL=$(unit_value DATABASE_URL "$OTHER_API_UNIT" "$OTHER")
+MY_DB=$(db_identity "$MY_DBURL"); OTHER_DB=$(db_identity "$OTHER_DBURL")
+[ -n "$MY_DB" ] && [ -n "$OTHER_DB" ] && [ "$MY_DB" != "$OTHER_DB" ] || die "Production and staging resolve to the same database (or one is unreachable)."
+[ "$(db_sql "$MY_DBURL" 'SELECT current_database()')" = "$EXPECTED_DB" ] || die "Production database is not $EXPECTED_DB."
+REVISION=$(db_sql "$MY_DBURL" 'SELECT version_num FROM alembic_version')
+[ "$REVISION" = "$OLD_REVISION" ] || [ "$REVISION" = "$NEW_REVISION" ] || die "Database is at $REVISION; expected $OLD_REVISION."
+declare -A PATHS
+for key in MEDIA_ROOT PRODUCT_FILES_ROOT PUBLISH_RELEASES_DIR PUBLISH_CURRENT_LINK UPLOAD_TEMP_ROOT; do
+  a=$(norm "$key" "$(unit_value "$key" "$API_UNIT" "$OLD")"); w=$(norm "$key" "$(unit_value "$key" "$WORKER_UNIT" "$OLD")")
+  [ "$a" = "$w" ] || die "$key differs between API ($a) and worker ($w)."
+  PATHS[$key]=$a
+  for okey in MEDIA_ROOT PRODUCT_FILES_ROOT PUBLISH_RELEASES_DIR PUBLISH_CURRENT_LINK UPLOAD_TEMP_ROOT; do
+    o=$(norm "$okey" "$(unit_value "$okey" "$OTHER_API_UNIT" "$OTHER")")
+    [[ "$a" != "$o" && "$a/" != "$o/"* && "$o/" != "$a/"* ]] || die "$key ($a) overlaps staging's $okey ($o)."
+  done
+done
+[ "${PATHS[PUBLISH_CURRENT_LINK]}" = "$(realpath -ms "$SITE_DIR/current")" ] || die "PUBLISH_CURRENT_LINK is not $SITE_DIR/current."
+[ "${PATHS[PUBLISH_RELEASES_DIR]}" = "$(realpath -m "$SITE_DIR/releases")" ] || die "PUBLISH_RELEASES_DIR is not $SITE_DIR/releases."
+CURRENT_RELEASE=$(readlink -f "$SITE_DIR/current" || true)
+[[ "$CURRENT_RELEASE" == "$(realpath -m "$SITE_DIR/releases")"/* && -f "$CURRENT_RELEASE/index.html" ]] || die "$SITE_DIR/current is not a release."
+for key in MEDIA_ROOT PRODUCT_FILES_ROOT; do [ -d "${PATHS[$key]}" ] || die "$key ${PATHS[$key]} is missing."; done
+[[ "${PATHS[PRODUCT_FILES_ROOT]}/" != "$(realpath -m "$SITE_DIR")/"* && "${PATHS[PRODUCT_FILES_ROOT]}/" != "${PATHS[MEDIA_ROOT]}/public/"* ]] \
+  || die "Product files are inside a public directory."
+if command -v nginx >/dev/null; then
+  while read -r root; do
+    root=$(realpath -m "${root%;}")
+    [[ "${PATHS[PRODUCT_FILES_ROOT]}/" != "$root/"* ]] || die "Product files are under the nginx root $root."
+  done < <(nginx -T 2>/dev/null | grep -E '^[[:space:]]*root[[:space:]]' | awk '{print $2}' | sort -u)
+fi
+runuser -u "$SVC_USER" -- test -w "$SITE_DIR/releases" || die "$SVC_USER cannot write $SITE_DIR/releases."
+SITE_URL=$(unit_value SITE_URL "$API_UNIT" "$OLD"); SITE_URL=${SITE_URL%/}
+[ -n "$SITE_URL" ] || die "SITE_URL is not set."
+OLD_ASSET=$(release_asset "$CURRENT_RELEASE")
+FREE_MB=$(df -Pm "$NEW_PARENT" | awk 'NR==2 {print $4}')
+[ "${FREE_MB:-0}" -gt 4096 ] || die "Less than 4 GB free in $NEW_PARENT."
+printf '  %-22s %s\n' "Checkout:" "$OLD @ $EXPECTED_OLD_COMMIT" "Services:" "${UNITS[*]} as $SVC_USER:$SVC_GROUP" \
+  "API env files:" "$(env_files "$API_UNIT" | tr '\n' ' ')" "Worker env files:" "$(env_files "$WORKER_UNIT" | tr '\n' ' ')" \
+  "Database:" "$MY_DB (rev $REVISION)" "Staging database:" "$OTHER_DB" \
+  "Live release:" "$CURRENT_RELEASE" "Site:" "$SITE_URL" "Free space:" "${FREE_MB} MB"
+# Prove the public checks work against the CURRENT site before changing anything.
+check_public "$SITE_URL" "$OLD_ASSET" || die "Pre-check of the live site failed: $PROBLEM (nothing was changed)."
+
+# ---- 2. Approved commit ---------------------------------------------------------------
+step "2. Verifying the approved commit $APPROVED_SHA"
+OWNER=$(stat -c %U "$OLD")
+runuser -u "$OWNER" -- git -C "$OLD" fetch --quiet origin main 2>/dev/null \
+  || gitc "$OLD" fetch --quiet origin main || die "git fetch failed in $OLD."
+gitc "$OLD" cat-file -e "$APPROVED_SHA^{commit}" 2>/dev/null || die "$APPROVED_SHA is not in the repository."
+gitc "$OLD" merge-base --is-ancestor "$APPROVED_SHA" origin/main || die "$APPROVED_SHA is not on origin/main."
+gitc "$OLD" merge-base --is-ancestor "$EXPECTED_OLD_COMMIT" "$APPROVED_SHA" || die "$APPROVED_SHA does not contain the production commit."
+gitc "$OLD" cat-file -e "$APPROVED_SHA:backend/migrations/versions/${NEW_REVISION}_content_imports.py" || die "Migration missing."
+gitc "$OLD" cat-file -e "$APPROVED_SHA:frontend/src/admin/pages/studio/StudioPage.jsx" || die "Publishing Studio missing."
+grep -q normalise_release_permissions < <(gitc "$OLD" show "$APPROVED_SHA:backend/app/services/site_builder.py") \
+  || die "The commit lacks normalise_release_permissions (the committed permission fix)."
+SHA=$APPROVED_SHA
+NEW="$NEW_PARENT/tpa-production-studio-${SHA:0:7}"
+[ ! -e "$NEW" ] || die "$NEW already exists. Remove it (it is not live) and run again."
+echo "  $(gitc "$OLD" log -1 --format='%h %s' "$SHA")"
+confirm "Deploy $SHA to PRODUCTION ($SITE_URL)?"
+
+# ---- 3. Backups ---------------------------------------------------------------------------
+step "3. Backups"
+B="$BACKUP_PARENT/tpa-studio-production-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$B"; chmod 700 "$B"
+( pg_env "$MY_DBURL"; pg_dump --format=custom --file="$B/db.dump" )
+pg_restore --list "$B/db.dump" >/dev/null || die "The database backup is not readable."
+echo "  database: $B/db.dump ($(du -h "$B/db.dump" | cut -f1)), verified readable"
+mkdir -p "$B/env" "$B/units"
+for f in "$OLD"/backend/.env* $(env_files "$API_UNIT") $(env_files "$WORKER_UNIT"); do
+  [ -f "$f" ] && cp -a --parents "$f" "$B/env/" 2>/dev/null || true
+done
+(cd "$B/env" && find . -type f -exec sha256sum {} + > ../env.sha256)
+for unit in "${UNITS[@]}"; do systemctl cat "$unit" > "$B/units/$unit.txt"; done
+gitc "$OLD" diff > "$B/uncommitted.diff"; echo "$EXPECTED_OLD_COMMIT" > "$B/old-commit.txt"
+echo "$CURRENT_RELEASE" > "$B/current-release.txt"
+for key in MEDIA_ROOT PRODUCT_FILES_ROOT; do
+  tar -C "$(dirname "${PATHS[$key]}")" -czf "$B/$key.tgz" "$(basename "${PATHS[$key]}")"
+  tar -tzf "$B/$key.tgz" >/dev/null && echo "  $key archived and verified"
+done
+echo "  environment files, unit definitions, uncommitted diff and live release path saved (values not shown)"
+
+# ---- 4. New checkout, dependencies, compile -----------------------------------------------
+step "4. New checkout $NEW (old checkout and live release are not modified)"
+git -c safe.directory="$OLD" -c safe.directory="$OLD/.git" -c advice.detachedHead=false clone --quiet --no-hardlinks "$OLD" "$NEW"
+gitc "$NEW" checkout --quiet --detach "$SHA"
+[ "$(gitc "$NEW" rev-parse HEAD)" = "$SHA" ] || die "Checkout mismatch."
+# Untracked settings files (API .env, worker .worker.env, frontend .env*) are copied with
+# their owner and mode, so every variable and secret is preserved exactly.
+for f in "$OLD"/backend/.env* "$OLD"/backend/.*.env "$OLD"/backend/.flaskenv "$OLD"/frontend/.env*; do
+  [ -f "$f" ] || continue
+  case "$f" in *.example) continue ;; esac
+  gitc "$OLD" ls-files --error-unmatch "${f#"$OLD"/}" >/dev/null 2>&1 && continue
+  cp -a "$f" "$NEW/${f#"$OLD"/}"; echo "  kept ${f#"$OLD"/} (values not shown)"
+done
+NEW_VENV="$NEW/backend/.venv"
+python3 -m venv "$NEW_VENV"
+"$NEW_VENV/bin/pip" install --quiet --upgrade pip
+"$NEW_VENV/bin/pip" install --quiet -r "$NEW/backend/requirements.txt"
+"$NEW_VENV/bin/python" -c "import yaml, pypdf, gunicorn, flask" || die "Python dependencies incomplete."
+mkdir -p "$NEW/backend/instance"
+chown -R "$SVC_USER:$SVC_GROUP" "$NEW"
+# The frontend is installed and compiled AS the service user, so the worker can rebuild it.
+runuser -u "$SVC_USER" -- bash -c 'export npm_config_cache="$1/.npm-cache"; cd "$1/frontend" && npm ci --no-audit --no-fund --loglevel=error \
+  && npm run build:client --silent && npm run build:ssr --silent && rm -rf dist .ssr' _ "$NEW" \
+  || die "Frontend compile failed (nothing was switched)."
+runuser -u "$SVC_USER" -- test -w "$NEW/frontend" || die "$SVC_USER cannot write $NEW/frontend."
+runuser -u "$SVC_USER" -- test -w "$NEW/backend/instance" || die "$SVC_USER cannot write $NEW/backend/instance."
+
+# Per-unit environment: the unit's own files in the same order (moved into $NEW when they
+# lived in the old checkout), then a small overrides file with the new code paths, the
+# production prerender API and the data paths exactly as they are today.
+declare -A DROPIN ENVLIST
+for unit in "${UNITS[@]}"; do
+  list=()
+  while read -r f; do
+    [ -n "$f" ] || continue
+    if [[ "$f" == "$OLD"/* ]]; then
+      nf="$NEW/${f#"$OLD"/}"; [ -f "$nf" ] || cp -a "$f" "$nf"; list+=("$nf")
+    else list+=("$f"); fi
+  done < <(env_files "$unit")
+  ov="$NEW/backend/.deploy-${unit%.service}.env"
+  {
+    echo "# Written by production-deploy.sh for $SHA (paths only, no secrets)"
+    for key in MEDIA_ROOT PRODUCT_FILES_ROOT PUBLISH_RELEASES_DIR PUBLISH_CURRENT_LINK UPLOAD_TEMP_ROOT; do
+      echo "$key=${PATHS[$key]}"
+    done
+    echo "FRONTEND_DIR=$NEW/frontend"
+    echo "FRONTEND_BUILD_MANIFEST=$NEW/frontend/dist/prerender-manifest.json"
+    echo "PUBLISH_API_URL=$PRERENDER_API"
+  } > "$ov"
+  chown "$SVC_USER:$SVC_GROUP" "$ov"; chmod 640 "$ov"
+  list+=("$ov"); ENVLIST[$unit]=$(printf '%s\n' "${list[@]}")
+  ex=$(exec_line "$unit"); wd=$(unit_prop "$unit" WorkingDirectory)
+  new_ex=${ex//$OLD_VENV/$NEW_VENV}; new_ex=${new_ex//$OLD/$NEW}
+  bin=$(awk '{print $1}' <<< "$new_ex" | sed -E 's/^[-@:+!]+//')
+  [ -x "$bin" ] || die "$unit: $bin does not exist in the new checkout."
+  for word in $new_ex; do [[ "$word" != "$NEW"/* || -e "$word" ]] || die "$unit: $word is missing in the new checkout."; done
+  body=$'[Service]\nWorkingDirectory='"${wd//$OLD/$NEW}"$'\nEnvironmentFile='
+  for f in "${list[@]}"; do body+=$'\nEnvironmentFile='"$f"; done
+  while read -r rw; do
+    for p in $rw; do p=${p#-}; [[ "$p" == "$OLD"* ]] && body+=$'\n'"ReadWritePaths=-${p//$OLD/$NEW}"; done
+  done < <(systemctl cat "$unit" | grep -E '^ReadWritePaths=' | cut -d= -f2- || true)
+  body+=$'\nExecStart=\nExecStart='"$new_ex"
+  DROPIN[$unit]=$body
+  echo "  $unit → $bin  (env: $(tr '\n' ' ' <<< "${ENVLIST[$unit]}"))"
+done
+for dir in "$UNIT_DIR" /run/systemd/system; do
+  for unit in "${UNITS[@]}"; do
+    for f in "$dir/$unit.d"/*.conf; do
+      [ -e "$f" ] || continue
+      [[ "$(basename "$f")" < "$DROPIN_NAME" || "$(basename "$f")" == "$DROPIN_NAME" ]] || die "Override $f would sort after $DROPIN_NAME."
+    done
+  done
+done
+
+run_flask() { # USER ARGS…: new code, the worker's new environment, as the service user
+  local user=$1; shift
+  ( while read -r f; do
+      set -a
+      # shellcheck disable=SC1090  # discovered at run time
+      . "$f"
+      set +a
+    done <<< "${ENVLIST[$WORKER_UNIT]}"
+    export FLASK_CONFIG=${FLASK_CONFIG:-production}
+    cd "$NEW/backend" && runuser -u "$user" -- "${FLASK:-$NEW_VENV/bin/flask}" --app wsgi "$@" )
+}
+
+# ---- 5. Migration (additive) --------------------------------------------------------------
+step "5. Migration $OLD_REVISION → $NEW_REVISION (adds content_imports, product_samples, courses.format)"
+run_flask "$SVC_USER" db upgrade
+[ "$(db_sql "$MY_DBURL" 'SELECT version_num FROM alembic_version')" = "$NEW_REVISION" ] || die "Migration did not reach $NEW_REVISION; the old code is still live and compatible."
+echo "  database at $NEW_REVISION"
+
+# ---- 6. Switch services (automatic restore from here on) -------------------------------
+step "6. Switching ${UNITS[*]} to $NEW"
+mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
+cat > "$STATE_DIR/production.state" <<STATE
+TARGET=production
+OLD=$OLD
+NEW=$NEW
+SHA=$SHA
+BACKUP=$B
+UNITS="${UNITS[*]}"
+DROPIN_NAME=$DROPIN_NAME
+API_UNIT=$API_UNIT
+PORT=$PORT
+SITE_DIR=$SITE_DIR
+SITE_URL=$SITE_URL
+PREVIOUS_RELEASE=$CURRENT_RELEASE
+STATE
+chmod 600 "$STATE_DIR/production.state"
+restart_units() {
+  systemctl daemon-reload
+  for unit in "${UNITS[@]}"; do
+    if [ "$(unit_prop "$unit" Type)" != oneshot ] && systemctl is-enabled --quiet "$unit"; then systemctl restart "$unit"; fi
+  done
+}
+REVERTING=0
+revert() {
+  # In a subshell or command substitution: just fail, the main shell restores.
+  [ "$BASH_SUBSHELL" -eq 0 ] || exit 1
+  [ "$REVERTING" -eq 0 ] || exit 1
+  REVERTING=1; trap - ERR; set +e
+  echo; echo "!!! $1"
+  echo "!!! Restoring the previous backend ($OLD) and frontend release ($CURRENT_RELEASE)."
+  for unit in "${UNITS[@]}"; do rm -f "$UNIT_DIR/$unit.d/$DROPIN_NAME"; done
+  restart_units
+  if [ "$(readlink -f "$SITE_DIR/current")" != "$CURRENT_RELEASE" ]; then
+    ln -sfn "$CURRENT_RELEASE" "$SITE_DIR/.current.revert" && mv -T "$SITE_DIR/.current.revert" "$SITE_DIR/current"
+  fi
+  for _ in $(seq 1 30); do [ "$(http_code "$PRERENDER_API/health")" = 200 ] && break; sleep "$CHECK_SLEEP"; done
+  echo "  API health after restore: $(http_code "$PRERENDER_API/health"); current → $(readlink -f "$SITE_DIR/current")"
+  for unit in "${UNITS[@]}"; do echo "  $unit: $(systemctl is-active "$unit")"; done
+  echo "  The database stays at $NEW_REVISION (additive; the old code works with it; nothing is lost)."
+  die "Deployment failed and was rolled back: $1. Backups: $B. New checkout kept: $NEW."
+}
+trap 'revert "unexpected error on line $LINENO"' ERR
+for unit in "${UNITS[@]}"; do
+  mkdir -p "$UNIT_DIR/$unit.d"
+  printf '%s\n' "${DROPIN[$unit]}" > "$UNIT_DIR/$unit.d/$DROPIN_NAME"
+done
+restart_units
+for unit in "${UNITS[@]}"; do
+  [[ "$(unit_prop "$unit" WorkingDirectory)" != "$OLD"* ]] || revert "$unit still uses the old working directory"
+  [[ "$(exec_line "$unit")" != *"$OLD/"* && "$(exec_line "$unit")" != *"$OLD_VENV"* ]] || revert "$unit still starts the old code"
+  [ "$(env_files "$unit" | tail -1)" = "$NEW/backend/.deploy-${unit%.service}.env" ] || revert "$unit environment override not effective"
+done
+for unit in "$API_UNIT" "$WORKER_UNIT"; do sleep "$CHECK_SLEEP"; systemctl is-active --quiet "$unit" || revert "$unit is not running"; done
+ok=0; for _ in $(seq 1 30); do [ "$(http_code "$PRERENDER_API/health")" = 200 ] && { ok=1; break; }; sleep "$CHECK_SLEEP"; done
+[ "$ok" -eq 1 ] || revert "the new API did not become healthy"
+code=$(http_code "$PRERENDER_API/admin/imports/kinds")
+[[ "$code" == 401 || "$code" == 403 ]] || revert "Publishing Studio API missing (HTTP $code)"
+echo "  API healthy on the new code; Studio endpoint present (anonymous: $code)"
+
+# ---- 7. Frontend: build + prerender against the production API, atomic release ---------
+step "7. Building and releasing the frontend (production API $PRERENDER_API)"
+JOB=$(run_flask "$SVC_USER" publish request --reason studio_deploy | sed -nE 's/.*job ([0-9]+).*/\1/p')
+[ -n "$JOB" ] || revert "could not queue a site build"
+status=""
+for _ in $(seq 1 150); do  # the running worker (new code) normally takes it; up to ~25 min
+  systemctl is-active --quiet "$WORKER_UNIT" || run_flask "$SVC_USER" publish worker --once --no-scheduler >/dev/null || true
+  status=$(run_flask "$SVC_USER" publish status | awk -v j="#$JOB" '$1 == j {print $2}')
+  case "$status" in succeeded | failed | cancelled) break ;; esac
+  sleep "$((CHECK_SLEEP * 5))"
+done
+[ "$status" = succeeded ] || revert "site build job $JOB ended as '${status:-timeout}'"
+NEW_RELEASE=$(readlink -f "$SITE_DIR/current")
+[[ "$NEW_RELEASE" != "$CURRENT_RELEASE" && "$NEW_RELEASE" == "$(realpath -m "$SITE_DIR/releases")"/* ]] || revert "current was not switched to a new release"
+echo "NEW_RELEASE=$NEW_RELEASE" >> "$STATE_DIR/production.state"
+echo "  released $NEW_RELEASE (job $JOB)"
+
+# ---- 8. Public verification ------------------------------------------------------------
+step "8. Verifying $SITE_URL"
+bad=$(find "$NEW_RELEASE" \( -type d ! -perm 755 \) -o \( -type f ! -perm 644 \) | head -3)
+[ -z "$bad" ] || revert "release permissions are not 755/644 ($bad)"
+NEW_ASSET=$(release_asset "$NEW_RELEASE"); [ -n "$NEW_ASSET" ] || revert "new release has no script"
+grep -rqs "Publishing Studio" "$NEW_RELEASE/assets" || revert "new release lacks the Publishing Studio"
+check_public "$SITE_URL" "$NEW_ASSET" || revert "$PROBLEM"
+code=$(http_code "$SITE_URL/api/v1/admin/imports/kinds")
+printf '  %-28s %s (anonymous: must be 401/403)\n' /api/v1/admin/imports/kinds "$code"
+[[ "$code" == 401 || "$code" == 403 ]] || revert "public Studio API answered HTTP $code to an anonymous visitor"
+trap - ERR
+for unit in "${UNITS[@]}"; do printf '  %-32s %s\n' "$unit" "$(systemctl is-active "$unit")"; done
+step "SUCCESS: production runs $SHA from $NEW and serves $NEW_RELEASE"
+echo "Previous backend kept: $OLD. Previous release kept: $CURRENT_RELEASE. Backups: $B"
+echo "Rollback (code + release only): see the PR #24 comment."

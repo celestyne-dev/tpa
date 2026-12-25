@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Eye, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Eye, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,7 @@ import { CheckboxField, SelectField, TextAreaField, TextField } from "../compone
 import { ImageChooser } from "../components/media/ImageChooser";
 import { useNotify } from "../components/notifyContext";
 import { ProductFilesPanel } from "../components/products/ProductFilesPanel";
+import { ProductSamplesPanel } from "../components/products/ProductSamplesPanel";
 import { ProductPricingPanel } from "../components/products/ProductPricingPanel";
 import {
   RelatedResourcesEditor,
@@ -21,6 +22,7 @@ import {
 import { fromLocalInput, toLocalInput } from "../components/products/money";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAdminQuery } from "../hooks/useAdminQuery";
+import { usePermissions } from "../hooks/usePermissions";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 
 const CONTENT_KEYS = [
@@ -297,6 +299,7 @@ function HistoryPanel({ productId, canRestore, onRestored }) {
 export function ProductEditorPage() {
   const { id } = useParams();
   const api = useAdminApi();
+  const { can: hasPermission } = usePermissions();
   const notify = useNotify();
   const navigate = useNavigate();
   const {
@@ -422,6 +425,16 @@ export function ProductEditorPage() {
         }
         actions={
           <div className="flex flex-wrap gap-2">
+            {hasPermission("products.edit") && (
+              <a
+                href={api.imports.productExportUrl(product.id)}
+                download
+                className="inline-flex items-center gap-1 rounded-full border border-charcoal/20 px-4 py-2 text-sm"
+                title="Download a package that can be imported again (no learners, customers or prices)"
+              >
+                <Download aria-hidden className="size-4" /> Export package
+              </a>
+            )}
             <Link
               to={`/admin/products/${product.id}/preview`}
               className="inline-flex items-center gap-1 rounded-full border border-charcoal/20 px-4 py-2 text-sm"
@@ -755,6 +768,9 @@ export function ProductEditorPage() {
           ) : (
             <p className="text-sm text-muted">Loading files…</p>
           ))}
+        {tab === "files" && !product.is_bundle && (
+          <ProductSamplesPanel productId={product.id} canManage={can.files} />
+        )}
         {tab === "pricing" && (
           <ProductPricingPanel
             product={product}

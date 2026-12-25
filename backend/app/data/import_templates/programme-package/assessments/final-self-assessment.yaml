@@ -1,0 +1,12 @@
+kind: self_assessment        # quiz | reflection | self_assessment
+title: "Where is your confidence now?"
+description: "Answer honestly; nobody else sees this."
+after_lesson: the-ten-minute-prep
+required_for_completion: false
+questions:
+  - kind: rating
+    prompt: "How often do you second-guess decisions at work?"
+    settings: { min: 1, max: 5, min_label: "Rarely", max_label: "Constantly" }
+  - kind: short_text
+    prompt: "What is one thing you will keep doing after this masterclass?"
+    required: false

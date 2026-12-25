@@ -63,11 +63,15 @@ export function CoursePreviewPage() {
               {lesson.data.reading_minutes} min read · {lesson.data.status}
             </p>
             <div className="mt-6">
-              <LessonBody blocks={lesson.data.preview_body.filter((b) => b.type !== "download")} />
+              <LessonBody
+                blocks={lesson.data.preview_body.filter(
+                  (b) => !["download", "audio"].includes(b.type),
+                )}
+              />
             </div>
-            {lesson.data.body.some((b) => b.type === "download") && (
+            {lesson.data.body.some((b) => ["download", "audio"].includes(b.type)) && (
               <p className="mt-6 text-sm text-muted">
-                Worksheet downloads are shown to enrolled learners only.
+                Worksheet downloads and audio are shown to enrolled learners only.
               </p>
             )}
           </article>

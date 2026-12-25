@@ -162,7 +162,9 @@ class BaseConfig:
     # app/commerce/files.py: pdf, epub, docx, xlsx, zip).
     RESOURCE_FILE_FORMATS = [
         f.strip().lower()
-        for f in os.environ.get("RESOURCE_FILE_FORMATS", "pdf,epub,docx,xlsx,zip").split(",")
+        for f in os.environ.get("RESOURCE_FILE_FORMATS", "pdf,epub,docx,xlsx,zip,mp3,m4a").split(
+            ","
+        )
         if f.strip()
     ]
     PRODUCT_FILES_MIN_FREE_MB = _int("PRODUCT_FILES_MIN_FREE_MB", 500)

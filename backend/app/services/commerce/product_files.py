@@ -398,4 +398,25 @@ def scan_pending(limit: int = 10) -> dict[str, int]:
             current_app.logger.warning(
                 "Product file version %s scan result: %s", version.id, status
             )
+    # Public samples go through the same scanner before anyone can fetch them.
+    from ...models import ProductSample
+
+    samples = db.session.scalars(
+        select(ProductSample).where(ProductSample.scan_status == "pending").limit(limit)
+    ).all()
+    for sample in samples:
+        command = [a.replace("{path}", str(storage.path(sample.storage_key))) for a in argv]
+        try:
+            result = subprocess.run(  # noqa: S603 - fixed argv from configuration, no shell
+                command,
+                capture_output=True,
+                timeout=current_app.config["PRODUCT_FILES_SCAN_TIMEOUT_SECONDS"],
+                check=False,
+            )
+            status = {0: "clean", 1: "infected"}.get(result.returncode, "error")
+        except (OSError, subprocess.SubprocessError):
+            status = "error"
+        sample.scan_status = status
+        sample.scanned_at = datetime.now(UTC)
+        counts[status] += 1
     return counts

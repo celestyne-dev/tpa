@@ -1,6 +1,6 @@
 import { GraduationCap, Plus, Tags } from "lucide-react";
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { formatDateTime } from "@/utils/format";
@@ -15,7 +15,7 @@ import { Pagination } from "../../components/Pagination";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useAdminQuery } from "../../hooks/useAdminQuery";
 import { usePermissions } from "../../hooks/usePermissions";
-import { toPagination } from "./courseAdmin";
+import { PROGRAMME_FORMATS, toPagination } from "./courseAdmin";
 
 function Stat({ label, value, hint }) {
   return (
@@ -90,14 +90,24 @@ function CreateCourseDialog({ onClose }) {
   const api = useAdminApi();
   const navigate = useNavigate();
   const notify = useNotify();
-  const [form, setForm] = useState({ title: "", summary: "", access_type: "free" });
+  const [params] = useSearchParams();
+  const preset = PROGRAMME_FORMATS.some((f) => f.value === params.get("format"))
+    ? params.get("format")
+    : "course";
+  const [form, setForm] = useState({
+    title: "",
+    summary: "",
+    access_type: "free",
+    format: preset,
+  });
+  const formatLabel = PROGRAMME_FORMATS.find((f) => f.value === form.format)?.label ?? "Course";
   const [error, setError] = useState(null);
   const submit = async (event) => {
     event.preventDefault();
     setError(null);
     try {
       const res = await api.courses.create(form);
-      notify("Course created as a draft. Add modules and lessons, then publish.");
+      notify(`${formatLabel} created as a draft. Add modules and lessons, then publish.`);
       navigate(`/admin/courses/${res.data.id}/content`);
     } catch (err) {
       setError(err);
@@ -107,7 +117,7 @@ function CreateCourseDialog({ onClose }) {
     <Modal
       open
       onClose={onClose}
-      title="New course"
+      title={`New ${formatLabel.toLowerCase()}`}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -120,6 +130,14 @@ function CreateCourseDialog({ onClose }) {
       }
     >
       <form id="create-course" onSubmit={submit} className="space-y-4">
+        <SelectField
+          label="Format"
+          hint="How the programme is presented. Enrolment, progress and certificates work the same."
+          value={form.format}
+          options={PROGRAMME_FORMATS}
+          error={fieldError(error, "format")}
+          onChange={(e) => setForm({ ...form, format: e.target.value })}
+        />
         <TextField
           label="Title"
           required

@@ -1,0 +1,121 @@
+# A complete learning programme in one file. Upload it in the Publishing Studio
+# (Import programme). Everything is created as a draft: nothing is published, no one is
+# enrolled, no price is set and no certificate is issued.
+schema: tpa.programme/1
+mode: create
+format: challenge            # course | masterclass | workshop | series | challenge | guided_programme
+slug: example-7-day-calm-reset
+title: "The 7-Day Calm Reset"
+subtitle: "Seven short practices for calmer days"
+summary: "One ten-minute practice a day, a reflection, and a short check-in at the end."
+description: |
+  A gentle week of small, practical steps.
+
+  **Who it is for:** busy people who want calmer mornings and evenings.
+level: beginner              # beginner | intermediate | advanced | all_levels
+estimated_minutes: 70
+instructor: celestine        # author slug or name (optional)
+category: wellbeing          # course category slug or name (optional)
+outcomes:
+  - "Use a two-minute breathing reset"
+  - "Notice early signs of stress"
+skills:
+  - "Self-regulation"
+prerequisites: []
+audience:
+  - "Anyone who feels rushed most days"
+access:
+  type: free                 # free | premium (premium needs product: <existing product slug>)
+  enrollment_open: true
+completion:
+  certificate: true
+seo:
+  title: "7-Day Calm Reset: a free mini course"
+  meta_description: "Seven ten-minute practices for calmer days, with a reflection each day."
+modules:
+  - title: "Days 1-3: Notice"
+    description: "Learn to notice stress early."
+    objectives: ["Name your three most common stress signals"]
+    lessons:
+      - title: "Day 1: The two-minute reset"
+        slug: day-1-two-minute-reset
+        summary: "A breathing practice you can use anywhere."
+        estimated_minutes: 10
+        is_preview: true
+        # video: https://www.youtube.com/watch?v=VIDEO_ID   # optional YouTube or Vimeo link
+        content: |
+          Today is about one small habit.
+
+          ## How to do it
+
+          1. Breathe in for four counts.
+          2. Hold for four.
+          3. Breathe out for six.
+
+          ::: key_points
+          - Longer out-breaths calm the body.
+          - Two minutes is enough.
+          :::
+
+          ::: exercise
+          id: first-reset
+          title: Try it now
+          prompt: Do the reset once and write one sentence about how you feel afterwards.
+          required: true
+          :::
+        reflection_questions:
+          - "When during your day would a reset help most?"
+      - title: "Day 2: Your stress signals"
+        slug: day-2-stress-signals
+        estimated_minutes: 10
+        content: |
+          Stress usually shows up in the body first.
+
+          ::: checklist
+          title: Signals I noticed today
+          - [ ] Tight shoulders
+          - [ ] Shallow breathing
+          - [ ] Racing thoughts
+          :::
+  - title: "Days 4-7: Practise"
+    lessons:
+      - title: "Day 4: A calmer evening"
+        slug: day-4-calmer-evening
+        content: |
+          Evenings set up the next morning.
+
+          ::: example
+          title: Amina's evening
+          Amina puts her phone in another room at 9pm and writes tomorrow's first task.
+          :::
+
+          ::: further_reading
+          title: Read next
+          - [Our sleep guides](/topics/sleep) — articles on rest
+          :::
+    assessments:
+      - title: "Check-in quiz"
+        kind: quiz                 # quiz | reflection | self_assessment
+        passing_score: 60
+        show_answers: after_submit
+        required_for_completion: true
+        questions:
+          - kind: single_choice
+            prompt: "Which breath should be longest in the reset?"
+            options: ["The in-breath", "The hold", "The out-breath"]
+            correct: 2               # zero-based index, or the option text
+            explanation: "A longer out-breath helps the body settle."
+          - kind: true_false
+            prompt: "Stress often shows up in the body before we notice it in our thoughts."
+            correct: true
+assessments:
+  - title: "Where are you now?"
+    kind: self_assessment
+    required_for_completion: false
+    questions:
+      - kind: rating
+        prompt: "How calm do you feel on most days?"
+        settings: { min: 1, max: 5, min_label: "Not at all", max_label: "Very" }
+      - kind: short_text
+        prompt: "What will you keep doing after this week?"
+        required: false

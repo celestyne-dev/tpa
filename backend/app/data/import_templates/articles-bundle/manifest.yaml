@@ -1,0 +1,9 @@
+schema: tpa.bundle/1
+title: "Example batch"
+defaults:                # applied to every article unless the article or its entry says otherwise
+  author: celestine
+  source: original
+items:
+  - file: articles/example-morning-reset.md
+  - file: articles/example-quotes-for-starting-again.md
+    primary_topic: resilience          # per-entry fields override the article's front matter

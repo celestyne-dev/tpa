@@ -990,6 +990,27 @@ export function createFakeAdminApi({ role = "super_admin", article = makeArticle
       remove: vi.fn(),
       reassign: vi.fn(),
     },
+    imports: {
+      kinds: vi.fn(() => ok([{ kind: "article", label: "Articles", templates: [] }])),
+      list: vi.fn(() => ok({ items: [], total: 0, page: 1, page_size: 25 })),
+      get: vi.fn(() => ok(null)),
+      previewText: vi.fn(() => ok(null)),
+      previewFile: vi.fn(() => ok(null)),
+      commit: vi.fn(() => ok(null)),
+      cancel: vi.fn(() => ok(null)),
+      undo: vi.fn(() => ok(null)),
+      templateUrl: (name) => `/api/v1/admin/imports/templates/${name}`,
+      articleExportUrl: (id, format = "markdown") =>
+        `/api/v1/admin/articles/${id}/export?format=${format}`,
+      duplicateArticle: vi.fn(() => ok({ ...current, id: current.id + 1000 })),
+      courseExportUrl: (id) => `/api/v1/admin/courses/${id}/export`,
+      productExportUrl: (id) => `/api/v1/admin/products/${id}/export`,
+      bulkCheck: vi.fn(() => ok({ items: [], ready: 0, not_ready: 0 })),
+      bulkPublish: vi.fn(() => ok({ items: [], published: 0, failed: 0 })),
+      bulkMedia: vi.fn(() => ok({ items: [], updated: 0 })),
+      mediaDuplicates: vi.fn(() => ok({ groups: [], unused_active: 0 })),
+      calendar: vi.fn(() => ok({ from: "", to: "", items: [] })),
+    },
     media: {
       list: vi.fn((params = {}) => {
         const rows = media.filter(

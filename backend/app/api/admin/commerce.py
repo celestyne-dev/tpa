@@ -218,6 +218,37 @@ class ProductFileListResource(Resource):
         return success(product_files.file_dict(file), status=201)
 
 
+class ProductSampleListResource(Resource):
+    @require_permission(P.PRODUCTS_VIEW)
+    def get(self, product_id: int):
+        from ...services.commerce import product_samples
+
+        product = product_admin.get_product(product_id)
+        return success(
+            [product_samples.sample_dict(s) for s in product_samples.samples_for(product)]
+        )
+
+    @require_permission(P.PRODUCTS_MANAGE_FILES)
+    def post(self, product_id: int):
+        from ...services.commerce import product_samples
+
+        product = product_admin.get_product(product_id)
+        sample = product_samples.upload(
+            product, request.files.get("file"), current_user, title=request.form.get("title")
+        )
+        db.session.commit()
+        return success(product_samples.sample_dict(sample), status=201)
+
+
+class ProductSampleResource(Resource):
+    @require_permission(P.PRODUCTS_MANAGE_FILES)
+    def delete(self, product_id: int, sample_id: int):
+        from ...services.commerce import product_samples
+
+        product_samples.remove(product_admin.get_product(product_id), sample_id, current_user)
+        return success({"removed": True})
+
+
 class ProductFileResource(Resource):
     @require_permission(P.PRODUCTS_MANAGE_FILES)
     def patch(self, product_id: int, file_id: int):
@@ -689,6 +720,8 @@ COMMERCE_ROUTES = [
     (ProductPriceResource, "/admin/products/<int:product_id>/prices/<int:price_id>"),
     (ProductBundleItemsResource, "/admin/products/<int:product_id>/bundle-items"),
     (ProductFileListResource, "/admin/products/<int:product_id>/files"),
+    (ProductSampleListResource, "/admin/products/<int:product_id>/samples"),
+    (ProductSampleResource, "/admin/products/<int:product_id>/samples/<int:sample_id>"),
     (ProductFileResource, "/admin/products/<int:product_id>/files/<int:file_id>"),
     (
         ProductFileVersionListResource,

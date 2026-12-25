@@ -1,0 +1,16 @@
+{
+  "schema": "tpa.article/1",
+  "mode": "create",
+  "content_type": "article",
+  "slug": "example-json-article",
+  "title": "An Example Article Written as JSON",
+  "excerpt": "JSON imports accept Markdown in body_markdown, or a block list in body.",
+  "tags": [
+    "examples"
+  ],
+  "seo": {
+    "title": "Example JSON article",
+    "meta_description": "How a JSON article import looks."
+  },
+  "body_markdown": "This article was imported from **JSON**.\n\n## A heading\n\n- One\n- Two\n\n> [!NOTE]\n> Use `body` instead for a list of TPA blocks."
+}
