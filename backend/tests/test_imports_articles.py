@@ -196,7 +196,9 @@ def test_oversized_text_is_refused(app, editor):
 
 
 def test_slug_conflict_can_be_resolved_in_the_preview(app, editor):
-    assert _commit(editor, _preview_text(editor, ARTICLE).get_json()["data"]["id"]).status_code == 200
+    assert (
+        _commit(editor, _preview_text(editor, ARTICLE).get_json()["data"]["id"]).status_code == 200
+    )
     second = ARTICLE.replace("An Imported Article", "Another one")
     job = _preview_text(editor, second).get_json()["data"]
     assert any("already used" in e for e in job["preview"]["items"][0]["errors"])

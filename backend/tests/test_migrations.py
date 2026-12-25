@@ -1406,12 +1406,21 @@ def test_batch092_question_banks_preserve_attempts_and_downgrade_protects_data(t
         from app.services.courses import learning
 
         # completion_snapshot is added by a later revision (c3e9a5f17b42).
+        # courses.format is added by a later revision (a4d7e2c9b630) and the learning
+        # services load courses through joined relationships: give this check a temporary
+        # column, removed again before the real upgrade adds it.
+        db.session.execute(
+            text("ALTER TABLE courses ADD COLUMN format VARCHAR(20) NOT NULL DEFAULT 'course'")
+        )
+        db.session.commit()
         enrollment = db.session.get(
             CourseEnrollment, 1, options=[defer(CourseEnrollment.completion_snapshot)]
         )
         state = learning.progress(enrollment)
         assert state["required_assessments"] == 1 and state["completed_assessments"] == 1
         db.session.rollback()
+        db.session.execute(text("ALTER TABLE courses DROP COLUMN format"))
+        db.session.commit()
 
         db.session.execute(
             text(
@@ -1999,6 +2008,8 @@ def test_content_imports_migration_is_additive_and_reversible(tmp_path):
         upgrade(directory=MIGRATIONS, revision="a4d7e2c9b630")
         after = set(inspect(db.engine).get_table_names())
         assert after - before == {"content_imports"}
+        columns = {c["name"]: c for c in inspect(db.engine).get_columns("courses")}
+        assert "format" in columns and not columns["format"]["nullable"]
         db.session.execute(
             text(
                 "INSERT INTO content_imports (kind, status, source_name, source_format, checksum,"

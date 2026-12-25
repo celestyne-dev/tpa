@@ -1,12 +1,20 @@
-"""Content imports: import history, staged packages and guarded undo.
+"""Publishing Studio: content imports (history, staged packages, guarded undo) and
+programme formats.
 
 Revision ID: a4d7e2c9b630
 Revises: c3e9a5f17b42
 Create Date: 2026-12-25
 
-Additive only: one new table, ``content_imports``. No existing table or row changes.
-Downgrade drops the table (and with it the import history; imported content itself is
-ordinary articles/courses/products and is kept).
+Additive only:
+
+- a new table, ``content_imports``;
+- ``courses.format`` (course | masterclass | workshop | series | challenge |
+  guided_programme), NOT NULL with server default ``course``: every existing course
+  becomes a "course", exactly as it is presented today.
+
+Downgrade drops the table (the import history; imported content itself is ordinary
+articles/courses/products and is kept) and the column (formats other than "course" are
+lost; the courses themselves are kept).
 """
 
 import sqlalchemy as sa
@@ -65,9 +73,29 @@ def upgrade():
     op.create_index("ix_content_imports_created_by_id", "content_imports", ["created_by_id"])
     op.create_index("ix_content_imports_checksum", "content_imports", ["checksum"])
     op.create_index("ix_content_imports_status", "content_imports", ["status"])
+    # A plain ADD COLUMN on both PostgreSQL and SQLite (no table rebuild).
+    op.add_column(
+        "courses",
+        sa.Column("format", sa.String(length=20), server_default="course", nullable=False),
+    )
+
+
+def _foreign_keys(enabled: bool) -> None:
+    """SQLite drops a column by rebuilding ``courses``, which modules, lessons, enrolments
+    and certificates reference: enforcement is paused meanwhile so nothing cascades (it can
+    only change outside a transaction). PostgreSQL drops the column in place."""
+    if op.get_bind().dialect.name == "sqlite":
+        with op.get_context().autocommit_block():
+            op.execute(f"PRAGMA foreign_keys={'ON' if enabled else 'OFF'}")
 
 
 def downgrade():
+    _foreign_keys(False)
+    try:
+        with op.batch_alter_table("courses") as batch_op:
+            batch_op.drop_column("format")
+    finally:
+        _foreign_keys(True)
     op.drop_index("ix_content_imports_status", table_name="content_imports")
     op.drop_index("ix_content_imports_checksum", table_name="content_imports")
     op.drop_index("ix_content_imports_created_by_id", table_name="content_imports")

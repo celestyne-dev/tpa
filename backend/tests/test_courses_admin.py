@@ -254,15 +254,32 @@ def test_curriculum_reordering_is_validated_server_side(seeded, as_role):
     assert len(positions) == len(set(positions)) == 3
 
 
-def test_lesson_content_blocks_are_text_only(seeded, as_role):
+def test_lesson_content_blocks_are_text_and_approved_video_only(seeded, as_role):
     editor = as_role("editor")
     course = create_course(editor)
     module = add_module(editor, course["id"])
     url = f"{COURSES}/{course['id']}/modules/{module['id']}/lessons"
-    video = editor.post(
+    # YouTube/Vimeo videos are accepted by provider id (Publishing Studio, mixed-media
+    # lessons); a title is required and embed code or other hosts never are.
+    untitled = editor.post(
         url, {"title": "Video", "body": [{"type": "video", "url": "https://youtu.be/dQw4w9WgXcQ"}]}
     )
-    assert video.status_code == 400
+    assert untitled.status_code == 400
+    video = editor.post(
+        url,
+        {
+            "title": "Video",
+            "body": [{"type": "video", "title": "Watch", "url": "https://youtu.be/dQw4w9WgXcQ"}],
+        },
+    )
+    assert video.status_code == 201, video.get_json()
+    stored = video.get_json()["data"]["body"][0]
+    assert stored["provider"] == "youtube" and stored["video_id"] == "dQw4w9WgXcQ"
+    for bad in ("https://evil.example/v.mp4", '<iframe src="https://youtube.com/embed/x">'):
+        res = editor.post(
+            url, {"title": "Bad", "body": [{"type": "video", "title": "x", "url": bad}]}
+        )
+        assert res.status_code == 400
     html = editor.post(
         url, {"title": "HTML", "body": [{"type": "paragraph", "text": "<script>x</script>"}]}
     )

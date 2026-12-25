@@ -42,6 +42,15 @@ COURSE_STATUSES = ("draft", "scheduled", "published", "archived")
 COURSE_ACCESS = ("free", "premium")
 COURSE_AVAILABILITY = ("available", "coming_soon")
 COURSE_LEVELS = ("beginner", "intermediate", "advanced", "all_levels")
+# What kind of programme a course is (one learning model, several presentations).
+COURSE_FORMATS = (
+    "course",
+    "masterclass",
+    "workshop",
+    "series",
+    "challenge",
+    "guided_programme",
+)
 LESSON_STATUSES = ("draft", "published")
 ASSESSMENT_KINDS = ("quiz", "reflection", "self_assessment")
 ASSESSMENT_STATUSES = ("draft", "published")
@@ -102,6 +111,9 @@ class Course(TimestampMixin, db.Model):
     prerequisites: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     audience: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     level: Mapped[str] = mapped_column(String(20), default="all_levels", nullable=False)
+    format: Mapped[str] = mapped_column(
+        String(20), default="course", server_default="course", nullable=False
+    )
     # Editor's figure; when empty the lessons' reading times are added up.
     estimated_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     category_id: Mapped[int | None] = mapped_column(

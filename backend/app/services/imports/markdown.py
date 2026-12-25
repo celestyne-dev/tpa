@@ -106,7 +106,12 @@ def _split_row(line: str) -> list[str]:
     return [_inline(c) for c in cells]
 
 
-def to_blocks(markdown: str, resolve_image: ImageResolver | None = None) -> Conversion:
+def to_blocks(
+    markdown: str, resolve_image: ImageResolver | None = None, *, lesson: bool = False
+) -> Conversion:
+    """Convert Markdown. ``lesson=True`` also accepts the lesson blocks (``::: key_points``,
+    ``example``, ``exercise``, ``checklist``, ``further_reading``, ``download``) and turns a
+    Sources list into further reading (lessons have no sources block)."""
     out = Conversion()
     lines = markdown.split("\n")
     n = len(lines)
@@ -153,7 +158,7 @@ def to_blocks(markdown: str, resolve_image: ImageResolver | None = None) -> Conv
             if i >= n:
                 err(line_no, f'the "::: {kind}" block is not closed with ":::".')
             i += 1
-            block = _container(kind, body, line_no, out)
+            block = _container(kind, body, line_no, out, lesson=lesson)
             if block:
                 out.blocks.append(block)
             continue
@@ -268,6 +273,16 @@ def to_blocks(markdown: str, resolve_image: ImageResolver | None = None) -> Conv
             items = [_inline(item) for item in items]
             if pending_sources:
                 sources = _sources(items, line_no, out)
+                if sources and lesson:
+                    sources = {
+                        "type": "further_reading",
+                        "title": "Sources",
+                        "items": [
+                            {"label": e["title"], "href": e["url"]}
+                            | ({"note": e["publisher"]} if e.get("publisher") else {})
+                            for e in sources["items"]
+                        ][:12],
+                    }
                 if sources:
                     out.blocks.append(sources)
                 pending_sources = False
@@ -373,8 +388,124 @@ def _fields(body: list[str]) -> tuple[dict[str, str], list[str]]:
     return values, rest
 
 
-def _container(kind: str, body: list[str], line_no: int, out: Conversion) -> dict | None:
+_CHECK_ITEM = re.compile(r"^[-*+][ \t]+(?:\[[ xX]?\][ \t]+)?(.+)$")
+_READING_ITEM = re.compile(
+    r"^[-*+][ \t]+\[([^\]\n]{1,200})\]\(([^\s)]{1,500})\)(?:[ \t]*(?:—|–|-)[ \t]*(.+))?$"
+)
+
+
+def _flag(value: str | None, default: bool) -> bool | str:
+    if value is None or value == "":
+        return default
+    lowered = value.strip().lower()
+    if lowered in ("true", "yes", "y", "1"):
+        return True
+    if lowered in ("false", "no", "n", "0"):
+        return False
+    return value  # left as text: the block validator reports it
+
+
+def _list_items(lines: list[str]) -> list[str]:
+    items: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        match = _CHECK_ITEM.match(stripped)
+        if match:
+            items.append(_inline(match.group(1)))
+        elif stripped and items:
+            items[-1] += " " + _inline(stripped)
+    return items
+
+
+def _lesson_container(kind: str, values: dict, rest: list[str], line_no: int, out: Conversion):
+    text = _join([line for line in rest if not _CHECK_ITEM.match(line.strip())])
+    if kind == "key_points":
+        block: dict[str, Any] = {"type": "key_points", "items": _list_items(rest)}
+        if values.get("title"):
+            block["title"] = values["title"]
+        return block
+    if kind == "example":
+        return {
+            "type": "example",
+            "title": values.get("title", "Example"),
+            "text": values.get("text") or text,
+            "variant": values.get("variant", "example"),
+        }
+    if kind == "exercise":
+        prompt = values.get("prompt") or text
+        block = {
+            "type": "exercise",
+            "id": values.get("id") or _exercise_id(values.get("title") or prompt, out),
+            "prompt": prompt,
+            "required": _flag(values.get("required"), False),
+            "allow_response": _flag(values.get("allow_response"), True),
+        }
+        if values.get("title"):
+            block["title"] = values["title"]
+        return block
+    if kind == "checklist":
+        block = {
+            "type": "checklist",
+            "items": _list_items(rest),
+            "required": _flag(values.get("required"), False),
+        }
+        if values.get("title"):
+            block["title"] = values["title"]
+        return block
+    if kind == "further_reading":
+        items = []
+        for line in rest:
+            match = _READING_ITEM.match(line.strip())
+            if match:
+                entry = {"label": match.group(1).strip(), "href": match.group(2)}
+                if match.group(3):
+                    entry["note"] = match.group(3).strip()
+                items.append(entry)
+            elif line.strip():
+                out.errors.append(
+                    f"Line {line_no}: further reading items are written - [Label](https://…)."
+                )
+        block = {"type": "further_reading", "items": items}
+        if values.get("title"):
+            block["title"] = values["title"]
+        return block
+    if kind == "download":
+        block = {"type": "download", "file_id": values.get("file_id", "")}
+        for key in ("title", "description"):
+            if values.get(key):
+                block[key] = values[key]
+        return block
+    return None
+
+
+def _exercise_id(source: str, out: Conversion) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", (source or "exercise").lower()).strip("-")[:32] or "exercise"
+    used = {b.get("id") for b in out.blocks if b.get("type") == "exercise"}
+    candidate, n = base, 2
+    while candidate in used:
+        candidate, n = f"{base}-{n}", n + 1
+    return candidate
+
+
+LESSON_CONTAINERS = (
+    "key_points",
+    "example",
+    "exercise",
+    "checklist",
+    "further_reading",
+    "download",
+)
+
+
+def _container(
+    kind: str, body: list[str], line_no: int, out: Conversion, *, lesson: bool = False
+) -> dict | None:
     values, rest = _fields(body)
+    if kind in LESSON_CONTAINERS:
+        if not lesson:
+            out.errors.append(f'Line {line_no}: "::: {kind}" is only available in lessons.')
+            return None
+        return _lesson_container(kind, values, rest, line_no, out)
     text = _join(rest)
     if kind == "pullquote":
         lines = [line for line in body if line.strip()]

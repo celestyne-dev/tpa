@@ -2,7 +2,8 @@
 
 Lessons reuse the article blocks (text, headings, lists, quotes, callouts, images,
 galleries, tables, dividers) validated by ``app/cms/blocks.py`` and add written-learning
-blocks. Video, embeds and promotional blocks are not accepted in lessons.
+blocks. YouTube/Vimeo videos are accepted by provider id (never embed code); other
+embeds and promotional blocks are not accepted in lessons.
 
 - ``key_points``: highlighted takeaways;
 - ``example``: an example or case study;
@@ -43,6 +44,7 @@ ARTICLE_BLOCKS = (
     "image",
     "gallery",
     "table",
+    "video",  # YouTube/Vimeo by id; rendered click-to-load (privacy-friendly) by ArticleBody
 )
 LESSON_BLOCKS = ("key_points", "example", "exercise", "checklist", "download", "further_reading")
 EXAMPLE_VARIANTS = ("example", "case_study")

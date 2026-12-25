@@ -1,0 +1,29 @@
+schema: tpa.programme/1
+mode: create
+format: masterclass          # course | masterclass | workshop | series | challenge | guided_programme
+slug: example-confidence-masterclass
+title: "Confidence at Work: A Masterclass"
+subtitle: "Speak up, decide faster and stop second-guessing"
+summary: "Two modules, practical exercises and a final self-assessment."
+description_file: description.md
+level: intermediate
+estimated_minutes: 90
+instructor: celestine
+outcomes:
+  - "Question your inner critic with evidence"
+  - "Prepare for a difficult conversation in ten minutes"
+audience:
+  - "Professionals who second-guess themselves at work"
+cover_image: { file: media/cover.jpg, alt: "Warm light on an empty meeting room table" }
+access:
+  type: free                 # premium: add product: <existing product slug>; prices are never set here
+completion:
+  certificate: true
+modules:
+  - folder: modules/01-foundations
+  - folder: modules/02-practice
+assessments:
+  - file: assessments/final-self-assessment.yaml
+seo:
+  title: "Confidence at Work masterclass"
+  meta_description: "A practical masterclass on speaking up and deciding with confidence at work."

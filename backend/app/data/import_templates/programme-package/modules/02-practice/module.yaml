@@ -1,0 +1,13 @@
+title: "Module 2: Practice"
+lessons:
+  - file: lessons/03-the-ten-minute-prep.md
+assessments:                 # attached after the module's last lesson unless after_lesson is set
+  - title: "Module 2 quiz"
+    kind: quiz
+    passing_score: 50
+    questions:
+      - kind: single_choice
+        prompt: "What should you write first when self-doubt starts?"
+        options: ["A to-do list", "The exact thought", "An apology"]
+        correct: "The exact thought"
+        explanation: "Writing the exact words creates distance from them."

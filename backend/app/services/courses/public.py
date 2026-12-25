@@ -63,6 +63,7 @@ def course_card(course: Course) -> dict[str, Any]:
         "access_type": course.access_type,
         "availability": course.availability,
         "level": course.level,
+        "format": course.format,
         "total_minutes": total_minutes(course),
         "lesson_count": len(lessons),
         "category": {"slug": course.category.slug, "name": course.category.name}

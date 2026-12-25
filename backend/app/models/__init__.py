@@ -84,6 +84,7 @@ from .customer import (
     Entitlement,
     EntitlementEvent,
 )
+from .imports import ContentImport
 from .memberships import (
     CustomerSubscription,
     MembershipGrant,
@@ -140,7 +141,6 @@ from .partnerships import (
     RateCard,
     SponsorshipCampaign,
 )
-from .imports import ContentImport
 from .publishing import PublishJob, Redirect
 from .question_banks import BankQuestion, QuestionBank
 from .social import SocialAccount, SocialImport, SocialPost
