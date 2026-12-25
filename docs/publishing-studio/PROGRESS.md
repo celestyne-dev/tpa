@@ -2,16 +2,20 @@
 
 Single source of truth for the 2027 publishing modernisation. Update after each milestone.
 
-## Branches and PRs
+## Branches, PRs and what is live
 
 | Branch | Base | PR | State |
 | --- | --- | --- | --- |
-| `claude/tpa-phase0-baseline` | `main` | #23 | **Merged** with a merge commit: `main` = `d78fe78` (parents `8884ba5`, `115fdca`); `c4a4387` is an ancestor. |
-| `claude/tpa-publishing-studio` | `main` | #24 | This work. The owner approved merging it and deploying straight to production (2026-12-25). |
+| `claude/tpa-phase0-baseline` | `main` | #23 | Merged (merge commit `d78fe78`). |
+| `claude/tpa-publishing-studio` | `main` | #24 | Merged (merge commit `dfd52b8`) and **deployed to production** on 2026-12-25. |
+| `claude/tpa-learning-paths-templates` | `main` | phase 2 | Learning paths + saved content templates. Not merged or deployed until the owner approves. |
 
-Production: `c4a4387` + server-only `site_builder.py` fix. Database revision on staging and
-production: `c3e9a5f17b42`. Staging was migrated to `a4d7e2c9b630` by the owner's staging
-run (code and release restored afterwards; staging stays as is). Claude deploys nothing.
+**Live production (baseline for phase 2):** commit `dfd52b8710e70794a6328067236cbe1dbcbcfba3`,
+checkout `/var/www/tpa-production-studio-dfd52b8`, systemd drop-in
+`zzzz-90-publishing-studio.conf` on `tpa-production-api` and `tpa-publish-worker`, database
+`a4d7e2c9b630`, release `/var/www/tpa-production-site/releases/20261225-123251-job218`.
+The previous checkout `/var/www/tpa-production-seo-c4a4387` is kept. Staging is left as it
+is (database `a4d7e2c9b630`, behind HTTP Basic authentication). Claude deploys nothing.
 
 ## Completed milestones
 
@@ -33,6 +37,11 @@ run (code and release restored afterwards; staging stays as is). Claude deploys 
 | 13 | `6c5b681` | Newsletter editor: unsaved-change warning and draft recovery in the browser (`useLocalDraft`). Articles, pages, products, courses, assignments, roles and settings already had unsaved-change protection; articles and lessons already autosave and keep revisions. |
 | 14 | `df1c4ee` | **Product samples** (`product_samples`, separate from paid files and entitlements): up to 3 free PDF/EPUB/MP3/M4A samples, validated and scanned like paid files, served at `/shop/products/<slug>/samples/<id>` only while published; "Try a free sample" on the product page. File uploads: drag-and-drop, chosen-file and progress feedback. |
 | 15 | `bd8ff8c` | Samples in product packages (`samples:`), export and undo; deployment and rollback scripts. |
+| P2.1 | `08b94e8` | Migration `c5e1f7a2b948`: `learning_paths`, `learning_path_topics`, `learning_path_items`, `learning_path_enrollments`, `content_templates`; `content_imports.kind` accepts `learning_path`. |
+| P2.2 | `9a909a6` | **Learning paths** service and API: admin CRUD, curriculum (ordered, stages, required/optional, notes, duplicates refused), readiness, publish/schedule (scheduler), unpublish, archive/restore, duplicate, usage by course; public directory/detail, related paths, sitemap; learner start, derived progress, "my paths"; `tpa.learning-path/1` import (Markdown/JSON/ZIP), export, guarded undo. |
+| P2.3 | `7fe556c` | **Content templates**: library (system starters, private, shared), restricted placeholders, use through the importer (new drafts only), save-as-template with sensitive data stripped, export/import (`tpa.template/1`); unfilled placeholders block publishing of articles, courses, products, pages, learning paths and newsletter approval. |
+| P2.4 | `761bf12` | CMS screens (learning paths list/editor, templates library, Save as template buttons, Studio shortcuts), public `/learning-paths` pages, learner dashboard section. |
+| P2.5 | `b8dc766` | Production deployment and rollback scripts on the live PR #24 baseline. |
 
 ## How it behaves (guarantees)
 
@@ -61,10 +70,48 @@ run (code and release restored afterwards; staging stays as is). Claude deploys 
   anchors/aliases and tags, raw HTML, code blocks, `javascript:`/`data:` links, web image
   URLs (images must be in the package or `media:ID`).
 
+## Learning paths (phase 2)
+
+- A path references existing programmes (any course format); it never copies lessons, never
+  enrols anyone and never grants access. Free, premium, membership, preview, download and
+  certificate rules stay with each course. No path bundle pricing and no path certificate
+  in this release (selling whole paths would need commerce changes: a product type linking
+  several course entitlements; documented for later).
+- Progress = the learner's own course enrolments (`completed_at`). Complete when every
+  counted required programme is complete; optional programmes never block. A required
+  programme that is no longer public and not completed by the learner stops counting;
+  completed ones always count. The first completion time is stored on
+  `learning_path_enrollments.completed_at` and kept if the curriculum changes.
+- Removing a programme in which learners of the path have progress needs an explicit
+  confirmation; their course records are never touched. A published path can only
+  require published programmes. Sequential order shows later programmes as locked (guidance
+  only; course access is unchanged).
+- Permissions reuse the course permissions (`courses.view/create/edit/publish/archive`),
+  enforced in the service; audit actions `learning_path.*`.
+
+## Content templates (phase 2)
+
+- Library at `/admin/studio/templates`: 15 read-only starter templates (personal growth
+  article, listicle, step-by-step guide, six-module course, masterclass, 7- and 21-day
+  challenges, learning path, ebook, workbook, journal, weekly newsletter, quote collection,
+  affirmation collection, landing page), plus private and team-shared templates.
+- A template is a Publishing Studio package (text files only, ≤ 512 KB) validated by a dry
+  run of the matching importer. Using it renders placeholders and runs the importer preview
+  + commit: a new draft through the normal services, listed in Import history and undoable
+  there. Templates never change content made from them.
+- Placeholders: `{{ title }}`, `author`, `topic`, `audience`, `publication_date`,
+  `introduction`, `learning_objectives`, `call_to_action`, `edition`, `quote`, `source`.
+  Values are one line of plain text (no braces or backslashes; `"` becomes `”`); nothing is
+  evaluated. Unfilled placeholders are listed after use and block publication.
+- Visibility follows create permissions per content type; only the owner edits a template
+  (`users.manage` may edit shared ones); versions increase on every change; audit actions
+  `content_template.*`. Save as template strips prices, paid files, samples, images,
+  paid-file lesson blocks, product links, learners and sending settings.
+
 ## Formats and templates
 
 Templates are served from `backend/app/data/import_templates/` (download links in the
-import screen): `article-example.md`, `article-example.json`, `articles-bundle.zip`,
+import screen): `learning-path-example.md`, `learning-path-example.json`, `article-example.md`, `article-example.json`, `articles-bundle.zip`,
 `programme-example.yaml`, `programme-package.zip`, `product-package.zip` (now with a free
 sample under `samples/`), `quotes-example.csv`, `affirmations-example.csv`,
 `quotes-example.json`, `newsletter-example.md`, `page-example.md`. Every template imports
@@ -93,9 +140,10 @@ exports of such courses).
 
 | Revision | Change | Reversible |
 | --- | --- | --- |
+| `c5e1f7a2b948` | + `learning_paths`, `learning_path_topics`, `learning_path_items`, `learning_path_enrollments`, `content_templates`; `content_imports.kind` + `learning_path` | Yes. Downgrade drops the five tables (paths, path starts and saved templates are lost; course data untouched) and removes learning-path rows from the import history. |
 | `a4d7e2c9b630` | + `content_imports` (kinds: article, programme, product, quotes, newsletter, page); + `product_samples`; + `courses.format` (default `course`) | Yes. Downgrade drops all three: import history, sample records and non-"course" formats are lost; imported drafts remain. |
 
-Single head `a4d7e2c9b630`. Not run on staging or production.
+Single head `c5e1f7a2b948` (not run anywhere yet). `a4d7e2c9b630` is live on production and staging.
 
 ## Known issues / decisions
 
@@ -112,29 +160,28 @@ Single head `a4d7e2c9b630`. Not run on staging or production.
   retry window against the product's download limit (the product's own, else the
   store-wide setting; leave it empty for course products with audio); long seeks inside one link are capped by `DOWNLOAD_LINK_MAX_RANGE_REQUESTS`.
 - Samples appear on the static product page after the next site build.
-- **Learning paths** (sequences of courses) are not built: they need new tables, admin
-  screens and a public page, and must not alter existing enrolments or certificates.
-  Package imports refuse them with a clear message.
-- Reusable templates: the downloadable package templates plus **Duplicate** (articles) and
-  the page builder's duplicate cover this; saved in-CMS template libraries are not built.
+- Not in this release (deliberately): learning path bundle pricing, automatic enrolment,
+  path certificates, page "save as template" (pages use the starter or an empty template),
+  and `mode: update` imports.
 
 ## Outstanding
 
-1. Owner: run the SHA-pinned production command from the final PR #24 comment (see
-   DEPLOYMENT.md), then the CMS checks.
-2. Learning paths (design first: path → ordered courses, progress derived from existing
-   enrolments, no automatic access).
-3. Saved content templates in the CMS; newsletter Markdown export.
+1. Owner: review the phase 2 PR, approve the release; then run the SHA-pinned production
+   command from the PR comment (see DEPLOYMENT.md) and the CMS checks.
+2. Later, if wanted: selling a whole learning path (commerce: bundle entitlements), path
+   certificates, newsletter Markdown export as a file.
 
 ## Continue from here
 
 ```bash
-git fetch origin && git switch claude/tpa-publishing-studio
+git fetch origin && git switch claude/tpa-learning-paths-templates
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest tests/test_imports_*.py tests/test_bulk_publishing.py \
   tests/test_exports_roundtrip.py tests/test_studio_tools.py tests/test_audio_lessons.py \
-  tests/test_product_samples.py tests/test_migrations.py
-cd ../frontend && npm ci && npx vitest run src/admin/PublishingStudio.test.jsx
+  tests/test_product_samples.py tests/test_learning_paths.py tests/test_content_templates.py \
+  tests/test_migrations.py
+cd ../frontend && npm ci && npx vitest run src/admin/PublishingStudio.test.jsx \
+  src/admin/LearningPathsTemplates.test.jsx src/components/learningPaths
 ```
 
 New importers plug into `backend/app/services/imports/engine.py` (`register()`; implement

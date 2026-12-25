@@ -1,97 +1,103 @@
-# Publishing Studio — production deployment and rollback
+# Publishing Studio — production deployment and rollback (phase 2)
 
-**Nothing here has been run by Claude.** The owner approved deploying straight to
-production (2026-12-25) after the staging run, which completed migration, backend switch,
-API/Studio checks, compile, prerender and release, and was rolled back automatically only
-because the staging site is behind HTTP Basic authentication. Staging (database at
-`a4d7e2c9b630`, Basic auth, configuration) is left as it is.
+**Nothing here has been run by Claude.** Phase 2 (learning paths and content templates) is
+deployed only after the owner approves the release and the PR is merged with a merge commit.
+
+## Baseline (live since the PR #24 deployment, 2026-12-25)
+
+| | |
+| --- | --- |
+| Commit | `dfd52b8710e70794a6328067236cbe1dbcbcfba3` (merge of PR #24) |
+| Checkout | `/var/www/tpa-production-studio-dfd52b8` (owned by `tpa-staging`) |
+| Services | `tpa-production-api.service` (127.0.0.1:8101) and `tpa-publish-worker.service`, both `tpa-staging:tpa-staging`, switched by the drop-in `zzzz-90-publishing-studio.conf` |
+| Environment | `backend/.env` (API and worker), `backend/.worker.env` (worker only), `backend/.deploy-<unit>.env` (paths written by the PR #24 deployment) |
+| Database | `tpa_production` at `a4d7e2c9b630` |
+| Live release | `/var/www/tpa-production-site/releases/20261225-123251-job218` |
+| Kept for rollback | `/var/www/tpa-production-seo-c4a4387` (PR #24's previous checkout), its releases |
+
+Staging is not touched again (database `a4d7e2c9b630`, Basic authentication, configuration).
 
 | Script | Use |
 | --- | --- |
-| [`deploy/publishing-studio/production-deploy.sh`](../../deploy/publishing-studio/production-deploy.sh) | The production deployment (one command; SHA-pinned block in the final PR #24 comment) |
-| [`deploy/publishing-studio/rollback-publishing-studio.sh`](../../deploy/publishing-studio/rollback-publishing-studio.sh) | Code + frontend rollback (`TARGET=production`); never touches the database |
-| `deploy/publishing-studio/staging-deploy.sh` | Historical (the staging run). Do not run again. |
-
-The command block fetches `main` into the existing production checkout (as its owner, or
-with a per-command `safe.directory`), extracts the script **from the approved commit**,
-verifies its SHA-256 and runs it with `APPROVED_SHA=<merged commit> CONFIRM=yes`.
+| [`deploy/publishing-studio/production-deploy.sh`](../../deploy/publishing-studio/production-deploy.sh) | Phase 2 production deployment. The SHA-pinned command block is in the PR comment. |
+| [`deploy/publishing-studio/rollback-publishing-studio.sh`](../../deploy/publishing-studio/rollback-publishing-studio.sh) | Code + frontend rollback (`TARGET=production`). Never touches the database. |
+| `deploy/publishing-studio/staging-deploy.sh` | Historical (PR #24 staging run). Do not run. |
 
 ## What changes
 
 | | |
 | --- | --- |
-| Code | Studio branch on top of `main` (`d78fe78`, the PR #23 merge commit). Production today: `c4a4387` + the uncommitted `site_builder.py` fix (SHA-256 `7759c8d5…01ec`), whose committed form is `normalise_release_permissions()` |
-| Database | One additive migration **`a4d7e2c9b630`** after `c3e9a5f17b42`: new tables `content_imports` and `product_samples`; new column `courses.format` (NOT NULL, default `course`). No existing row changes. Downgrade drops exactly these. |
-| Python | PyYAML 6.0.5 (new), pypdf 7.2.0 (from Phase 0.1) — installed in a new virtualenv |
-| Frontend | `npm ci` in the new checkout (axios 1.22.0, vite 8.3.8 from Phase 0.1) |
-| Config | Optional: if the environment file sets `RESOURCE_FILE_FORMATS` explicitly, add `,mp3,m4a` to allow audio lessons. Large audio uploads also need nginx `client_max_body_size` ≥ `PRODUCT_FILE_MAX_MB`. |
+| Code | `main` with the phase 2 PR merged |
+| Database | Additive migration `c5e1f7a2b948` after `a4d7e2c9b630`: tables `learning_paths`, `learning_path_topics`, `learning_path_items`, `learning_path_enrollments`, `content_templates`; `content_imports.kind` also accepts `learning_path`. No existing row changes. |
+| Dependencies | Unchanged (new virtualenv and `npm ci` from the same lock files) |
+| Configuration | Unchanged: every environment file is copied as is |
+| Public site | New pages `/learning-paths` and `/learning-paths/<slug>` (prerendered; the directory is noindex until a path is published); "Learning Paths" link in the footer's Resources |
 
-## How the production script works
+## How the script works (lessons from PR #24 included)
 
-Verified facts are built in and checked (checkout `/var/www/tpa-production-seo-c4a4387` at
-`c4a43874cb5d…`, database `tpa_production` at `c3e9a5f17b42`, `tpa-production-api.service`
-on 8101 and `tpa-publish-worker.service` active as `tpa-staging`, live release under
-`/var/www/tpa-production-site/releases/`, the `site_builder.py` fix hash); any mismatch stops
-before anything changes.
+1. **Commit**: `APPROVED_SHA` must be a full SHA on `origin/main` that contains `dfd52b8`,
+   migration `c5e1f7a2b948`, the Studio, learning paths and
+   `normalise_release_permissions()`.
+2. **Environment**: the checkout must be `/var/www/tpa-production-studio-dfd52b8` at
+   `dfd52b8`, found by walking up from the effective `WorkingDirectory` to the repository
+   root (so `safe.directory` always names the root, never `backend/`); both units must carry
+   `zzzz-90-publishing-studio.conf`; tracked files must match the commit (or the
+   difference is confirmed and saved). Effective `EnvironmentFiles` are read from systemd
+   after every drop-in and reset; values are parsed like systemd (unquoted values trimmed,
+   quoted values kept verbatim). Isolation from staging: PostgreSQL server identity +
+   database name, non-overlapping media, product-file, upload, release and `current`
+   paths; product files outside public directories and nginx roots. **Pre-check**: the
+   live site must pass every public check before anything changes.
+3. **Backups** (`/var/backups/tpa-studio-production-<time>/`): verified `pg_dump`, verified
+   media and product-file archives, every environment file with checksums, unit
+   definitions, uncommitted diff, live release path. The previous deployment record
+   `/etc/tpa-studio/production.state` is kept as `production-before-<sha7>.state`.
+4. **New checkout** `/var/www/tpa-production-paths-<sha7>`, cloned **as the checkout's owner**
+   (git refuses another user's repository in the clone's helper process; no git config is
+   changed). Untracked `.env` files are copied with owner and mode. New virtualenv; `npm ci`
+   and compile as the service user; `backend/instance` writable.
+5. **Environment per unit**: the drop-in resets `EnvironmentFile=` and lists the unit's own
+   files in order (API: `.env`; worker: `.env`, `.worker.env`), then a fresh
+   `.deploy-<unit>.env` (replacing PR #24's) with only paths: new `FRONTEND_DIR` and build
+   manifest, `PUBLISH_API_URL=http://127.0.0.1:8101/api/v1`, today's data paths.
+6. **Migration** `c5e1f7a2b948` as the service user with the new code.
+7. **Switch**: drop-in `zzzz-91-learning-paths.conf` (sorts after `zzzz-90-…` and every other
+   override; checked), then the effective working directory, `ExecStart` and environment of
+   every unit are verified, API health, and the Studio, learning path and template
+   endpoints (anonymous 401/403; public `/learning-paths` 200).
+8. **Frontend**: the restarted worker builds and prerenders with the new code against the
+   production API → `releases/<release>` → `normalise_release_permissions()` → atomic
+   `current`.
+9. **Verify**: 755/644; the release contains the Studio and learning paths and a prerendered
+   `/learning-paths`; the home page serves the new release; `/`, `/articles`, `/quotes`,
+   `/courses`, `/shop`, `/sitemap.xml`, `/robots.txt`, `/learning-paths`, `/api/v1/health`
+   answer 200; protected files and `.env` files are unreadable; anonymous admin and account
+   endpoints answer 401/403.
 
-1. **Commit**: `APPROVED_SHA` is a full SHA on `origin/main` containing the production commit,
-   the migration, the Studio and `normalise_release_permissions()`. Git's ownership check is
-   satisfied per command with `safe.directory` for that checkout only (nothing global).
-2. **Environment and isolation**: effective systemd `EnvironmentFiles` (after all drop-ins and
-   resets) of API and worker separately; effective values = systemd files → `backend/.env`
-   (loaded by `wsgi.py`) → defaults. Database vs staging by PostgreSQL server identity + name;
-   media, product-file, upload, release and `current` paths identical for API and worker and
-   disjoint from staging; product files outside public dirs and nginx roots; the service user
-   can write releases; ≥ 4 GB free. **Pre-check**: the live site must already pass every
-   public check below (the staging lesson), before anything changes.
-3. **Backups** in `/var/backups/tpa-studio-production-<time>/`: verified `pg_dump`, verified
-   media and product-file archives, every environment file (with checksums), unit
-   definitions, uncommitted diff, live release path.
-4. **New checkout** `/var/www/tpa-production-studio-<sha7>`; old checkout and live release
-   untouched. Untracked `backend/.env`, `backend/.worker.env`, other `.env` files and
-   `frontend/.env*` copied with owner and mode (every variable and secret preserved). New
-   virtualenv; owned by `tpa-staging:tpa-staging`; `npm ci` + compile as the service user;
-   `backend/instance` writable.
-5. **Per-unit environment**: the drop-in resets `EnvironmentFile=`, lists the unit's own files
-   in the same order (API `.env`; worker `.env`, `.worker.env` — kept separate), then
-   `.deploy-<unit>.env` holding only paths: new `FRONTEND_DIR`/manifest,
-   `PUBLISH_API_URL=http://127.0.0.1:8101/api/v1`, and today's data paths.
-6. **Migration** `a4d7e2c9b630` (additive), new code, as the service user.
-7. **Switch**: drop-in `zzzz-90-publishing-studio.conf` sorts after every existing override
-   (checked); effective working directory, `ExecStart` and environment of every unit are
-   verified afterwards; then API health and the Studio endpoint.
-8. **Frontend**: the restarted worker builds with the new code and production API →
-   prerender → `releases/<release>` → `normalise_release_permissions()` → atomic `current`.
-9. **Verify**: 755/644; release contains the Studio; home page serves the new release; `/`,
-   `/articles`, `/quotes`, `/courses`, `/shop`, `/sitemap.xml`, `/robots.txt`,
-   `/api/v1/health` = 200; `/redirects.json`, `/prerender-manifest.json`, `.env` files and
-   `/.git/HEAD` unreadable; anonymous `/api/v1/admin/{articles,users,imports/kinds}` = 401/403.
-
-**Automatic restore**: after the switch, any failed check or unexpected error removes the
-drop-ins, restarts the units on the old checkout with their original environment files and
-points `current` back at the previous release. **The database is never downgraded or
-restored automatically** (additive migration; the old code works with it; no data loss).
-Secrets are never printed; database settings reach libpq through environment variables.
+**Automatic restore**: from the switch on, any failed check or unexpected error removes
+`zzzz-91-learning-paths.conf`, restarts the units (they run `dfd52b8` again through
+`zzzz-90-…`, with their original environment files) and points `current` back at the
+previous release. **The database is never downgraded or restored automatically**; the old
+code ignores the new tables, so no production data is lost.
 
 ## After deploying: CMS checks
 
-1. Sign in; **Content › Publishing Studio** opens with your shortcuts.
-2. Import the *Article (Markdown)* template → preview → save as draft → **Import history ›
-   Undo** removes it.
-3. Export an existing article (Markdown) and a course package; nothing changes on the site.
-4. **Publishing calendar** and **Media tools** open (the media report changes nothing).
-5. Public site: an article, a course page (format label), a product page, a premium download
-   from an account and an old redirect behave as before.
-6. Optional: on a draft course with a linked product, add an MP3 **Audio** block and play it
-   as an enrolled test learner; add a free sample to a draft product.
+1. **Learning › Learning paths** → New learning path → add two published programmes, mark
+   one optional, add a stage, save, Preview, Publish. Open `/learning-paths/<slug>`.
+2. As a signed-in test learner: Start the path; progress follows the programmes' own
+   enrolments; a premium programme shows its purchase option and is not unlocked.
+3. **Publishing Studio › Templates** → use *Listicle* with a title → a new draft opens;
+   unfilled placeholders are listed and block publishing.
+4. **Save as template** on an article or course → it appears under *My private templates*.
+5. **Import learning path** with the example package (replace the course slugs) → preview →
+   draft → **Import history › Undo**.
+6. Existing content behaves as before: an article, a course page and lesson, a premium
+   download, an old redirect, the sitemap.
 
 ## Rollback
 
-Use the rollback block from the final PR #24 comment (`TARGET=production CONFIRM=yes`): it
-removes the deployment drop-ins, restarts both services on the old checkout with the
-original environment files (checksums compared with the backup), points `current` back at
-the previous release and checks the public site serves it. It never touches the database;
-the pre-deployment dump stays in the backup folder for a deliberate manual decision only.
-
-Roll back if: API health fails, public pages, redirects or the sitemap regress, learners
-can't open lessons, premium downloads fail, or a site build fails.
+Use the rollback block from the PR comment (`TARGET=production CONFIRM=yes`). It removes only
+`zzzz-91-learning-paths.conf`, restarts both services on `dfd52b8` (original environment files,
+checksums compared with the backup), points `current` back at the previous release and
+checks the public site serves it. It does not touch the database; the dump stays in the
+backup folder for a deliberate, manual decision only.
