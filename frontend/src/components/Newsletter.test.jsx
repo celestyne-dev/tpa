@@ -230,6 +230,20 @@ describe("newsletter admin", () => {
     expect(await screen.findByRole("button", { name: /Send now/ })).toBeInTheDocument();
   });
 
+  it("offers to restore unsaved newsletter changes kept in this browser", async () => {
+    const user = userEvent.setup();
+    const adminApi = createFakeAdminApi({ role: "newsletter_manager" });
+    const campaign = (await adminApi.newsletters.get(7)).data;
+    window.localStorage.setItem(
+      "tpa.newsletter-draft.7",
+      JSON.stringify({ version: campaign.lock_version, value: { subject: "Recovered subject" } }),
+    );
+    renderApp("/admin/newsletters/7", { adminApi });
+    await user.click(await screen.findByRole("button", { name: "Restore changes" }));
+    expect(screen.getByLabelText("Email subject")).toHaveValue("Recovered subject");
+    window.localStorage.removeItem("tpa.newsletter-draft.7");
+  });
+
   it("lists subscribers with their consent status", async () => {
     renderApp("/admin/subscribers", {
       adminApi: createFakeAdminApi({ role: "newsletter_manager" }),
