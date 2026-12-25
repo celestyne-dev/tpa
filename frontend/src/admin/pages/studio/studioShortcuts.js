@@ -1,11 +1,13 @@
 import {
   BookOpenText,
   CalendarClock,
+  CalendarDays,
   FileStack,
   FileText,
   FileUp,
   GraduationCap,
   Heart,
+  Images,
   History,
   ImageUp,
   LayoutTemplate,
@@ -163,6 +165,21 @@ export const STUDIO_GROUPS = [
         to: "/admin/studio/bulk-publish",
         icon: Send,
         anyOf: ["articles.publish", "courses.publish"],
+      },
+      {
+        label: "Publishing calendar",
+        description: "See everything scheduled or recently published, day by day.",
+        to: "/admin/studio/calendar",
+        icon: CalendarDays,
+        anyOf: ["articles.view", "courses.view", "pages.view", "newsletters.view"],
+      },
+      {
+        label: "Media tools",
+        description:
+          "Edit alt text, captions and credits in bulk; review unused and duplicate images.",
+        to: "/admin/studio/media-tools",
+        icon: Images,
+        permission: "media.edit",
       },
       {
         label: "Drafts",

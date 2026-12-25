@@ -321,3 +321,64 @@ describe("bulk publishing", () => {
     expect(await screen.findByText(/1 done · 0 not published/)).toBeInTheDocument();
   });
 });
+
+describe("Studio media tools and calendar", () => {
+  it("applies bulk image details to the selected images only", async () => {
+    const user = userEvent.setup();
+    const adminApi = createFakeAdminApi();
+    adminApi.media.list.mockImplementation(() =>
+      ok([
+        { id: 1, title: "Sunrise", filename: "sunrise.webp" },
+        { id: 2, title: "Ocean", filename: "ocean.webp" },
+      ]),
+    );
+    adminApi.imports.mediaDuplicates.mockImplementation(() =>
+      ok({
+        groups: [
+          {
+            reason: "identical file",
+            items: [
+              { id: 1, title: "Sunrise", status: "active", usage_count: 1 },
+              { id: 9, title: "Sunrise copy", status: "archived", usage_count: 0 },
+            ],
+          },
+        ],
+        unused_active: 3,
+      }),
+    );
+    adminApi.imports.bulkMedia.mockImplementation(() =>
+      ok({ items: [{ id: 2, ok: true, title: "Ocean" }], updated: 1 }),
+    );
+    renderApp("/admin/studio/media-tools", { adminApi });
+    expect(await screen.findByText("Sunrise copy · archived · used 0×")).toBeInTheDocument();
+    expect(screen.getByText(/3 active image\(s\) are not used anywhere/)).toBeInTheDocument();
+    await user.click(await screen.findByLabelText("Select Ocean"));
+    await user.type(screen.getByLabelText("Credit"), "Photo: TPA");
+    await user.click(screen.getByRole("button", { name: "Apply to 1 image(s)" }));
+    await waitFor(() =>
+      expect(adminApi.imports.bulkMedia).toHaveBeenCalledWith([2], { credit: "Photo: TPA" }),
+    );
+    expect(await screen.findByText("Updated: Ocean")).toBeInTheDocument();
+  });
+
+  it("lists scheduled content by day on the calendar", async () => {
+    const adminApi = createFakeAdminApi();
+    adminApi.imports.calendar.mockImplementation(() =>
+      ok({
+        items: [
+          {
+            type: "article",
+            id: 4,
+            title: "Gratitude in winter",
+            status: "scheduled",
+            at: "2027-01-05T07:00:00+00:00",
+            link: "/admin/articles/4/edit",
+          },
+        ],
+      }),
+    );
+    renderApp("/admin/studio/calendar", { adminApi });
+    const link = await screen.findByRole("link", { name: "Gratitude in winter" });
+    expect(link).toHaveAttribute("href", "/admin/articles/4/edit");
+  });
+});

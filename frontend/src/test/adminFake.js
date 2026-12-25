@@ -1007,6 +1007,9 @@ export function createFakeAdminApi({ role = "super_admin", article = makeArticle
       productExportUrl: (id) => `/api/v1/admin/products/${id}/export`,
       bulkCheck: vi.fn(() => ok({ items: [], ready: 0, not_ready: 0 })),
       bulkPublish: vi.fn(() => ok({ items: [], published: 0, failed: 0 })),
+      bulkMedia: vi.fn(() => ok({ items: [], updated: 0 })),
+      mediaDuplicates: vi.fn(() => ok({ groups: [], unused_active: 0 })),
+      calendar: vi.fn(() => ok({ from: "", to: "", items: [] })),
     },
     media: {
       list: vi.fn((params = {}) => {

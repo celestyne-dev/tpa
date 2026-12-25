@@ -35,6 +35,8 @@ const StudioPage = screen("studio/StudioPage", "StudioPage");
 const ImportPage = screen("studio/ImportPage", "ImportPage");
 const ImportHistoryPage = screen("studio/ImportHistoryPage", "ImportHistoryPage");
 const BulkPublishPage = screen("studio/BulkPublishPage", "BulkPublishPage");
+const MediaToolsPage = screen("studio/MediaToolsPage", "MediaToolsPage");
+const CalendarPage = screen("studio/CalendarPage", "CalendarPage");
 const AnnouncementsPage = screen("AnnouncementsPage", "AnnouncementsPage");
 const BrandingPage = screen("BrandingPage", "BrandingPage");
 const FooterPage = screen("FooterPage", "FooterPage");
@@ -333,6 +335,8 @@ export default function AdminApp() {
             path="studio/bulk-publish"
             element={guarded(["articles.publish", "courses.publish"], <BulkPublishPage />)}
           />
+          <Route path="studio/media-tools" element={guarded(["media.edit"], <MediaToolsPage />)} />
+          <Route path="studio/calendar" element={guarded(STUDIO_ACCESS, <CalendarPage />)} />
           <Route path="articles" element={guarded(ARTICLE_ACCESS, <ArticlesPage />)} />
           <Route path="articles/new" element={guarded("articles.create", <ArticleEditorPage />)} />
           <Route
