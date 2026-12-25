@@ -1,0 +1,26 @@
+{
+  "schema": "tpa.quotes/1",
+  "kind": "quotes",
+  "collections": [
+    {
+      "title": "Quotes for Hard Days",
+      "slug": "example-quotes-for-hard-days",
+      "excerpt": "Short lines to keep nearby on difficult days.",
+      "intro": "Hard days pass. These lines are for the moments in between.",
+      "tags": [],
+      "items": [
+        {
+          "text": "This too shall pass.",
+          "author": "Persian adage",
+          "source": "Traditional",
+          "verified": true
+        },
+        {
+          "text": "Rest is not quitting.",
+          "author": "",
+          "verified": false
+        }
+      ]
+    }
+  ]
+}

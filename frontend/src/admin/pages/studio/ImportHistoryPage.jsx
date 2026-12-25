@@ -20,7 +20,12 @@ function toPagination(data, page) {
   };
 }
 
-const KIND_LABELS = { article: "Articles", programme: "Programme", product: "Product" };
+const KIND_LABELS = {
+  article: "Articles",
+  programme: "Programme",
+  product: "Product",
+  quotes: "Quotes",
+};
 
 /** Every import: what was previewed, saved, cancelled or undone, and by whom. */
 export function ImportHistoryPage() {

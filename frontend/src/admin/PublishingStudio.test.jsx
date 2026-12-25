@@ -109,8 +109,11 @@ describe("Publishing Studio", () => {
       "href",
       "/admin/courses/new?format=masterclass",
     );
-    // Not built yet, so not shown (no inactive buttons).
-    expect(screen.queryByText(/Import quotes/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Import quotes/ })).toHaveAttribute(
+      "href",
+      "/admin/studio/import?kind=quotes&mode=file",
+    );
+    expect(screen.getByRole("link", { name: /Import affirmations/ })).toBeInTheDocument();
   });
 
   it("only offers what a content writer may do", async () => {
