@@ -178,7 +178,31 @@ class ArticleDuplicateResource(Resource):
         return success(article_admin.admin_detail(copy, current_user), status=201)
 
 
+class BulkPublishCheckResource(Resource):
+    """Readiness of a selection (nothing changes)."""
+
+    @require_any_permission(P.ARTICLES_PUBLISH, P.COURSES_PUBLISH)
+    def post(self):
+        from ...services import bulk_publishing
+
+        body = request.get_json(silent=True) or {}
+        return success(bulk_publishing.check(body.get("items"), current_user))
+
+
+class BulkPublishResource(Resource):
+    """Publish or schedule a confirmed selection; per-item results."""
+
+    @require_any_permission(P.ARTICLES_PUBLISH, P.COURSES_PUBLISH)
+    def post(self):
+        from ...services import bulk_publishing
+
+        body = request.get_json(silent=True) or {}
+        return success(bulk_publishing.publish(body, current_user))
+
+
 IMPORT_ROUTES = [
+    (BulkPublishCheckResource, "/admin/bulk-publish/check"),
+    (BulkPublishResource, "/admin/bulk-publish"),
     (ImportKindsResource, "/admin/imports/kinds"),
     (ImportListResource, "/admin/imports"),
     (ImportPreviewResource, "/admin/imports/preview"),

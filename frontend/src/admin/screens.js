@@ -59,6 +59,7 @@ export const PAGE_LOADERS = {
   "studio/StudioPage": () => import("./pages/studio/StudioPage"),
   "studio/ImportPage": () => import("./pages/studio/ImportPage"),
   "studio/ImportHistoryPage": () => import("./pages/studio/ImportHistoryPage"),
+  "studio/BulkPublishPage": () => import("./pages/studio/BulkPublishPage"),
   "memberships/MembershipGrantsPage": () => import("./pages/memberships/MembershipGrantsPage"),
   "memberships/MembershipPlansPage": () => import("./pages/memberships/MembershipPlansPage"),
   "memberships/MembershipReportsPage": () => import("./pages/memberships/MembershipReportsPage"),

@@ -260,3 +260,64 @@ describe("article export and duplication", () => {
     await waitFor(() => expect(adminApi.imports.duplicateArticle).toHaveBeenCalledWith("7"));
   });
 });
+
+describe("bulk publishing", () => {
+  it("checks the selection, asks for confirmation and reports each item", async () => {
+    const user = userEvent.setup();
+    const adminApi = withImports(createFakeAdminApi(), {
+      bulkCheck: vi.fn(() =>
+        ok({
+          ready: 1,
+          not_ready: 1,
+          items: [
+            {
+              type: "article",
+              id: 1,
+              title: "Ready one",
+              status: "draft",
+              ready: true,
+              problems: [],
+            },
+            {
+              type: "article",
+              id: 2,
+              title: "Not ready",
+              status: "draft",
+              ready: false,
+              problems: ["excerpt: Required before publishing."],
+            },
+          ],
+        }),
+      ),
+      bulkPublish: vi.fn(() =>
+        ok({
+          published: 1,
+          failed: 0,
+          items: [{ type: "article", id: 1, title: "Ready one", ok: true, status: "published" }],
+        }),
+      ),
+    });
+    adminApi.articles.list = vi.fn((params) =>
+      ok(
+        params?.content_type === "quotes"
+          ? []
+          : [
+              { id: 1, title: "Ready one", status: "draft" },
+              { id: 2, title: "Not ready", status: "draft" },
+            ],
+      ),
+    );
+    renderApp("/admin/studio/bulk-publish", { adminApi });
+    await user.click(await screen.findByLabelText(/Ready one · Article/));
+    await user.click(screen.getByLabelText(/Not ready · Article/));
+    await user.click(screen.getByRole("button", { name: "Check 2 selected" }));
+    expect(await screen.findByText(/excerpt: Required before publishing/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Publish 1" }));
+    expect(adminApi.imports.bulkPublish).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
+    await waitFor(() =>
+      expect(adminApi.imports.bulkPublish).toHaveBeenCalledWith([{ type: "article", id: 1 }], null),
+    );
+    expect(await screen.findByText(/1 done · 0 not published/)).toBeInTheDocument();
+  });
+});

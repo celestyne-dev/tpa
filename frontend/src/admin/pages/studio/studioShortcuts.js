@@ -16,6 +16,7 @@ import {
   PenSquare,
   Quote,
   Rocket,
+  Send,
   Sparkles,
   Trophy,
   Upload,
@@ -156,6 +157,13 @@ export const STUDIO_GROUPS = [
   {
     title: "Manage",
     items: [
+      {
+        label: "Bulk publishing",
+        description: "Check several drafts at once, then publish or schedule them together.",
+        to: "/admin/studio/bulk-publish",
+        icon: Send,
+        anyOf: ["articles.publish", "courses.publish"],
+      },
       {
         label: "Drafts",
         description: "Articles that are not published yet.",
