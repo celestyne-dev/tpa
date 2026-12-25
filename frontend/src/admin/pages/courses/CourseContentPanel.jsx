@@ -230,7 +230,7 @@ function LessonEditor({ course, lessonId, onClose, onChanged, onDirty }) {
     if (form && !window.confirm(UNSAVED_MESSAGE)) return;
     onClose();
   };
-  const words = countWords(current.body.filter((b) => b.type !== "download"));
+  const words = countWords(current.body.filter((b) => !["download", "audio"].includes(b.type)));
   const publishable = !form && (lesson.has_draft_changes || lesson.status !== "published");
   return (
     <section

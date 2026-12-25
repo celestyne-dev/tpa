@@ -994,6 +994,10 @@ function LessonReader({ courseSlug, lessonSlug }) {
     const res = await shopApi.authorizeDownload(file.entitlement_id, file.version_id);
     redirectTo.go(res.data.url);
   };
+  const audioUrl = async (file) => {
+    const res = await shopApi.authorizeDownload(file.entitlement_id, file.version_id);
+    return res.data.url;
+  };
   const markComplete = async () => {
     setComplete({ busy: true, error: "" });
     try {
@@ -1196,6 +1200,7 @@ function LessonReader({ courseSlug, lessonSlug }) {
                     checklist={study.checklist}
                     onSaveExercise={saveExercise}
                     onDownload={download}
+                    onAudio={audioUrl}
                     onToggleChecklist={toggleChecklist}
                   />
                 </div>

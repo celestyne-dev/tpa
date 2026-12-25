@@ -197,6 +197,51 @@ export function LessonBlockFields({ block, n, set, error, files }) {
           </p>
         </div>
       );
+    case "audio": {
+      const audio = (files ?? []).filter((f) =>
+        ["MP3", "M4A"].includes((f.format ?? "").toUpperCase()),
+      );
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {audio.length ? (
+            <SelectField
+              label={`Audio file ${n}`}
+              value={block.file_id ?? ""}
+              error={error}
+              options={[
+                { value: "", label: "Choose an audio file…" },
+                ...audio.map((f) => ({
+                  value: f.id,
+                  label: `${f.title} (${f.format})${f.status !== "active" ? " — inactive" : ""}`,
+                })),
+              ]}
+              onChange={(e) => set({ file_id: e.target.value })}
+            />
+          ) : (
+            <p role="alert" className="text-sm text-red-800 sm:col-span-2">
+              {error ||
+                "Upload an MP3 or M4A file to this course's product (Commerce → Products) to add audio."}
+            </p>
+          )}
+          <TextField
+            label="Title shown to learners (optional)"
+            value={block.title ?? ""}
+            onChange={(e) => set({ title: e.target.value })}
+          />
+          <TextAreaField
+            className="sm:col-span-2"
+            label="Transcript (recommended)"
+            rows={6}
+            value={block.transcript ?? ""}
+            onChange={(e) => set({ transcript: e.target.value })}
+          />
+          <p className="text-xs text-muted sm:col-span-2">
+            Audio stays in private storage and plays only for learners with access, through
+            short-lived links.
+          </p>
+        </div>
+      );
+    }
     case "further_reading": {
       const items = block.items ?? [];
       const update = (i, patch) =>

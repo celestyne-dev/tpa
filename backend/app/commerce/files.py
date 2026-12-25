@@ -55,6 +55,9 @@ FORMATS: dict[str, FileFormat] = {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         ),
         FileFormat("zip", "ZIP resource pack", (".zip",), "application/zip"),
+        # Audio lessons (Publishing Studio): delivered through the same secure downloads.
+        FileFormat("mp3", "MP3 audio", (".mp3",), "audio/mpeg"),
+        FileFormat("m4a", "M4A audio (AAC)", (".m4a",), "audio/mp4"),
     )
 }
 
@@ -122,7 +125,36 @@ def _sniff(head: bytes) -> str | None:
         if head[30:38] == b"mimetype" and b"application/epub+zip" in head[:100]:
             return "epub"
         return "zip"
+    if head.startswith(b"ID3") or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
+        return "mp3"
+    if head[4:8] == b"ftyp" and head[8:12] in _M4A_BRANDS:
+        return "m4a"
     return None
+
+
+_M4A_BRANDS = (b"M4A ", b"M4B ", b"mp42", b"isom", b"iso2", b"dash")
+
+
+def _check_audio(path: Path, kind: str) -> dict[str, Any]:
+    """Audio is not executable or a container of other files; check the framing only."""
+    with path.open("rb") as handle:
+        head = handle.read(4096)
+    if kind == "mp3":
+        if head.startswith(b"ID3"):
+            if len(head) < 10:
+                raise FileRejected("The MP3 file is damaged.")
+            size = (head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9]
+            with path.open("rb") as handle:
+                handle.seek(10 + size)
+                frame = handle.read(2)
+            if len(frame) < 2 or frame[0] != 0xFF or frame[1] & 0xE0 != 0xE0:
+                raise FileRejected("The MP3 file has no audio after its tags.")
+        return {"audio": "mp3"}
+    if b"moov" not in head and b"mdat" not in head:
+        with path.open("rb") as handle:
+            if b"moov" not in handle.read(8 * 1024 * 1024):
+                raise FileRejected("The M4A file is damaged (no audio index).")
+    return {"audio": "m4a"}
 
 
 def _check_pdf(path: Path, limits: dict[str, int]) -> dict[str, Any]:
@@ -280,6 +312,8 @@ def validate_file(path: Path, original_name: str, limits: dict[str, int]) -> Fil
         )
     if kind == "pdf":
         details = _check_pdf(path, limits)
+    elif kind in ("mp3", "m4a"):
+        details = _check_audio(path, kind)
     elif kind in _OOXML_MAIN_PART:
         details = _check_zip(path, limits, epub=False, ooxml=kind)
     else:

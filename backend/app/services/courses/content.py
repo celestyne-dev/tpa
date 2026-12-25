@@ -46,7 +46,15 @@ ARTICLE_BLOCKS = (
     "table",
     "video",  # YouTube/Vimeo by id; rendered click-to-load (privacy-friendly) by ArticleBody
 )
-LESSON_BLOCKS = ("key_points", "example", "exercise", "checklist", "download", "further_reading")
+LESSON_BLOCKS = (
+    "key_points",
+    "example",
+    "exercise",
+    "checklist",
+    "download",
+    "audio",
+    "further_reading",
+)
 EXAMPLE_VARIANTS = ("example", "case_study")
 MAX_LESSON_BLOCKS = 300
 WORDS_PER_MINUTE = 225
@@ -74,6 +82,7 @@ _FIELDS: dict[str, set[str]] = {
     "exercise": {"id", "title", "prompt", "required", "allow_response"},
     "checklist": {"title", "items", "required"},
     "download": {"file_id", "title", "description"},
+    "audio": {"file_id", "title", "transcript"},
     "further_reading": {"title", "items"},
 }
 
@@ -170,6 +179,13 @@ def _lesson_block(block: dict[str, Any], errors: list[str]) -> dict[str, Any]:
         out["file_id"] = file_id
         put("title", "Title", 160)
         put("description", "Description", 400)
+    elif kind == "audio":
+        file_id = block.get("file_id")
+        if not isinstance(file_id, str) or not _FILE_ID.match(file_id):
+            errors.append("Choose an audio file.")
+        out["file_id"] = file_id
+        put("title", "Title", 160)
+        put("transcript", "Transcript", 20000)
     elif kind == "further_reading":
         put("title", "Title", 120)
         items = block.get("items")
@@ -277,7 +293,7 @@ def validate_lesson_blocks(
                 if out["id"] in exercise_ids:
                     errors.append("Each exercise needs its own id.")
                 exercise_ids.add(out["id"])
-            if kind == "download" and isinstance(out.get("file_id"), str):
+            if kind in ("download", "audio") and isinstance(out.get("file_id"), str):
                 if file_ids is None:
                     errors.append("Link the course to a product with files to add downloads.")
                 elif out["file_id"] not in file_ids:
@@ -445,4 +461,4 @@ def required_exercise_ids(blocks: list[dict[str, Any]]) -> set[str]:
 
 
 def download_file_ids(blocks: list[dict[str, Any]]) -> list[str]:
-    return [b["file_id"] for b in blocks or [] if b.get("type") == "download"]
+    return [b["file_id"] for b in blocks or [] if b.get("type") in ("download", "audio")]

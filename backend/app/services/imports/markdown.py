@@ -475,6 +475,14 @@ def _lesson_container(kind: str, values: dict, rest: list[str], line_no: int, ou
             if values.get(key):
                 block[key] = values[key]
         return block
+    if kind == "audio":
+        block = {"type": "audio", "file_id": values.get("file_id", "")}
+        if values.get("title"):
+            block["title"] = values["title"]
+        transcript = "\n".join(rest).strip()
+        if transcript:
+            block["transcript"] = transcript
+        return block
     return None
 
 
@@ -494,6 +502,7 @@ LESSON_CONTAINERS = (
     "checklist",
     "further_reading",
     "download",
+    "audio",
 )
 
 
@@ -677,6 +686,13 @@ def from_blocks(blocks: list[dict[str, Any]], *, media_path: Callable[[int], str
                 if block.get(key):
                     lines.append(f"{key}: {block[key]}")
             parts.append("::: download\n" + "\n".join(lines) + "\n:::")
+        elif kind == "audio":
+            lines = [f"file_id: {block['file_id']}"]
+            if block.get("title"):
+                lines.append(f"title: {block['title']}")
+            if block.get("transcript"):
+                lines += ["", block["transcript"]]
+            parts.append("::: audio\n" + "\n".join(lines) + "\n:::")
         elif kind in ("related", "gallery"):
             # No Markdown form: kept in the JSON export (and listed in front matter).
             continue

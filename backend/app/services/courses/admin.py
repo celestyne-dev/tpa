@@ -754,7 +754,7 @@ def duplicate(course: Course, actor: User) -> Course:
         for lesson in module.lessons:
             # The editors' latest version (draft included); files stay with the product.
             source = {**live_lesson_fields(lesson), **(lesson.draft or {})}
-            body = [b for b in source["body"] or [] if b.get("type") != "download"]
+            body = [b for b in source["body"] or [] if b.get("type") not in ("download", "audio")]
             new_lesson = CourseLesson(
                 course_id=copy.id,
                 module_id=new_module.id,
