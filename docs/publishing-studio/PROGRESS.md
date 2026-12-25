@@ -20,7 +20,10 @@ production: `c3e9a5f17b42`.
 | 2 | `ce943ed` | Learning programme imports (`tpa.programme/1`): course/masterclass/workshop/series/challenge/guided programme, modules, lessons (lesson blocks, video, audio link, reflection questions), quizzes/reflections/self-assessments, images. `courses.format`. Lessons accept YouTube/Vimeo videos. |
 | 3 | `14e4912` | Digital product imports (`tpa.product/1`): ebooks, workbooks, journals, planners, etc.; cover, 3D mockup and preview images; protected files validated and stored privately; draft prices only when stated and permitted. |
 | 4 | `0fabde1` | CMS: **Content › Publishing Studio** (`/admin/studio`), import flow (`/admin/studio/import`), import history (`/admin/studio/imports`), programme format in "New course", article Export/Duplicate. |
-| — | (this commit) | This document and `DEPLOYMENT.md`. |
+| — | `de0de36` | This document and `DEPLOYMENT.md`. |
+| 5 | `26c473b`, `2194095` | Quotes and affirmations (`tpa.quotes/1`): CSV/JSON/Markdown → draft quote collections (existing format, indexing off); attributions never invented, unverified ones flagged; duplicates within the import and across collections flagged; images between quotes; reflections and practices for affirmations. |
+| 6 | `c38e66b` | Newsletter editions (`tpa.newsletter/1`) → draft campaigns through the newsletter service; email-safe blocks; featured articles, products, courses, quotes, resources, buttons; never approved, scheduled or sent. |
+| 7 | `1f47a74` | Pages (`tpa.page/1`) → new draft pages (rich text + FAQ + explicit sections) through the page builder; built-in, legal, system and existing addresses refused. |
 
 ## How it behaves (guarantees)
 
@@ -33,9 +36,11 @@ production: `c3e9a5f17b42`.
 - Undo removes only records unchanged since the import and never published (articles: lock
   version; programmes: fingerprint of course/modules/lessons/assessments; products: lock
   version, no orders or entitlements). Imported images are removed only if unused.
-- Permissions reuse the existing ones: articles need `articles.create`; programmes need
-  `courses.create` + `courses.manage_curriculum` + `courses.manage_assessments`; products
-  need `products.create` + `products.manage_files` (prices also `products.manage_prices`).
+- Permissions reuse the existing ones: articles and quotes need `articles.create`;
+  programmes need `courses.create` + `courses.manage_curriculum` +
+  `courses.manage_assessments`; products need `products.create` + `products.manage_files`
+  (prices also `products.manage_prices`); newsletters need `newsletters.create`; pages need
+  `pages.create` + `pages.edit`.
   Only the uploader can confirm a preview; undoing someone else's import needs the delete
   /archive permission of that content type.
 - Limits: 25 MB package, 500 entries, 250 MB expanded, per-entry compression ratio, 1 MB per
@@ -49,14 +54,17 @@ production: `c3e9a5f17b42`.
 
 Templates are served from `backend/app/data/import_templates/` (download links in the
 import screen): `article-example.md`, `article-example.json`, `articles-bundle.zip`,
-`programme-example.yaml`, `programme-package.zip`, `product-package.zip`. Every template
-imports cleanly (tested).
+`programme-example.yaml`, `programme-package.zip`, `product-package.zip`,
+`quotes-example.csv`, `affirmations-example.csv`, `quotes-example.json`,
+`newsletter-example.md`, `page-example.md`. Every template imports cleanly (tested).
 
 ## Tests
 
-- Backend: `tests/test_imports_articles.py` (37), `tests/test_imports_programmes.py` (20),
-  `tests/test_imports_products.py` (19), migration upgrade/downgrade test for
-  `a4d7e2c9b630`, updated lesson-video test. Full local SQLite run: see the PR.
+- Backend: `tests/test_imports_articles.py` (37), `test_imports_programmes.py` (20),
+  `test_imports_products.py` (19), `test_imports_quotes.py` (12),
+  `test_imports_newsletters.py` (7), `test_imports_pages.py` (9) = 104 import tests;
+  migration upgrade/downgrade test for `a4d7e2c9b630`; updated lesson-video test. Full
+  suites: see the latest CI run on PR #24.
 - Frontend: `src/admin/PublishingStudio.test.jsx` (9); full suite 758 passing; lint 0 errors
   (10 pre-existing warnings), Prettier clean.
 
@@ -64,7 +72,7 @@ imports cleanly (tested).
 
 | Revision | Change | Reversible |
 | --- | --- | --- |
-| `a4d7e2c9b630` | + `content_imports`; + `courses.format` (default `course`) | Yes. Downgrade drops both: import history and non-"course" formats are lost; imported drafts remain. |
+| `a4d7e2c9b630` | + `content_imports` (kinds: article, programme, product, quotes, newsletter, page); + `courses.format` (default `course`) | Yes. Downgrade drops both: import history and non-"course" formats are lost; imported drafts remain. |
 
 Single head `a4d7e2c9b630`. Not run on staging or production.
 
@@ -87,15 +95,18 @@ Single head `a4d7e2c9b630`. Not run on staging or production.
 
 ## Outstanding (priority order)
 
-1. Quotes and affirmations bulk import (CSV/JSON/Markdown) with attribution review —
-   audit `docs/quotes.md` and the quote collection model first.
-2. Page builder Markdown/JSON import (no overwrite of live legal pages; explicit preview
-   for updates) and page duplication.
-3. Newsletter edition import (draft only; never sends).
-4. Media library: bulk metadata editing, duplicate report (upload already de-duplicates
-   by checksum), usage-safe replacement (exists) — review gaps.
-5. Programme/product exports as packages; quote exports.
-6. Learning paths; public format labels; audio uploads.
+1. **Merge PR #23** (merge commit), retarget PR #24 to `main`, review and merge it, then
+   deploy with `DEPLOYMENT.md` (staging first).
+2. Explicit **bulk publishing** of selected drafts (articles/quote collections), with a
+   confirmation listing what goes live; scheduling stays in the editors.
+3. Exports as packages for programmes, products and quote collections (articles already
+   export as Markdown/JSON); newsletter Markdown export.
+4. Media library: bulk metadata editing and a duplicate/unused report (uploads already
+   de-duplicate by checksum; replacement is already usage-safe).
+5. Page duplication shortcut in the Studio (the page builder already duplicates) and
+   reusable section templates by import.
+6. Learning paths; public "Masterclass/Challenge" labels; audio uploads; public sample
+   files for products; `mode: update` imports (deliberately not enabled).
 
 ## Continue from here
 
