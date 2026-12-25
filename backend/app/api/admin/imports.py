@@ -241,7 +241,50 @@ class BulkPublishResource(Resource):
         return success(bulk_publishing.publish(body, current_user))
 
 
+class MediaBulkUpdateResource(Resource):
+    @require_permission(P.MEDIA_EDIT)
+    def post(self):
+        from ...services import studio_tools
+
+        return success(
+            studio_tools.bulk_media_update(request.get_json(silent=True) or {}, current_user)
+        )
+
+
+class MediaDuplicatesResource(Resource):
+    @require_permission(P.MEDIA_VIEW)
+    def get(self):
+        from ...services import studio_tools
+
+        return success(studio_tools.duplicate_media())
+
+
+class PublishingCalendarResource(Resource):
+    @_signed_in()
+    def get(self):
+        from datetime import datetime
+
+        from ...services import studio_tools
+
+        raw = request.args.get("from")
+        start = None
+        if raw:
+            try:
+                start = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValidationError("from must be an ISO date.") from exc
+            if start.tzinfo is None:
+                from datetime import UTC
+
+                start = start.replace(tzinfo=UTC)
+        days = request.args.get("days", 42, type=int) or 42
+        return success(studio_tools.calendar(current_user, start, days))
+
+
 IMPORT_ROUTES = [
+    (MediaBulkUpdateResource, "/admin/media/bulk-update"),
+    (MediaDuplicatesResource, "/admin/media/duplicates"),
+    (PublishingCalendarResource, "/admin/studio/calendar"),
     (BulkPublishCheckResource, "/admin/bulk-publish/check"),
     (BulkPublishResource, "/admin/bulk-publish"),
     (ImportKindsResource, "/admin/imports/kinds"),
