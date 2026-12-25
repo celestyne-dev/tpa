@@ -6,11 +6,11 @@ Single source of truth for the 2027 publishing modernisation. Update after each 
 
 | Branch | Base | PR | State |
 | --- | --- | --- | --- |
-| `claude/tpa-phase0-baseline` | `main` | #23 | Consolidated baseline + Phase 0.1 security. Head `115fdcaab189`. **Approved, merge blocked by an automated safety check in the assistant session — merge it yourself with "Create a merge commit".** |
-| `claude/tpa-publishing-studio` | `claude/tpa-phase0-baseline` | see PR list | This work. Retarget to `main` after #23 is merged. |
+| `claude/tpa-phase0-baseline` | `main` | #23 | **Merged** with a merge commit: `main` = `d78fe78` (parents `8884ba5`, `115fdca`); `c4a4387` is an ancestor. |
+| `claude/tpa-publishing-studio` | `main` | #24 | This work. **Do not merge** until the owner has tested it on staging and approved. |
 
-Production: `c4a4387` (ancestor of everything here). Database revision on staging and
-production: `c3e9a5f17b42`.
+Production: `c4a4387` + server-only `site_builder.py` fix. Database revision on staging and
+production: `c3e9a5f17b42`. Nothing has been deployed or migrated by Claude.
 
 ## Completed milestones
 
@@ -24,6 +24,14 @@ production: `c3e9a5f17b42`.
 | 5 | `26c473b`, `2194095` | Quotes and affirmations (`tpa.quotes/1`): CSV/JSON/Markdown → draft quote collections (existing format, indexing off); attributions never invented, unverified ones flagged; duplicates within the import and across collections flagged; images between quotes; reflections and practices for affirmations. |
 | 6 | `c38e66b` | Newsletter editions (`tpa.newsletter/1`) → draft campaigns through the newsletter service; email-safe blocks; featured articles, products, courses, quotes, resources, buttons; never approved, scheduled or sent. |
 | 7 | `1f47a74` | Pages (`tpa.page/1`) → new draft pages (rich text + FAQ + explicit sections) through the page builder; built-in, legal, system and existing addresses refused. |
+| 8 | `7014833` | **Bulk publishing** (`/admin/studio/bulk-publish`): choose drafts (articles, quote collections, courses), check them, confirm with the exact count, publish now or schedule (`publish_at`); each item in its own savepoint through the normal publish services; per-item results; `articles.publish`/`courses.publish`; audit `content.bulk_published`; max 50. Products excluded on purpose (prices/payments). |
+| 9 | `b495513` | **Exports**: course → programme package ZIP (programme.yaml, modules, lessons as Markdown with lesson blocks, assessments, media); product → product package (no prices, orders or customers; files only with `products.manage_files`; samples included); quote collection → CSV. Round-trip tests re-import each export. |
+| 10 | `79cfdb3` | Public format labels: Masterclass, Workshop, Learning series, Challenge, Guided programme on course cards and pages. |
+| 11 | `7902376`, `88cda4c` | **Media tools** (`/admin/studio/media-tools`): bulk alt text/caption/credit/category through the normal metadata service (per-item savepoints, audit `media.bulk_updated`); duplicate report (checksum, or name + size) and unused count — nothing deleted or merged. **Publishing calendar** (`/admin/studio/calendar`): scheduled and recent articles, quotes, courses, pages, newsletters, filtered by permission, read-only. |
+| 12 | `35ffa7d` | **Audio lessons**: MP3/M4A course-product files (content-sniffed, framing checked); lesson block `audio` {file, title, transcript} that must point at an audio file; played only for entitled learners through the existing short-lived, session-bound download grants; stripped from public previews and course duplicates; `::: audio` in Markdown. Lessons already mix text, images, video, downloads and audio. |
+| 13 | `6c5b681` | Newsletter editor: unsaved-change warning and draft recovery in the browser (`useLocalDraft`). Articles, pages, products, courses, assignments, roles and settings already had unsaved-change protection; articles and lessons already autosave and keep revisions. |
+| 14 | `df1c4ee` | **Product samples** (`product_samples`, separate from paid files and entitlements): up to 3 free PDF/EPUB/MP3/M4A samples, validated and scanned like paid files, served at `/shop/products/<slug>/samples/<id>` only while published; "Try a free sample" on the product page. File uploads: drag-and-drop, chosen-file and progress feedback. |
+| 15 | `bd8ff8c` | Samples in product packages (`samples:`), export and undo; deployment and rollback scripts. |
 
 ## How it behaves (guarantees)
 
@@ -41,7 +49,9 @@ production: `c3e9a5f17b42`.
   `courses.manage_assessments`; products need `products.create` + `products.manage_files`
   (prices also `products.manage_prices`); newsletters need `newsletters.create`; pages need
   `pages.create` + `pages.edit`.
-  Only the uploader can confirm a preview; undoing someone else's import needs the delete
+  Bulk publishing needs `articles.publish` / `courses.publish`; exports need edit rights
+  (`courses.edit`, `products.edit`; paid files also `products.manage_files`); media tools
+  need `media.edit`. Only the uploader can confirm a preview; undoing someone else's import needs the delete
   /archive permission of that content type.
 - Limits: 25 MB package, 500 entries, 250 MB expanded, per-entry compression ratio, 1 MB per
   text document, 10 MB per image, product file limit from `PRODUCT_FILE_MAX_MB`, 50
@@ -54,25 +64,33 @@ production: `c3e9a5f17b42`.
 
 Templates are served from `backend/app/data/import_templates/` (download links in the
 import screen): `article-example.md`, `article-example.json`, `articles-bundle.zip`,
-`programme-example.yaml`, `programme-package.zip`, `product-package.zip`,
-`quotes-example.csv`, `affirmations-example.csv`, `quotes-example.json`,
-`newsletter-example.md`, `page-example.md`. Every template imports cleanly (tested).
+`programme-example.yaml`, `programme-package.zip`, `product-package.zip` (now with a free
+sample under `samples/`), `quotes-example.csv`, `affirmations-example.csv`,
+`quotes-example.json`, `newsletter-example.md`, `page-example.md`. Every template imports
+cleanly (tested). Lesson Markdown supports `::: key_points`, `example`, `exercise`,
+`checklist`, `further_reading`, `download` and `audio` (the last two reference files of the
+course's product, so they are added in the CMS after linking a product, or appear in
+exports of such courses).
 
 ## Tests
 
-- Backend: `tests/test_imports_articles.py` (37), `test_imports_programmes.py` (20),
-  `test_imports_products.py` (19), `test_imports_quotes.py` (12),
-  `test_imports_newsletters.py` (7), `test_imports_pages.py` (9) = 104 import tests;
-  migration upgrade/downgrade test for `a4d7e2c9b630`; updated lesson-video test. Full
-  suites: see the latest CI run on PR #24.
-- Frontend: `src/admin/PublishingStudio.test.jsx` (9); full suite 758 passing; lint 0 errors
-  (10 pre-existing warnings), Prettier clean.
+- Backend Studio tests: `test_imports_articles.py`, `test_imports_programmes.py`,
+  `test_imports_products.py`, `test_imports_quotes.py`, `test_imports_newsletters.py`,
+  `test_imports_pages.py`, `test_bulk_publishing.py`, `test_exports_roundtrip.py`,
+  `test_studio_tools.py`, `test_audio_lessons.py`, `test_product_samples.py`; migration
+  upgrade/downgrade test for `a4d7e2c9b630`. Full suites (SQLite and PostgreSQL 16): see the
+  latest CI run on PR #24.
+- Frontend: `PublishingStudio.test.jsx` (12), `AudioLesson.test.jsx`,
+  `CourseFormatLabels.test.jsx`, newsletter draft recovery, product samples; full suite 773
+  passing; lint 0 errors (10 pre-existing warnings); Prettier clean.
+- Deployment scripts: `bash -n` and ShellCheck clean; staging script and rollback exercised
+  end to end against a simulated systemd/PostgreSQL layout (not against the VPS).
 
 ## Database migrations
 
 | Revision | Change | Reversible |
 | --- | --- | --- |
-| `a4d7e2c9b630` | + `content_imports` (kinds: article, programme, product, quotes, newsletter, page); + `courses.format` (default `course`) | Yes. Downgrade drops both: import history and non-"course" formats are lost; imported drafts remain. |
+| `a4d7e2c9b630` | + `content_imports` (kinds: article, programme, product, quotes, newsletter, page); + `product_samples`; + `courses.format` (default `course`) | Yes. Downgrade drops all three: import history, sample records and non-"course" formats are lost; imported drafts remain. |
 
 Single head `a4d7e2c9b630`. Not run on staging or production.
 
@@ -81,39 +99,35 @@ Single head `a4d7e2c9b630`. Not run on staging or production.
 - **Pillow GHSA-rr9w-vmjp-9cg9** (no fixed release): unreachable here (no ImageMath, TIFF
   refused before decoding), pinned by tests; the dependency check stays red until Pillow
   ships a fix. Not suppressed.
-- Imports are synchronous and bounded by the limits above (largest realistic package
-  finishes in seconds). A background job is not needed yet.
-- `mode: update` (changing existing records by import) is refused on purpose; existing
-  content is edited in the CMS, so learner progress and live pages are never overwritten.
-- Programme `resources` and product `sample_file` are reported and skipped: worksheets
-  belong to the course's product (`::: download` with its `file_id`), public sample files
-  have no storage type yet.
-- Audio uploads in lessons are not available; `audio_url` becomes a "Listen" link.
-- Learning paths (sequences of courses) are refused with a clear message.
-- Public course pages receive `format` in the API; showing a "Masterclass"/"Challenge"
-  label on the public site is not designed yet (no visual change was made).
+- `mode: update` imports (changing existing records) stay refused on purpose, so learner
+  progress, live pages and prices are never overwritten by a package.
+- Audio playback uses the download grants: each play is a "delivery" and counts once per
+  retry window against the product's download limit (the product's own, else the
+  store-wide setting; leave it empty for course products with audio); long seeks inside one link are capped by `DOWNLOAD_LINK_MAX_RANGE_REQUESTS`.
+- Samples appear on the static product page after the next site build.
+- **Learning paths** (sequences of courses) are not built: they need new tables, admin
+  screens and a public page, and must not alter existing enrolments or certificates.
+  Package imports refuse them with a clear message.
+- Reusable templates: the downloadable package templates plus **Duplicate** (articles) and
+  the page builder's duplicate cover this; saved in-CMS template libraries are not built.
 
-## Outstanding (priority order)
+## Outstanding
 
-1. **Merge PR #23** (merge commit), retarget PR #24 to `main`, review and merge it, then
-   deploy with `DEPLOYMENT.md` (staging first).
-2. Explicit **bulk publishing** of selected drafts (articles/quote collections), with a
-   confirmation listing what goes live; scheduling stays in the editors.
-3. Exports as packages for programmes, products and quote collections (articles already
-   export as Markdown/JSON); newsletter Markdown export.
-4. Media library: bulk metadata editing and a duplicate/unused report (uploads already
-   de-duplicate by checksum; replacement is already usage-safe).
-5. Page duplication shortcut in the Studio (the page builder already duplicates) and
-   reusable section templates by import.
-6. Learning paths; public "Masterclass/Challenge" labels; audio uploads; public sample
-   files for products; `mode: update` imports (deliberately not enabled).
+1. Owner: deploy to staging with `deploy/publishing-studio/staging-deploy.sh`, test (see
+   DEPLOYMENT.md), then approve and merge PR #24 (merge commit), then production with
+   `production-deploy.sh`.
+2. Learning paths (design first: path → ordered courses, progress derived from existing
+   enrolments, no automatic access).
+3. Saved content templates in the CMS; newsletter Markdown export.
 
 ## Continue from here
 
 ```bash
 git fetch origin && git switch claude/tpa-publishing-studio
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest tests/test_imports_articles.py tests/test_imports_programmes.py tests/test_imports_products.py
+.venv/bin/python -m pytest tests/test_imports_*.py tests/test_bulk_publishing.py \
+  tests/test_exports_roundtrip.py tests/test_studio_tools.py tests/test_audio_lessons.py \
+  tests/test_product_samples.py tests/test_migrations.py
 cd ../frontend && npm ci && npx vitest run src/admin/PublishingStudio.test.jsx
 ```
 
