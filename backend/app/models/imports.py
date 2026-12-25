@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from ..extensions import db
 from .types import JSONType, UTCDateTime, utcnow
 
-IMPORT_KINDS = ("article", "programme", "product", "quotes", "newsletter", "page")
+IMPORT_KINDS = ("article", "programme", "product", "quotes", "newsletter", "page", "learning_path")
 IMPORT_STATUSES = ("previewed", "committed", "cancelled", "undone", "failed", "expired")
 
 
