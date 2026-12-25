@@ -103,7 +103,15 @@ def register(importer: Importer) -> Importer:
 
 def importers() -> dict[str, Importer]:
     if not _REGISTRY:  # import side effects register the built-in importers
-        from . import articles, newsletters, pages, products, programmes, quotes  # noqa: F401
+        from . import (  # noqa: F401
+            articles,
+            learning_paths,
+            newsletters,
+            pages,
+            products,
+            programmes,
+            quotes,
+        )
     return _REGISTRY
 
 
