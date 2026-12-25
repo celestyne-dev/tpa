@@ -12,7 +12,7 @@ import { routes } from "@/config/navigation";
 import { breadcrumbJsonLd, courseJsonLd } from "@/utils/structuredData";
 import { CourseCard } from "./CourseCard";
 import { CourseEnrollCta } from "./CourseEnrollCta";
-import { LEVEL_LABELS, formatMinutes, isoDuration, priceable } from "./courseFormat";
+import { FORMAT_LABELS, LEVEL_LABELS, formatMinutes, isoDuration, priceable } from "./courseFormat";
 
 function ListSection({ title, items, icon: Icon = Check }) {
   if (!items?.length) return null;
@@ -46,6 +46,7 @@ export function CourseDetail({ course, currency, currencies, onCurrency, preview
       text: `${course.lesson_count} ${course.lesson_count === 1 ? "lesson" : "lessons"}`,
     },
     { icon: Clock, text: `About ${formatMinutes(course.total_minutes)} of reading` },
+    FORMAT_LABELS[course.format] && { icon: GraduationCap, text: FORMAT_LABELS[course.format] },
     { icon: GraduationCap, text: LEVEL_LABELS[course.level] ?? "All levels" },
     course.quiz_count > 0 && {
       icon: ListChecks,

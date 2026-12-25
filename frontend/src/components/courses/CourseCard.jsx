@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { ContentImage } from "@/components/ui/ContentImage";
 import { routes } from "@/config/navigation";
-import { LEVEL_LABELS, formatMinutes, priceable } from "./courseFormat";
+import { FORMAT_LABELS, LEVEL_LABELS, formatMinutes, priceable } from "./courseFormat";
 
 /** Catalogue card for a published course (no lesson content, honest pricing). */
 export function CourseCard({ course, currency, headingLevel: Heading = "h3" }) {
@@ -31,6 +31,9 @@ export function CourseCard({ course, currency, headingLevel: Heading = "h3" }) {
             {course.is_free ? "Free" : "Premium"}
           </Badge>
           {course.availability === "coming_soon" && <Badge tone="outline">Coming soon</Badge>}
+          {FORMAT_LABELS[course.format] && (
+            <Badge tone="outline">{FORMAT_LABELS[course.format]}</Badge>
+          )}
           {course.level && <Badge tone="outline">{LEVEL_LABELS[course.level]}</Badge>}
         </div>
         <Heading className="mt-4 text-xl font-medium">
