@@ -56,6 +56,9 @@ export const PAGE_LOADERS = {
   "memberships/MembershipPlanEditorPage": () =>
     import("./pages/memberships/MembershipPlanEditorPage"),
   AnalyticsPage: () => import("./pages/AnalyticsPage"),
+  "studio/StudioPage": () => import("./pages/studio/StudioPage"),
+  "studio/ImportPage": () => import("./pages/studio/ImportPage"),
+  "studio/ImportHistoryPage": () => import("./pages/studio/ImportHistoryPage"),
   "memberships/MembershipGrantsPage": () => import("./pages/memberships/MembershipGrantsPage"),
   "memberships/MembershipPlansPage": () => import("./pages/memberships/MembershipPlansPage"),
   "memberships/MembershipReportsPage": () => import("./pages/memberships/MembershipReportsPage"),

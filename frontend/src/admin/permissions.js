@@ -38,3 +38,15 @@ export const ANALYTICS_ACCESS = [
   "memberships.view_reports",
   "newsletters.reports",
 ];
+
+/** Publishing Studio: anyone who can create or import some kind of content. */
+export const IMPORT_ACCESS = ["articles.create", "courses.create", "products.create"];
+export const STUDIO_ACCESS = [
+  ...IMPORT_ACCESS,
+  "articles.view",
+  "articles.edit_own",
+  "articles.edit_any",
+  "media.upload",
+  "newsletters.view",
+  "publishing.view",
+];

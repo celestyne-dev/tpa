@@ -1,0 +1,171 @@
+import {
+  BookOpenText,
+  CalendarClock,
+  FileStack,
+  FileText,
+  FileUp,
+  GraduationCap,
+  History,
+  ImageUp,
+  Mail,
+  Package,
+  PackageOpen,
+  PenSquare,
+  Rocket,
+  Sparkles,
+  Trophy,
+  Upload,
+} from "lucide-react";
+/**
+ * Publishing Studio: one place to start any piece of content. Every shortcut goes to an
+ * existing editor or to the shared import flow, and is shown only to people who can use it
+ * (features that are not built yet are not shown at all).
+ */
+export const STUDIO_GROUPS = [
+  {
+    title: "Write",
+    items: [
+      {
+        label: "Create article",
+        description: "Open the article editor with a blank draft.",
+        to: "/admin/articles/new",
+        icon: PenSquare,
+        permission: "articles.create",
+      },
+      {
+        label: "Create newsletter",
+        description: "Start a newsletter edition. Sending stays a separate step.",
+        to: "/admin/newsletters",
+        icon: Mail,
+        permission: "newsletters.view",
+      },
+    ],
+  },
+  {
+    title: "Import content",
+    items: [
+      {
+        label: "Import article",
+        description: "Paste or upload Markdown or JSON, preview it, then save it as a draft.",
+        to: "/admin/studio/import?kind=article",
+        icon: FileUp,
+        permission: "articles.create",
+      },
+      {
+        label: "Bulk import articles",
+        description: "Upload a ZIP of articles and their images. Every article is a draft.",
+        to: "/admin/studio/import?kind=article&mode=file",
+        icon: FileStack,
+        permission: "articles.create",
+      },
+      {
+        label: "Import learning programme",
+        description: "A whole course, masterclass or challenge: modules, lessons and quizzes.",
+        to: "/admin/studio/import?kind=programme",
+        icon: Upload,
+        anyOf: [],
+        all: ["courses.create", "courses.manage_curriculum", "courses.manage_assessments"],
+      },
+      {
+        label: "Import digital product",
+        description: "An ebook, workbook or planner with its cover, mockup and private files.",
+        to: "/admin/studio/import?kind=product&mode=file",
+        icon: PackageOpen,
+        all: ["products.create", "products.manage_files"],
+      },
+    ],
+  },
+  {
+    title: "Learning",
+    items: [
+      {
+        label: "Create course",
+        description: "A new draft course to build module by module.",
+        to: "/admin/courses/new?format=course",
+        icon: GraduationCap,
+        permission: "courses.create",
+      },
+      {
+        label: "Create masterclass",
+        description: "A focused, in-depth programme on one subject.",
+        to: "/admin/courses/new?format=masterclass",
+        icon: Sparkles,
+        permission: "courses.create",
+      },
+      {
+        label: "Create challenge",
+        description: "A day-by-day challenge with short lessons and check-ins.",
+        to: "/admin/courses/new?format=challenge",
+        icon: Trophy,
+        permission: "courses.create",
+      },
+    ],
+  },
+  {
+    title: "Products & media",
+    items: [
+      {
+        label: "Create ebook or digital product",
+        description: "Open the product catalogue to add a new draft product.",
+        to: "/admin/products",
+        icon: Package,
+        permission: "products.create",
+      },
+      {
+        label: "Upload media",
+        description: "Add images to the media library (optimised automatically).",
+        to: "/admin/media",
+        icon: ImageUp,
+        permission: "media.upload",
+      },
+    ],
+  },
+  {
+    title: "Manage",
+    items: [
+      {
+        label: "Drafts",
+        description: "Articles that are not published yet.",
+        to: "/admin/articles?status=draft",
+        icon: FileText,
+        anyOf: ["articles.view", "articles.edit_own", "articles.edit_any"],
+      },
+      {
+        label: "Scheduled content",
+        description: "Articles waiting for their publication time.",
+        to: "/admin/articles?status=scheduled",
+        icon: CalendarClock,
+        anyOf: ["articles.view", "articles.edit_own", "articles.edit_any"],
+      },
+      {
+        label: "Import history",
+        description: "Every import: preview, saved drafts, cancellations and undo.",
+        to: "/admin/studio/imports",
+        icon: History,
+        anyOf: ["articles.create", "courses.create", "products.create"],
+      },
+      {
+        label: "Publishing history",
+        description: "Site builds and releases, with their status and logs.",
+        to: "/admin/publishing",
+        icon: Rocket,
+        permission: "publishing.view",
+      },
+      {
+        label: "Import templates",
+        description: "Download ready-to-fill templates for articles, programmes and products.",
+        to: "/admin/studio/import?templates=1",
+        icon: BookOpenText,
+        anyOf: ["articles.create", "courses.create", "products.create"],
+      },
+    ],
+  },
+];
+
+export function visibleItems(items, can) {
+  return items.filter((item) => {
+    if (item.all?.length) return item.all.every((p) => can(p));
+    if (item.anyOf?.length) return item.anyOf.some((p) => can(p));
+    return item.permission ? can(item.permission) : false;
+  });
+}

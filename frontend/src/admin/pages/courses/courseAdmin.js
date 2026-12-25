@@ -67,3 +67,13 @@ export function newQuestion(kind) {
     };
   return { kind, prompt: "", settings: { max_length: 2000 }, required: true };
 }
+
+/** Programme formats (one learning model; the format is how it is presented). */
+export const PROGRAMME_FORMATS = [
+  { value: "course", label: "Course" },
+  { value: "masterclass", label: "Masterclass" },
+  { value: "workshop", label: "Workshop" },
+  { value: "series", label: "Learning series" },
+  { value: "challenge", label: "Challenge" },
+  { value: "guided_programme", label: "Guided programme" },
+];

@@ -162,6 +162,21 @@ export function createAdminApi({ baseURL = `${siteConfig.apiBaseUrl}/admin`, ada
       slugCheck: (slug, exclude) => get("/articles/slug-check", { slug, exclude }),
       preview: (id) => get(`/articles/${id}/preview`),
     },
+    imports: {
+      kinds: () => get("/imports/kinds"),
+      list: (params) => get("/imports", params),
+      get: (id) => get(`/imports/${id}`),
+      previewText: (kind, text, filename) => post("/imports/preview", { kind, text, filename }),
+      previewFile: (kind, file, onProgress) =>
+        upload("/imports/preview", file, { kind }, onProgress),
+      commit: (id, body) => post(`/imports/${id}/commit`, body),
+      cancel: (id) => post(`/imports/${id}/cancel`),
+      undo: (id) => post(`/imports/${id}/undo`),
+      templateUrl: (name) => `${baseURL}/imports/templates/${encodeURIComponent(name)}`,
+      articleExportUrl: (id, format = "markdown") =>
+        `${baseURL}/articles/${id}/export?format=${encodeURIComponent(format)}`,
+      duplicateArticle: (id) => post(`/articles/${id}/duplicate`),
+    },
     topics: collection("topics"),
     tags: collection("tags"),
     authors: collection("authors"),
