@@ -1,5 +1,5 @@
 import { CheckCircle2, AlertTriangle, X } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/utils/format";
 import { NotifyContext } from "./notifyContext";
 
@@ -7,13 +7,30 @@ import { NotifyContext } from "./notifyContext";
 export function NotificationProvider({ children }) {
   const [items, setItems] = useState([]);
   const nextId = useRef(1);
+  const timers = useRef(new Set());
+  // Pending auto-dismiss timers are cleared when the provider unmounts (no state update
+  // after unmount, e.g. when a page or a test ends within the toast's lifetime).
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      pending.forEach(clearTimeout);
+      pending.clear();
+    };
+  }, []);
 
   const dismiss = useCallback((id) => setItems((list) => list.filter((n) => n.id !== id)), []);
   const notify = useCallback(
     (message, tone = "success") => {
       const id = nextId.current++;
       setItems((list) => [...list.slice(-3), { id, message, tone }]);
-      setTimeout(() => dismiss(id), tone === "error" ? 8000 : 4000);
+      const timer = setTimeout(
+        () => {
+          timers.current.delete(timer);
+          dismiss(id);
+        },
+        tone === "error" ? 8000 : 4000,
+      );
+      timers.current.add(timer);
     },
     [dismiss],
   );

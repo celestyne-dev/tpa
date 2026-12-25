@@ -122,19 +122,27 @@ exports of such courses).
 
 ## Tests
 
-- Backend Studio tests: `test_imports_articles.py`, `test_imports_programmes.py`,
-  `test_imports_products.py`, `test_imports_quotes.py`, `test_imports_newsletters.py`,
-  `test_imports_pages.py`, `test_bulk_publishing.py`, `test_exports_roundtrip.py`,
-  `test_studio_tools.py`, `test_audio_lessons.py`, `test_product_samples.py`; migration
-  upgrade/downgrade test for `a4d7e2c9b630`. Full suites (SQLite and PostgreSQL 16): see the
-  latest CI run on PR #24.
-- Frontend: `PublishingStudio.test.jsx` (12), `AudioLesson.test.jsx`,
-  `CourseFormatLabels.test.jsx`, newsletter draft recovery, product samples; full suite 773
-  passing; lint 0 errors (10 pre-existing warnings); Prettier clean.
-- Deployment scripts: ShellCheck clean; against a simulated systemd/PostgreSQL/nginx layout
-  (not the VPS): full staging deployment incl. release switch, rollback (backend + release),
-  automatic revert on a readable protected file, refusal when both environments reach the
-  same database through different URLs, and the explicit staging prerender API.
+- Backend Studio tests: `test_imports_*.py`, `test_bulk_publishing.py`,
+  `test_exports_roundtrip.py`, `test_studio_tools.py`, `test_audio_lessons.py`,
+  `test_product_samples.py`, **`test_learning_paths.py`** (creation, ordering, duplicates,
+  stages, readiness, scheduling, unpublished/archived programmes, permissions, derived
+  progress, optional programmes, premium access not granted, removal confirmation, import
+  preview/commit/undo, export round trip, missing/duplicate references) and
+  **`test_content_templates.py`** (every starter creates an independent draft, nothing
+  published or sent, placeholder safety and publication blocking, private/shared ownership,
+  versions, archive, permission-limited types, invalid packages, save-as stripping prices and
+  files, export/import); migration tests for `a4d7e2c9b630` and `c5e1f7a2b948`.
+- Full suites on CI (phase 2 PR): PostgreSQL 16 — 1,714 passed; SQLite + lint — 1,710 passed.
+- Frontend: 783 tests incl. `LearningPathsTemplates.test.jsx` (curriculum reorder by
+  keyboard, add once, save order, removal confirmation, readiness, use template with
+  placeholders, save as template) and `components/learningPaths` (prerendered directory and
+  path, canonical and ItemList structured data, noindex while empty, 404, sign-in to start).
+- Deployment scripts: ShellCheck clean; simulated production (PR #24 layout, checkout owned
+  by the service user, `zzzz-90` drop-in, separate `.env`/`.worker.env`, quoted and
+  whitespace-padded values): full deployment, rollback to `dfd52b8`, automatic restore after
+  a failed build, pre-check refusal with nothing changed.
+- Known unrelated flakes: `test_social_publishing.py::test_pinterest_oauth_…` (one of two
+  CI runs) and a toast timer after test teardown (fixed in `Notifications.jsx`).
 
 ## Database migrations
 
