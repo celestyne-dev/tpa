@@ -59,7 +59,7 @@
 
 | Check | Result |
 | --- | --- |
-| Backend, full suite (SQLite) | TBD |
+| Backend, full suite (SQLite) | 1792 passed, 17 skipped, 0 failed (exit 0; counted from the progress output) |
 | Backend, Quotes Studio tests (`tests/test_quotes_studio.py`) | 41 passed |
 | Migration up / down / up on local PostgreSQL 16 | passed |
 | Frontend, full vitest suite | 809 passed (65 files) |
@@ -69,7 +69,7 @@
 | Production build + prerender against a local API with sample data | 120 pages + 404; permalink `noindex, nofollow`; og:image 1080×1350; sitemap includes approved term pages |
 | Deployment scripts: sandbox rehearsal and shellcheck | see [DEPLOYMENT.md](DEPLOYMENT.md#sandbox-rehearsal-2026-12-25) |
 | Visual check at 360, 390, 768, 1024 and 1440 px (public and admin) | no horizontal overflow. Fixed: double numbering and inherited blockquote styling in collection lists, and cards stretching to row height |
-| CI (SQLite, PostgreSQL 16, frontend, CodeQL, secret scan) | see the PR checks |
+| CI on PR #27 | SQLite + lint, frontend, build + prerender, CodeQL: passed. Dependency check: fails on `pillow 13.0.0` CVE-2026-137940 (ImageMath integer overflow, no fixed release yet; already failing on `main` since f239fc5; ImageMath is not used). Not suppressed. PostgreSQL 16 full suite: passed |
 
 ## Known limitations
 

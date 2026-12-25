@@ -27,7 +27,7 @@ Downgrading destroys every quote, schedule, saved quote and graphics record crea
 | --- | --- |
 | SQLite: `tests/test_migrations.py` (chain, HEAD, reversibility of `d8f3a6b1c274`) | passed |
 | PostgreSQL 16 (local): upgrade `c5e1f7a2b948 → d8f3a6b1c274`, terms 35/20/15, downgrade to `c5e1f7a2b948` (0 quote tables left), upgrade again | passed |
-| PostgreSQL 16 in CI: full backend suite | see the PR checks |
+| PostgreSQL 16 in CI: full backend suite (PR #27, commit 500ca6c) | passed |
 
 ## Runtime settings
 
