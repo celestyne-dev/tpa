@@ -5,7 +5,7 @@ import { redirectTo } from "@/commerce/hooks";
 import { cartStore } from "@/commerce/cartStore";
 import { ApiError } from "@/services/apiClient";
 import { createFakeShopApi, customerProfile, orderFor } from "@/test/commerceFake";
-import { preloadCommerce, renderApp } from "@/test/utils";
+import { confirmAge, preloadCommerce, renderApp } from "@/test/utils";
 
 const CALM = "a1a1a1a1a1a1a1a1";
 const SOON = "b2b2b2b2b2b2b2b2";
@@ -153,6 +153,7 @@ describe("cart and checkout", () => {
     const pay = await screen.findByRole("button", { name: /Pay USD 15.00/ });
     expect(pay).toBeDisabled(); // terms not accepted yet
     await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
+    await confirmAge(user, document.body);
     await user.click(pay);
     await waitFor(() =>
       expect(redirectTo.go).toHaveBeenCalledWith("https://checkout.paystack.com/test-usd"),
@@ -181,19 +182,43 @@ describe("cart and checkout", () => {
     );
     renderApp("/checkout", { shopApi });
     await user.click(await screen.findByRole("checkbox", { name: /terms of sale/ }));
+    await confirmAge(user, document.body);
     await user.click(screen.getByRole("button", { name: /Pay USD 15.00/ }));
     expect(await screen.findByText(/price has changed/)).toBeInTheDocument();
     expect(redirectTo.go).not.toHaveBeenCalled();
   });
 
-  it("requires a confirmed email before paying", async () => {
+  it("lets a signed-in customer pay before confirming their email", async () => {
+    const user = userEvent.setup();
     cartStore.add({ id: CALM, slug: "calm-mornings-workbook", title: "Calm" });
     const shopApi = createFakeShopApi({ customer: customerProfile({ email_verified: false }) });
     renderApp("/checkout", { shopApi });
-    expect(
-      await screen.findByRole("button", { name: "Resend confirmation email" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Pay USD 15.00/ })).toBeDisabled();
+    const note = (await screen.findByText(/You can pay now/)).closest('[role="note"]');
+    expect(note).not.toBeNull();
+    expect(note).toHaveTextContent("downloads and courses you buy appear in this account");
+    expect(note).toHaveTextContent("needed to join a membership");
+    expect(within(note).getByRole("button", { name: "Resend confirmation email" })).toBeVisible();
+    const pay = screen.getByRole("button", { name: /Pay USD 15.00/ });
+    expect(pay).toBeDisabled(); // terms and age still required
+    await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
+    await confirmAge(user, document.body);
+    expect(pay).toBeEnabled();
+    await user.click(pay);
+    await waitFor(() =>
+      expect(redirectTo.go).toHaveBeenCalledWith("https://checkout.paystack.com/test-usd"),
+    );
+    // The signed-in checkout, not guest checkout: the order belongs to this account.
+    expect(shopApi.checkout).toHaveBeenCalledTimes(1);
+    expect(shopApi.guestCheckout).not.toHaveBeenCalled();
+    expect(shopApi.checkout.mock.calls[0][0]).not.toHaveProperty("email");
+  });
+
+  it("shows no confirmation note to confirmed customers", async () => {
+    cartStore.add({ id: CALM, slug: "calm-mornings-workbook", title: "Calm" });
+    renderApp("/checkout", { shopApi: createFakeShopApi({ customer: customerProfile() }) });
+    await screen.findByRole("button", { name: /Pay USD 15.00/ });
+    expect(screen.queryByText(/You can pay now/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Resend confirmation email" })).toBeNull();
   });
 });
 
@@ -298,5 +323,34 @@ describe("customer account", () => {
     );
     expect(await screen.findByText("Access to this item has ended.")).toBeInTheDocument();
     expect(redirectTo.go).not.toHaveBeenCalled();
+  });
+
+  it("tells a used-up allowance apart from an expired link, and says retrying is free", async () => {
+    const user = userEvent.setup();
+    const shopApi = createFakeShopApi({ customer: customerProfile() });
+    shopApi.authorizeDownload.mockRejectedValueOnce(
+      new ApiError({
+        status: 403,
+        code: "download_limit_reached",
+        message: "You've reached the download limit for this file.",
+      }),
+    );
+    renderApp("/account/library", { shopApi });
+    const button = await screen.findByRole("button", { name: /Download Workbook latest version/ });
+    await user.click(button);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Download limit reached");
+    expect(alert).not.toHaveTextContent("expired");
+    expect(within(alert).getByRole("link", { name: "Contact us" })).toHaveAttribute(
+      "href",
+      "/contact",
+    );
+    // The next attempt works and explains what to do if the download fails.
+    await user.click(button);
+    await waitFor(() => expect(redirectTo.go).toHaveBeenCalledWith("/api/v1/downloads/token-22"));
+    expect(
+      await screen.findByText(/trying again within an hour doesn't use another download/),
+    ).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

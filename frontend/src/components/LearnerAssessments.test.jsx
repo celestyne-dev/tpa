@@ -283,8 +283,18 @@ describe("learner practice exams", () => {
 describe("assessment history", () => {
   it("shows practice and graded results per course with a loading state", async () => {
     signIn();
-    renderApp("/account/learning/history", { shopApi: learnerApi() });
+    const shopApi = learnerApi();
+    // Hold the first request so the loading state is always observable (it raced on CI).
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const learning = shopApi.learning;
+    shopApi.learning = vi.fn(async (...args) => {
+      await gate;
+      return learning(...args);
+    });
+    renderApp("/account/learning/history", { shopApi });
     expect(await screen.findByText("Loading your results…")).toBeInTheDocument();
+    release();
     const table = await screen.findByRole("table", { name: /Assessments in Calm Foundations/ });
     const practice = within(table).getByRole("rowheader", { name: /Calm practice exam/ });
     expect(practice).toHaveTextContent("Practice — doesn't count towards completion");

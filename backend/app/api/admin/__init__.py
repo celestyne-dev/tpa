@@ -15,6 +15,7 @@ from . import (
     roles,
     seo,
     site,
+    social,
     storage,
 )
 
@@ -87,6 +88,7 @@ ADMIN_ROUTES = [
     (media.MediaRestoreResource, "/admin/media/<int:media_id>/restore"),
     (builder.HomepageResource, "/admin/homepage"),
     (builder.HomepageEditorialLayoutResource, "/admin/homepage/editorial-layout"),
+    (builder.ArticleSidebarResource, "/admin/article-sidebar"),
     (builder.PageListResource, "/admin/pages"),
     (builder.PageSlugCheckResource, "/admin/pages/slug-check"),
     (builder.PageTemplatesResource, "/admin/page-templates"),
@@ -151,6 +153,7 @@ ADMIN_ROUTES = [
     *commerce.COMMERCE_ROUTES,
     *newsletter.NEWSLETTER_ROUTES,
     *partnerships.PARTNERSHIP_ROUTES,
+    *social.SOCIAL_ROUTES,
     *storage.STORAGE_ROUTES,
     *courses.COURSE_ADMIN_ROUTES,
     *assignments.ASSIGNMENT_ADMIN_ROUTES,

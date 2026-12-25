@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 import { preloadAdminScreens } from "@/admin/screens";
@@ -80,6 +80,12 @@ export function createFakeApi(overrides = {}) {
         ? { data: { article: fx.articleDetail, related: fx.articles.slice(1) } }
         : notFound(),
     ),
+    // Quote collections: none unless a test provides them.
+    getQuotes: vi.fn(async (params = {}) => ({
+      ...paginate([], params),
+      meta: { ...paginate([], params).meta, topics: [] },
+    })),
+    getQuote: vi.fn(async () => notFound("Quote collection not found.")),
     ...shopContentApi(),
     ...courseContentApi(),
     ...membershipContentApi(),
@@ -126,4 +132,16 @@ export function renderApp(
     </MemoryRouter>,
   );
   return { ...utils, store, api, adminApi, shopApi };
+}
+
+/** Ticks every unticked checkbox in a form (consent and the 18+ confirmation). */
+export async function tickAll(user, container) {
+  for (const box of within(container).getAllByRole("checkbox")) {
+    if (!box.checked) await user.click(box);
+  }
+}
+
+/** Ticks the "I confirm that I am 18 or older." box. */
+export async function confirmAge(user, container) {
+  await user.click(within(container).getByRole("checkbox", { name: /18 or older/ }));
 }

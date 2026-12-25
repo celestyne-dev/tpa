@@ -72,7 +72,15 @@ If you try to leave with unsaved changes, the editor warns you. If somebody else
 - **New page:** choose a **template** (Standard, Landing, Newsletter, Lead magnet, Campaign, Partnership or Coming soon). The template provides starter sections, which you then edit like the homepage.
 - **Address:** a page has a **slug** and an optional **parent** (for example `/guides/spring-reset`, at most 3 levels). The availability check explains when an address can't be used.
   - **Reserved addresses** such as `/admin`, `/api`, `/articles`, `/topics`, `/shop`, `/media` and `/auth` belong to the site's own features and can never be used for pages.
-  - **Replaceable built-in pages:** About, Contact, Newsletter, Partner with us, Free resources, Privacy policy, Terms and Affiliate disclosure. If you publish a page at one of these addresses, your page replaces the built-in one. If you unpublish it, the built-in page comes back.
+  - **Replaceable built-in pages:** About, Contact, Newsletter, Partner with us, Free resources, Privacy policy, Terms and Affiliate disclosure, plus the policy pages below. If you publish a page at one of these addresses, your page replaces the built-in one. If you unpublish it, the built-in page comes back.
+- **Policy pages (Batch 13):** Cookie Policy (`/cookie-policy`), Editorial Policy (`/editorial-policy`), Disclaimer (`/disclaimer`), Advertising & Sponsored Content Policy (`/advertising-policy`), Refund & Cancellation Policy (`/refund-policy`), Accessibility Statement (`/accessibility`), Community Guidelines (`/community-guidelines`) and Copyright & Content Usage Policy (`/copyright-policy`). Each has a template with the current draft wording in the Legal document section.
+  - Until you publish one, its built-in page is a **draft**: it can be read at its address, says "Draft — pending legal review" and "Not yet in effect", is hidden from search engines, is left out of the sitemap and is not linked from the menus.
+  - A page created from a policy template starts as a private draft with **Hide from search engines** turned on. After legal review: remove the draft notice, set the effective date, untick "Hide from search engines", then publish. It then appears in the footer's Legal column (a menu link to a policy that is still a draft stays hidden and is flagged), and in the sitemap.
+  - "Decision pending" boxes mark terms the owner still has to decide; remove them once decided.
+  - **Review status** (in the Legal document section): every template starts as **Pending legal review**. While pending, the page always shows "Draft — pending legal review" and "Effective date: Pending legal review", is hidden from search engines and the sitemap whatever the SEO tab says, and is not claimed as the site's editorial policy in structured data. Choose **Approved** only after legal review; saving is refused until an effective date is set and the draft notice and "Decision pending" notes are removed. Legal pages published before this field existed keep their settings until they are next saved.
+  - The built-in Privacy Policy, Terms of Use and Affiliate Disclosure are also drafts pending review: they keep their wording but are hidden from search engines and the sitemap until an approved CMS version is published.
+  - **Privacy Policy, revised draft**: a template with the owner's revised Privacy Policy (9 November 2026), with open points marked "Review pending" or "Implementation pending" (approval is refused while any remain). It creates a private draft at `/privacy-policy`; the current Privacy Policy stays live until the revised one is approved and published.
+  - Creating a page from a template never replaces a page that already uses the address.
 - **Changing the address of a published page** automatically creates a permanent (301) redirect from the old address once you publish.
 - **SEO tab:** search title, description, social image, canonical address and "hide from search engines". Pages marked as hidden, drafts and archived pages are left out of the sitemap.
 - **Schedule:** choose a date and time to publish the current draft. The worker publishes it on time and queues a rebuild.
@@ -98,6 +106,25 @@ Site name, tagline, wordmark subline, logo (and a light version for dark backgro
 - **Header button** (on the Navigation screen): show or hide it, and set its label and link. A menu link to the same address is hidden on desktop to avoid repetition.
 - **Account menu** (built in, not editable): the person icon in the header and an "Account" group in the mobile menu offer **Log in** and **Create account**, or **My account**, **My library**, **Orders**, **Settings** and **Log out** once someone is signed in. You don't need to add account links to the menus.
 - **Footer** (`/admin/footer`): footer text, the newsletter link, whether to show the contact email and social links, the copyright line and an optional promotion (text and link).
+- **Cookie settings** (also on `/admin/footer`): the wording of the Cookie settings panel and notice (link text, introduction, notice text, category names and descriptions, Cookie Policy link) and the **consent version**. Change the version after a material change so visitors are asked again where consent is required. Which technologies are listed, and whether the website asks before counting visits (by default it asks), are set in the application configuration (`PRIVACY_STATISTICS_MODE`), never in these fields, and the fields accept plain text only.
+
+### Content-first navigation (Batch 14)
+
+The recommended header menu is **Mindset, Wellbeing, Relationships, Career & Growth, Resources, Newsletter**. About, Partner With Us and Contact live in the footer's **About** column.
+
+- **Recommended structure.** On a menu, **Use the recommended structure** loads the suggested menu into the editor. Nothing changes on the website until you choose **Save and publish**, so you can review it, rename groups, reorder links or remove any first. Your current menus stay as they are until you do this.
+- **Topic groups** are made from your existing topics; no new categories are created. Each topic is placed once, by its name (for example "Positive Mindset" goes under Mindset, "Relationships & Boundaries" under Relationships). Only topics with published articles are suggested, a group with no matching topic is left out, and each group ends with **All articles**. You can move a topic to another group by editing the links.
+- **Resources** lists All Resources, Free Downloads, Premium Resources (the shop), Recommended Books & Tools and My Library. The same links appear as tabs at the top of the Resource Library, Free Resources and shop pages.
+- **Only working links are shown.** Menu links to the shop are hidden while the shop is switched off; links to a page that has not been published yet (such as Recommended Books & Tools), a hidden topic or a draft policy are hidden until it is live. The editor still warns about them.
+- **The topics page** (`/topics`) lists the topics under the same groups as the header menu, with a jump link to each group (`/topics#mindset`, `/topics#career-growth`, …). The footer's Explore column links these groups.
+
+### Recommended Books & Tools (Batch 14)
+
+Create a page from the **Recommended Books & Tools** template (**Pages › New page**). It suggests the address `/recommended` and has three groups (Books, Journals & planners, Apps & tools), each an **Affiliate recommendations** section. In each group, choose links from **Partnerships › Affiliate links**; under **Details per recommendation**, in the same order, you can add a category label, a short note and a product image you have the right to use. The merchant comes from the link (or its programme). Every link goes through `/go/…`, is marked as sponsored and sits beside the affiliate disclosure; these products are sold elsewhere and are never downloads. A group with no live link is hidden. Publish the page to show it in the menus.
+
+### Homepage layout (Batch 14)
+
+**Load the editorial layout…** (in the homepage builder's menu) loads the content-first homepage into the draft: a short introduction ("A Better Mindset. A Brighter Life."), featured stories, explore by topic, trending this month, the newsletter, latest articles, free resources, digital products, articles by topic, and the community section. "Trending this month" uses the site's own reading statistics only; until there are any it shows featured articles under the heading "Editor's picks". Empty sections (no products, no free resources, topics without articles) are hidden on the website. Your current homepage is unchanged until you publish.
 
 ## 7. Announcements (`/admin/announcements`)
 
@@ -138,7 +165,7 @@ Write only what is true: no invented page counts, testimonials, reviews or resul
 **Files.** Upload PDF, EPUB or ZIP files on the **Files** tab.
 
 - They go to private storage, never the media library, and customers only get them through their library after a confirmed payment.
-- A file can be refused, with the reason shown (for example a PDF containing JavaScript, or a ZIP with unsafe contents).
+- A file can be refused, with the reason shown (for example a PDF containing JavaScript or an attachment, a password-protected PDF, or a ZIP with unsafe contents). If an ordinary PDF is refused as damaged, export or print it to PDF again and upload the new file.
 - **Upload a new version** to correct a file. New buyers get the latest version, and earlier buyers get both the latest version and the one they bought.
 - **Deactivate** stops offering a file to new buyers.
 

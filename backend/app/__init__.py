@@ -88,6 +88,25 @@ def create_app(
         g.request_id = incoming if _REQUEST_ID.fullmatch(incoming) else secrets.token_hex(8)
 
     @app.after_request
+    def deliver_certificate_emails(response):
+        # Certificates issued during this request are emailed only after it committed
+        # successfully; a delivery problem never changes the response or the completion.
+        # Requests that issued no certificate (nearly all) return at once, without touching
+        # the database session.
+        from .services.courses import certificates
+
+        if not (db.session.registry.has() and certificates.has_queued()):
+            return response
+        try:
+            if response.status_code < 400:
+                certificates.send_queued()
+            else:
+                certificates.discard_queued()
+        except Exception:  # noqa: BLE001 - never affects the response
+            app.logger.exception("certificate email delivery hook failed")
+        return response
+
+    @app.after_request
     def security_headers(response):
         from flask import g
 
@@ -137,15 +156,16 @@ def _register_redirect_fallback(app: Flask) -> None:
     It answers with the CMS redirect (real 301/302/307/308) or 404, so redirects
     take effect immediately without regenerating or reloading the Nginx config.
     """
-    from flask import abort, redirect
+    from flask import abort, redirect, request
 
     @app.route("/_redirect/<path:path>", methods=["GET", "HEAD"])
     def redirect_fallback(path: str):
-        from .services.redirect_service import resolve
+        from .services.redirect_service import resolve, with_query
 
         found = resolve("/" + path)
         if found is None:
             abort(404)
-        response = redirect(found["destination"], code=found["status_code"])
+        destination = with_query(found["destination"], request.query_string.decode("latin-1"))
+        response = redirect(destination, code=found["status_code"])
         response.headers["Cache-Control"] = "public, max-age=300"
         return response

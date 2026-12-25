@@ -10,12 +10,16 @@
  *   blocked unless approved, private paths closed, sitemap listed
  * - sitemap.xml and feed.xml: well formed, indexable URLs only, summaries not full text
  * - 404.html exists and is noindex
+ * - policy pages: all prerendered; legal documents pending review are noindex and not in
+ *   the sitemap
  *
  * Usage: node scripts/verify-build.mjs [distDir]   (exit 1 with a list of problems)
  */
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SCRIPT_ELEMENT } from "./lib/html.mjs";
+import { policyPages } from "../src/config/navigation.js";
 import { isAllowed, SEARCH_CRAWLERS } from "./lib/robots.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,7 +38,7 @@ const manifest = JSON.parse(await read("prerender-manifest.json"));
 const siteUrl = manifest.siteUrl.replace(/\/$/, "");
 if (!manifest.release || manifest.release === "unknown") fail("manifest", "no release id");
 
-const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+const SCRIPT = SCRIPT_ELEMENT;
 const INERT = /type="application\/(ld\+)?json"/;
 
 function checkScripts(where, html) {
@@ -88,12 +92,30 @@ for (const route of paged) {
 if (paged.length === 0) fail("pagination", "no /page/N listing pages were prerendered");
 if (!pages.some((p) => p.startsWith("/authors/"))) fail("authors", "no author page prerendered");
 
+// Newsletter confirm / preferences / unsubscribe: crawlable (see robots.txt) but never
+// indexable. Their token is only ever in the #fragment, never in the HTML.
+for (const route of ["/newsletter/confirm", "/newsletter/preferences", "/newsletter/unsubscribe"]) {
+  const entry = manifest.pages.find((p) => p.path === route);
+  if (!entry) {
+    fail(route, "not prerendered");
+    continue;
+  }
+  const html = await read(entry.file);
+  if (!/<meta name="robots" content="noindex/.test(html))
+    fail(route, "newsletter page is indexable");
+  if (/[?#&]token=[A-Za-z0-9_-]{8,}/.test(html)) fail(route, "contains a token");
+}
+
 // robots.txt
 const robots = await read("robots.txt");
 if (manifest.indexing) {
   for (const bot of SEARCH_CRAWLERS) {
     if (!isAllowed(robots, bot, "/articles/example")) fail("robots.txt", `${bot} is blocked`);
     if (isAllowed(robots, bot, "/admin/")) fail("robots.txt", `${bot} may crawl /admin/`);
+    // /newsletter/ must stay fetchable (crawlers follow its 301 to /newsletter), and so must
+    // the newsletter's noindex pages: a robots block would hide their noindex.
+    for (const path of ["/newsletter", "/newsletter/", "/newsletter/confirm"])
+      if (!isAllowed(robots, bot, path)) fail("robots.txt", `${bot} is blocked from ${path}`);
   }
   for (const bot of ["GPTBot", "ClaudeBot", "Google-Extended", "CCBot"]) {
     if (isAllowed(robots, bot, "/articles/example"))
@@ -109,6 +131,95 @@ const sitemap = await read("sitemap.xml");
 if (!sitemap.startsWith("<?xml") || !sitemap.includes("<urlset")) fail("sitemap.xml", "malformed");
 for (const bad of ["/page/", "/search", "/admin", "/account", "/cart", "/learn/"]) {
   if (sitemap.includes(`${siteUrl}${bad}`)) fail("sitemap.xml", `lists a ${bad} URL`);
+}
+// Every listed URL: once, on this site's own address (never staging or another host), a
+// page that was actually prerendered (not a redirect or a 404), and, on an indexable
+// build, indexable with a canonical pointing at itself.
+const locs = [...sitemap.matchAll(/<url>\s*<loc>([^<]+)<\/loc>/g)].map((m) =>
+  m[1].replace(/&amp;/g, "&"),
+);
+const seenLocs = new Set();
+const pageFile = new Map(manifest.pages.map((p) => [p.path, p.file]));
+const bare = (url) => (url.length > 1 ? url.replace(/\/$/, "") : url);
+for (const loc of locs) {
+  if (seenLocs.has(loc)) fail("sitemap.xml", `lists ${loc} twice`);
+  seenLocs.add(loc);
+  if (loc !== siteUrl && !loc.startsWith(`${siteUrl}/`)) {
+    fail("sitemap.xml", `lists ${loc}, which is not on ${siteUrl}`);
+    continue;
+  }
+  const route = bare(loc.slice(siteUrl.length) || "/");
+  const file = pageFile.get(route);
+  if (!file) {
+    fail("sitemap.xml", `lists ${route}, which was not prerendered`);
+    continue;
+  }
+  if (!manifest.indexing) continue;
+  const head = (await read(file)).split("</head>")[0];
+  if (/name="robots" content="noindex/.test(head)) fail(route, "in the sitemap but noindex");
+  const canonical = head.match(/<link data-seo rel="canonical" href="([^"]+)"/)?.[1];
+  if (!canonical || bare(canonical) !== bare(loc))
+    fail(route, `in the sitemap but canonical is ${canonical ?? "missing"}`);
+}
+// Previews and staging (indexing off): pages say noindex too, not only robots.txt.
+if (!manifest.indexing) {
+  for (const route of ["/", "/articles", "/newsletter", "/free-resources"]) {
+    const file = pageFile.get(route);
+    if (file && !/name="robots" content="noindex/.test(await read(file)))
+      fail(route, "indexable on a build with indexing disabled");
+  }
+}
+for (const lastmod of sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(lastmod[1])) fail("sitemap.xml", `bad lastmod ${lastmod[1]}`);
+}
+
+// Policy pages: each answers (prerendered). Any legal document pending review (the
+// built-in drafts, or a CMS page not yet approved) is noindex and never in the sitemap.
+for (const { path: route } of policyPages) {
+  if (!manifest.pages.some((p) => p.path === route)) fail(route, "policy page was not prerendered");
+}
+for (const { path: route, file } of manifest.pages) {
+  const html = await read(file);
+  if (!html.includes('data-review="pending"')) continue;
+  if (!/name="robots" content="noindex/.test(html)) fail(route, "legal draft is indexable");
+  if (sitemap.includes(`<loc>${siteUrl}${route}</loc>`))
+    fail("sitemap.xml", `lists the ${route} legal draft`);
+}
+
+// Pinterest website verification: exactly one tag in the prerendered <head> (homepage and
+// every other page), with a safe value.
+for (const route of ["/", "/articles", "/quotes"]) {
+  const entry = manifest.pages.find((p) => p.path === route);
+  if (!entry) continue;
+  const html = await read(entry.file);
+  const head = html.split("</head>")[0];
+  const tags = head.match(/<meta name="p:domain_verify"[^>]*>/g) ?? [];
+  if (tags.length !== 1)
+    fail(route, `expected one Pinterest verification tag, found ${tags.length}`);
+  else if (!/^<meta name="p:domain_verify" content="[A-Za-z0-9_-]{8,100}" \/>$/.test(tags[0]))
+    fail(route, `unexpected Pinterest verification tag: ${tags[0]}`);
+}
+
+// Quote collections (CI fixtures): prerendered with their text and continued numbering;
+// only the indexable one (and the landing page) is in the sitemap.
+{
+  const route = "/quotes/ci-fixture-quotes";
+  const entry = manifest.pages.find((p) => p.path === route);
+  if (!entry) fail(route, "quote collection was not prerendered");
+  else {
+    const html = await read(entry.file);
+    if (!html.includes("Fixture quote 7")) fail(route, "quotes are missing from the static HTML");
+    if (!/<ol[^>]*start="6"/.test(html)) fail(route, "continued numbering (start=6) is missing");
+    if (/name="robots" content="noindex/.test(html)) fail(route, "indexable collection is noindex");
+  }
+  if (!sitemap.includes(`<loc>${siteUrl}${route}</loc>`)) fail("sitemap.xml", `no ${route}`);
+  if (!sitemap.includes(`<loc>${siteUrl}/quotes</loc>`)) fail("sitemap.xml", "no /quotes");
+  const hidden = "/quotes/ci-fixture-quotes-draft";
+  if (sitemap.includes(`<loc>${siteUrl}${hidden}</loc>`)) fail("sitemap.xml", `lists ${hidden}`);
+  const hiddenEntry = manifest.pages.find((p) => p.path === hidden);
+  if (hiddenEntry && !/name="robots" content="noindex/.test(await read(hiddenEntry.file)))
+    fail(hidden, "noindex collection is indexable");
+  if ((await read("feed.xml")).includes("/quotes/")) fail("feed.xml", "lists a quote collection");
 }
 
 // feed.xml: summaries of indexable articles only.
@@ -128,6 +239,8 @@ else {
   const notFound = await read("404.html");
   checkScripts("404.html", notFound);
   if (!/name="robots" content="noindex/.test(notFound)) fail("404.html", "not noindex");
+  // It answers for every unknown address, so it must not claim a canonical one.
+  if (/rel="canonical"/.test(notFound)) fail("404.html", "declares a canonical URL");
 }
 
 // Stray files that must never ship.

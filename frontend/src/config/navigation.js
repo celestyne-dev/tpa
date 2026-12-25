@@ -1,11 +1,30 @@
+/** The /topics anchor of a menu group: "Career & Growth" -> "career-growth" (mirrors
+ * topic_links.group_anchor on the server). */
+export function topicGroupAnchor(label) {
+  return label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export const routes = {
   home: "/",
   articles: "/articles",
   /** Archive page N (page 1 is /articles itself: one URL per page). */
   articlesPage: (page) => (page > 1 ? `/articles/page/${page}` : "/articles"),
   article: (slug) => `/articles/${slug}`,
+  quotes: "/quotes",
+  quotesPage: (page) => (page > 1 ? `/quotes/page/${page}` : "/quotes"),
+  quote: (slug) => `/quotes/${slug}`,
+  /** An article or quote collection summary's own page (by its content_type). */
+  content: (item) =>
+    item?.content_type === "quotes" ? `/quotes/${item.slug}` : `/articles/${item?.slug}`,
+  /** All topics, grouped as in the header menu (anchors: topicGroup). */
+  topics: "/topics",
+  topicGroup: (label) => `/topics#${topicGroupAnchor(label)}`,
   topic: (slug) => `/topics/${slug}`,
   topicPage: (slug, page) => (page > 1 ? `/topics/${slug}/page/${page}` : `/topics/${slug}`),
+  authors: "/authors",
   author: (slug) => `/authors/${slug}`,
   authorPage: (slug, page) => (page > 1 ? `/authors/${slug}/page/${page}` : `/authors/${slug}`),
   search: "/search",
@@ -51,13 +70,38 @@ export const routes = {
   privacy: "/privacy-policy",
   terms: "/terms",
   affiliate: "/affiliate-disclosure",
+  cookiePolicy: "/cookie-policy",
+  editorialPolicy: "/editorial-policy",
+  disclaimer: "/disclaimer",
+  advertisingPolicy: "/advertising-policy",
+  refundPolicy: "/refund-policy",
+  accessibility: "/accessibility",
+  communityGuidelines: "/community-guidelines",
+  copyrightPolicy: "/copyright-policy",
 };
+
+/**
+ * Policy pages (Batch 13), with their key in data/legal/legalDocuments.json. Until a CMS
+ * page is published at the address, the built-in page is a draft: it answers with
+ * "noindex", is left out of the sitemap and is not linked from the menus. Mirrors
+ * POLICY_DOCUMENTS in backend/app/cms/templates.py (a backend test checks).
+ */
+export const policyPages = [
+  { key: "cookies", label: "Cookie Policy", path: routes.cookiePolicy },
+  { key: "editorial", label: "Editorial Policy", path: routes.editorialPolicy },
+  { key: "disclaimer", label: "Disclaimer", path: routes.disclaimer },
+  { key: "advertising", label: "Advertising Policy", path: routes.advertisingPolicy },
+  { key: "refunds", label: "Refund Policy", path: routes.refundPolicy },
+  { key: "accessibility", label: "Accessibility", path: routes.accessibility },
+  { key: "community", label: "Community Guidelines", path: routes.communityGuidelines },
+  { key: "copyright", label: "Copyright Policy", path: routes.copyrightPolicy },
+];
 
 export const mainNav = [
   { label: "Home", href: routes.home },
   { label: "Articles", href: routes.articles },
   { label: "Shop", href: routes.shop },
-  { label: "Free Resources", href: routes.freeResources },
+  { label: "Resources", href: routes.resources },
   { label: "Newsletter", href: routes.newsletter },
   { label: "Partner With Us", href: routes.partner },
   { label: "About", href: routes.about },
@@ -69,13 +113,13 @@ export const footerNav = [
     items: [
       { label: "Home", href: routes.home },
       { label: "Articles", href: routes.articles },
-      { label: "Positive Mindset", href: routes.topic("positive-mindset") },
-      { label: "Personal Growth", href: routes.topic("personal-growth") },
-      { label: "Resilience & Starting Over", href: routes.topic("resilience-starting-over") },
+      { label: "Authors", href: routes.authors },
+      { label: "Search", href: routes.search },
+      // Topic links are added from the published topics (useNavigation), never hardcoded.
     ],
   },
   {
-    title: "Shop & Resources",
+    title: "Resources",
     items: [
       { label: "Shop", href: routes.shop },
       { label: "Courses", href: routes.courses },
@@ -146,6 +190,8 @@ export const privateRoutes = [
 export const staticRoutes = [
   { path: routes.home, priority: 1, changefreq: "weekly" },
   { path: routes.articles, priority: 0.9, changefreq: "daily" },
+  { path: routes.authors, priority: 0.5, changefreq: "weekly" },
+  { path: routes.topics, priority: 0.7, changefreq: "weekly" },
   { path: routes.shop, priority: 0.8, changefreq: "weekly" },
   { path: routes.freeResources, priority: 0.8, changefreq: "monthly" },
   { path: routes.resources, priority: 0.8, changefreq: "weekly" },

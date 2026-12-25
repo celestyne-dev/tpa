@@ -3,12 +3,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from flask import current_app
 from sqlalchemy import select
 
+from ..cms.legal_review import pending_legal_review
 from ..cms.routing import OVERRIDABLE_PATHS
 from ..cms.settings_registry import AI_TRAINING_CRAWLERS, SOCIAL_PLATFORMS, training_crawler_key
 from ..extensions import db
-from ..models import MediaAsset, Page
+from ..models import MediaAsset, Page, SiteSetting
 from ..utils.validation import is_https_url
 from .admin.announcement_admin import public_announcements
 from .branding_service import public_branding
@@ -26,11 +28,31 @@ def _media_image(asset_id: Any, preset: str = "responsive") -> dict[str, Any] | 
     return asset.as_image(preset)
 
 
-def _display_currencies(v: dict[str, Any]) -> list[str]:
-    from ..commerce.currency import CURRENCIES
+def _display_currencies() -> list[str]:
+    from .commerce.catalogue import display_currencies
 
-    codes = [c.strip().upper() for c in str(v.get("shop.display_currencies") or "").split(",")]
-    return [c for c in dict.fromkeys(codes) if c in CURRENCIES] or ["USD"]
+    return display_currencies()
+
+
+def usd_estimate(v: dict[str, Any]) -> dict[str, Any] | None:
+    """The display-only KES→USD rate, or None (then the site shows KES only).
+
+    Only when the setting is on, the rate is valid and the shop charges in KES."""
+    from ..cms.settings_registry import parse_exchange_rate
+    from ..payments.config import charge_currencies
+
+    if not v.get("shop.usd_estimate") or "KES" not in charge_currencies():
+        return None
+    rate = parse_exchange_rate(v.get("shop.usd_rate"))
+    if rate is None:
+        return None
+    record = db.session.get(SiteSetting, "shop.usd_rate")
+    return {
+        "from": "KES",
+        "to": "USD",
+        "kes_per_usd": format(rate, "f"),
+        "updated_at": iso(record.updated_at) if record else None,
+    }
 
 
 def overridden_builtin_paths() -> list[str]:
@@ -51,10 +73,44 @@ def _policy_page(path: str | None) -> dict[str, str] | None:
     page = db.session.scalar(
         select(Page).where(Page.status == "published", Page.published_path == path)
     )
-    if page is None:
-        return None
+    if page is None or pending_legal_review((page.published_snapshot or {}).get("sections")):
+        return None  # nothing is claimed while the policy is pending legal review
     snap = (page.published_snapshot or {}).get("page") or {}
     return {"path": path, "title": snap.get("title") or page.title}
+
+
+def _privacy(v: dict[str, Any]) -> dict[str, Any]:
+    """Cookie settings: the categories come from the application (only technologies the
+    site actually uses are listed), the wording from Settings › Footer › Privacy choices."""
+    cfg = current_app.config
+    statistics = cfg.get("ANALYTICS_TRACKING") == "enabled"
+    categories = [
+        {
+            "key": "necessary",
+            "label": v["privacy.necessary_label"],
+            "description": v["privacy.necessary_description"],
+            "required": True,
+        }
+    ]
+    if statistics:
+        categories.append(
+            {
+                "key": "statistics",
+                "label": v["privacy.statistics_label"],
+                "description": v["privacy.statistics_description"],
+                "required": False,
+            }
+        )
+    return {
+        # "objection" (no banner; switch off any time) or "consent" (ask first).
+        "statistics_mode": cfg.get("PRIVACY_STATISTICS_MODE", "consent"),
+        "version": v["privacy.consent_version"],
+        "settings_label": v["privacy.settings_label"],
+        "intro": v["privacy.panel_intro"],
+        "notice": v["privacy.notice_text"],
+        "policy_path": v["privacy.policy_path"],
+        "categories": categories,
+    }
 
 
 def get_site_settings() -> dict[str, Any]:
@@ -98,6 +154,8 @@ def get_site_settings() -> dict[str, Any]:
             "organization_logo": _media_image(v["seo.organization_logo_media_id"]),
             "allow_indexing": v["seo.allow_indexing"] is not False,
             "canonical_site_url": v["seo.canonical_site_url"] or None,
+            # Rendered once as <meta name="p:domain_verify"> in every prerendered page.
+            "pinterest_verification": v["seo.pinterest_verification"] or None,
             # robots.txt: training crawlers not approved in Admin › Settings › Technical.
             "blocked_training_crawlers": [
                 token
@@ -143,20 +201,36 @@ def get_site_settings() -> dict[str, Any]:
             "title": v["shop.title"],
             "intro": v["shop.intro"],
             "notice": v["shop.notice"],
-            "display_currencies": _display_currencies(v),
+            "display_currencies": _display_currencies(),
+            # Approximate USD amounts next to KES prices (display only; never charged).
+            "usd_estimate": usd_estimate(v),
+            "guest_checkout": bool(v["shop.guest_checkout"]),
+            # False while no payment provider is set up (Paystack isn't connected yet): the
+            # shop shows products but offers no buy buttons, so nobody starts a payment that
+            # can't be taken. Opens by itself once checkout is configured.
+            "purchases_open": _purchases_open(),
         },
+        "privacy": _privacy(v),
         "navigation": public_navigation(),
         "announcements": public_announcements(),
+        # Optional label shown before every announcement (Admin › Announcements); "" is none.
+        "announcement_label": v.get("announcements.label") or None,
         # Lets the browser hydrate time-limited content exactly as it was rendered.
         "generated_at": iso(datetime.now(UTC)),
         "cms_overrides": overridden_builtin_paths(),
     }
 
 
+def _purchases_open() -> bool:
+    from ..payments.config import effective_mode
+
+    return effective_mode() != "disabled"
+
+
 def _newsletter() -> dict:
-    """Signup is open only when sending and consent wording are configured (not merely
-    when the "sign-ups open" setting is on)."""
-    from .newsletter.config import get_settings, public_status
+    """Signup is open only when the "sign-ups open" setting is on and the current signup
+    mode is ready (double opt-in: delivery configured; collection-only: consent wording)."""
+    from .newsletter.config import public_status
 
     status = public_status()
     return {
@@ -164,8 +238,10 @@ def _newsletter() -> dict:
         "tagline": status["tagline"],
         "cadence": "daily",
         "is_open": status["signup_open"],
+        "signup_mode": status["signup_mode"],
+        "confirmation_email": status["confirmation_email"],
         "consent_text": status["consent_text"],
-        "consent_version": get_settings()["email.consent_version"] if status["signup_open"] else "",
+        "consent_version": status["consent_version"],
         "preferences": status["preferences"],
         "default_preferences": status["default_preferences"],
     }

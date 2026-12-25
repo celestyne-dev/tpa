@@ -54,6 +54,7 @@ def _checkout(shopper, product_ids, currency="USD", expected=None, key=None, quo
             "expected_total_minor": expected,
             "idempotency_key": key or _key(),
             "accept_terms": True,
+            "age_confirmed": True,
         },
     )
 
@@ -151,6 +152,7 @@ def test_registration_does_not_reveal_existing_accounts(seeded):
             "password": PASSWORD,
             "display_name": "Someone",
             "accept_terms": True,
+            "age_confirmed": True,
         },
     )
     assert res.status_code == 201 and res.get_json()["data"]["signed_in"] is False
@@ -163,6 +165,7 @@ def test_registration_does_not_reveal_existing_accounts(seeded):
             "password": "short",
             "display_name": "New",
             "accept_terms": True,
+            "age_confirmed": True,
         },
     )
     assert weak.status_code == 400
@@ -208,15 +211,15 @@ def test_checkout_is_closed_by_default(seeded, as_role, paystack):
     assert not paystack.calls  # nothing was sent to the provider
 
 
-def test_test_mode_checkout_is_limited_to_test_accounts_and_verified_emails(shop):
+def test_test_mode_checkout_is_limited_to_test_accounts(shop):
     app = shop["app"]
     stranger = register_customer(app, "stranger@example.com", test_account=False)
     res = _checkout(stranger, [shop["public_id"]], expected=1500)
     assert res.status_code == 409 and res.get_json()["error"]["code"] == "checkout_closed"
+    # A confirmed email is not needed to buy (see test_unverified_checkout.py).
     unverified = register_customer(app, "new@example.com", verify=False)
     res = _checkout(unverified, [shop["public_id"]], expected=1500)
-    assert res.status_code == 409
-    assert res.get_json()["error"]["details"]["code"] == "email_unverified"
+    assert res.status_code == 201, res.get_json()
 
 
 # ---- order creation -------------------------------------------------------------------------
@@ -651,12 +654,13 @@ def test_download_limits_when_configured(shop, client):
     shopper = shop["shopper"]
     item, version = _library_file(shopper)
     url = f"/api/v1/account/library/{item['id']}/downloads"
-    assert shopper.post(url, {"version_id": version["version_id"]}).status_code == 200
-    assert shopper.post(url, {"version_id": version["version_id"]}).status_code == 200
-    third = shopper.post(url, {"version_id": version["version_id"]})
-    assert (
-        third.status_code == 403 and third.get_json()["error"]["code"] == "download_limit_reached"
-    )
+    # Creating links does not use the allowance (Batch 15): only delivering the file does,
+    # once per retry window. See test_download_delivery.py for the limit itself.
+    for _ in range(3):
+        assert shopper.post(url, {"version_id": version["version_id"]}).status_code == 200
+    with shop["app"].app_context():
+        ent = db.session.get(Entitlement, item["id"])
+        assert ent.download_limit == 2 and ent.download_count == 0
 
 
 # ---- free products and bundles --------------------------------------------------------------
@@ -1018,6 +1022,7 @@ def test_csrf_and_origin_checks_on_checkout(shop):
         "expected_total_minor": 1500,
         "idempotency_key": _key(),
         "accept_terms": True,
+        "age_confirmed": True,
     }
     assert shopper.c.post("/api/v1/checkout", json=body).status_code == 403
     evil = shopper.c.post(

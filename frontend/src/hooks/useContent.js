@@ -6,7 +6,12 @@ import {
   selectArticle,
   selectArticleList,
 } from "@/store/slices/articlesSlice";
-import { fetchAuthor, selectAuthor } from "@/store/slices/authorsSlice";
+import {
+  fetchAuthor,
+  fetchAuthors,
+  selectAuthor,
+  selectAuthorList,
+} from "@/store/slices/authorsSlice";
 import {
   fetchCourse,
   fetchCourses,
@@ -14,6 +19,12 @@ import {
   selectCourses,
 } from "@/store/slices/coursesSlice";
 import { fetchPage, selectPage } from "@/store/slices/pagesSlice";
+import {
+  fetchQuoteCollection,
+  fetchQuoteCollections,
+  selectQuoteCollection,
+  selectQuoteList,
+} from "@/store/slices/quotesSlice";
 import {
   fetchCollection,
   fetchProduct,
@@ -56,10 +67,18 @@ export function useSite() {
   return useResource(entry, load, [load], (s) => s.data);
 }
 
+/**
+ * The published media kit. `data` is the kit, or null while loading, when it isn't
+ * published (`isUnpublished`) or when the request failed (`isError`).
+ */
 export function useMediaKit() {
   const entry = useSelector(selectMediaKit);
   const load = useCallback((force) => fetchMediaKit({ force }), []);
-  return useResource(entry, load, [load], (s) => s.data);
+  const resource = useResource(entry, load, [load], (s) => s.data);
+  return {
+    ...resource,
+    isUnpublished: resource.status === Status.succeeded && !resource.data,
+  };
 }
 
 export function useMemberships() {
@@ -91,10 +110,33 @@ export function useArticles({ topic, featured, page = 1, pageSize = 12 } = {}) {
   return { ...result, pagination: entry?.pagination ?? null };
 }
 
+export function useQuoteCollections({ topic, q, featured, page = 1, pageSize = 12 } = {}) {
+  const query = { topic, q, featured, page, pageSize };
+  const entry = useSelector(selectQuoteList(query));
+  const load = useCallback(
+    (force) => fetchQuoteCollections({ topic, q, featured, page, pageSize, force }),
+    [topic, q, featured, page, pageSize],
+  );
+  const result = useResource(entry, load, [load], (s) => s.items);
+  return { ...result, pagination: entry?.pagination ?? null, topics: entry?.topics ?? [] };
+}
+
+export function useQuoteCollection(slug) {
+  const entry = useSelector(selectQuoteCollection(slug));
+  const load = useCallback((force) => fetchQuoteCollection({ slug, force }), [slug]);
+  return useResource(entry, load, [load], (s) => s.data);
+}
+
 export function useArticle(slug) {
   const entry = useSelector(selectArticle(slug));
   const load = useCallback((force) => fetchArticle({ slug, force }), [slug]);
-  return useResource(entry, load, [load], (s) => ({ article: s.article, related: s.related }));
+  return useResource(entry, load, [load], (s) => ({
+    article: s.article,
+    related: s.related,
+    relatedQuotes: s.relatedQuotes ?? [],
+    adjacent: s.adjacent ?? null,
+    sidebar: s.sidebar ?? [],
+  }));
 }
 
 /** A public author page (page N of their articles). */
@@ -106,6 +148,13 @@ export function useAuthor(slug, page = 1) {
     articles: s.articles,
   }));
   return { ...result, pagination: entry?.pagination ?? null };
+}
+
+/** Writers with an author page (name, bio, portrait, article count). */
+export function useAuthors() {
+  const entry = useSelector(selectAuthorList);
+  const load = useCallback((force) => fetchAuthors({ force }), []);
+  return useResource(entry, load, [load], (s) => s.items);
 }
 
 export function useProducts() {

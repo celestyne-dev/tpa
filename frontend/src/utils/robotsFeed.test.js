@@ -18,6 +18,26 @@ describe("robots.txt", () => {
     }
   });
 
+  it("lets crawlers reach /newsletter in both spellings and the noindex newsletter pages", () => {
+    // /newsletter/ must be fetchable so crawlers see its 301 to the canonical /newsletter,
+    // and the confirm / preferences / unsubscribe shells must be fetchable so their
+    // `noindex` is honoured (a robots block would hide it).
+    for (const bot of SEARCH_CRAWLERS) {
+      for (const path of [
+        "/newsletter",
+        "/newsletter/",
+        "/newsletter/confirm",
+        "/newsletter/preferences",
+        "/newsletter/unsubscribe",
+      ])
+        expect(isAllowed(robots, bot, path)).toBe(true);
+    }
+    expect(robots).not.toMatch(/Disallow: \/newsletter/);
+    // Private areas stay closed.
+    for (const path of ["/account", "/cart", "/checkout", "/purchases", "/learn/x"])
+      expect(isAllowed(robots, "Googlebot", path)).toBe(false);
+  });
+
   it("blocks AI training crawlers until each one is approved", () => {
     for (const bot of DEFAULT_BLOCKED_TRAINING_CRAWLERS)
       expect(isAllowed(robots, bot, "/articles/a-story")).toBe(false);

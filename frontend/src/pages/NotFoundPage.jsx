@@ -40,7 +40,7 @@ export function NotFoundPage() {
 
   return (
     <>
-      <Seo title="Page not found" path="/404" noIndex />
+      <Seo title="Page not found" path="/404" noIndex noCanonical />
       <Container size="narrow" className="py-20 text-center sm:py-28">
         <span className="mx-auto grid size-16 place-items-center rounded-full bg-sage-100 text-sage-700">
           <Compass aria-hidden className="size-7" />

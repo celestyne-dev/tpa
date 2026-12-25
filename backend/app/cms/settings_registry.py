@@ -6,8 +6,10 @@ or arbitrary code). Defaults keep the site working on a fresh installation.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from flask import current_app
@@ -50,12 +52,37 @@ class SettingDef:
     label: str
     group: str
     # string | text | email | https_url | path_or_https | boolean | media | choice | path_list
+    # | exchange_rate | verification_token
     type: str
     default: Callable[[], Any]
     max_length: int = 200
     help: str = ""
     public: bool = True
     choices: tuple[str, ...] = field(default_factory=tuple)
+
+
+_VERIFICATION_TOKEN = re.compile(r"^[A-Za-z0-9_-]{8,100}$")
+_VERIFICATION_TAG = re.compile(
+    r"""^<meta\s+name=["']p:domain_verify["']\s+content=["']([^"'<>]*)["']\s*/?>$""",
+    re.IGNORECASE,
+)
+
+
+def clean_verification_token(value: str) -> tuple[str | None, str | None]:
+    """A site-verification code: the bare value, or the value taken from a pasted
+    ``<meta name="p:domain_verify" content="…"/>`` tag. Only letters, digits, ``-`` and
+    ``_`` are kept, so nothing else can ever reach the page's <head>."""
+    value = (value or "").strip()
+    if not value:
+        return "", None
+    tag = _VERIFICATION_TAG.match(value)
+    if tag:
+        value = tag.group(1).strip()
+    elif "<" in value or ">" in value:
+        return None, 'Paste only the Pinterest tag (<meta name="p:domain_verify" …/>) or its code.'
+    if not _VERIFICATION_TOKEN.match(value):
+        return None, "The code should be 8 to 100 letters, digits, dashes or underscores."
+    return value, None
 
 
 def _cfg(name: str, fallback: Any = "") -> Callable[[], Any]:
@@ -314,18 +341,50 @@ SETTINGS += [
         "A menu link to the same address is hidden on desktop to avoid repetition.",
     ),
     SettingDef(
+        "certificates.signatory_name",
+        "Signatory name",
+        "Certificates",
+        "string",
+        _const(""),
+        120,
+        "The approved person who signs certificates of completion, as printed (e.g. the "
+        "founder). Leave empty to sign as Think Positive Always. Applies to certificates "
+        "issued from now on; issued certificates keep the name they were issued with.",
+    ),
+    SettingDef(
+        "certificates.signatory_title",
+        "Signatory title",
+        "Certificates",
+        "string",
+        _const(""),
+        120,
+        "Printed under the signatory's name, e.g. Founder, Think Positive Always.",
+    ),
+    SettingDef(
+        "announcements.label",
+        "Announcement label",
+        "Announcements",
+        "string",
+        _const(""),
+        24,
+        "Optional short label shown before every announcement, e.g. What's new or Now open. "
+        "Leave empty for no label. Plain text; the message itself is unchanged.",
+    ),
+    SettingDef(
         "footer.show_newsletter_link",
-        "Show the newsletter link",
+        "Show the newsletter invitation",
         "Footer",
         "boolean",
         _const(True),
+        help="A short invitation to The Positive Reset with a button to /newsletter. The "
+        "footer never shows a sign-up form.",
     ),
     SettingDef(
         "footer.newsletter_label",
-        "Newsletter link text",
+        "Newsletter button text",
         "Footer",
         "string",
-        _const("Learn about The Positive Reset"),
+        _const("Explore the Newsletter"),
         80,
     ),
     SettingDef("footer.show_contact", "Show the contact email", "Footer", "boolean", _const(False)),
@@ -416,15 +475,35 @@ SETTINGS += [
         300,
         "Optional short notice at the top of the shop (e.g. about a launch). Leave empty to hide.",
     ),
+    # Batch 16. Prices, orders and Paystack charges are always in KES (CHARGE_CURRENCIES);
+    # these only add an approximate US dollar figure next to KES prices.
     SettingDef(
-        "shop.display_currencies",
-        "Display currencies",
+        "shop.guest_checkout",
+        "Allow guest checkout",
         "Shop",
-        "string",
-        _const("USD,KES"),
-        60,
-        "Comma-separated ISO codes shown in the shop, e.g. USD,KES. Products only show prices "
-        "set in these currencies; nothing is converted.",
+        "boolean",
+        _const(True),
+        help="Let people buy without creating an account: they enter an email address, pay, "
+        "and get their receipt and a private access link by email. Signed-in checkout is "
+        "always available.",
+    ),
+    SettingDef(
+        "shop.usd_estimate",
+        "Show approximate US dollar prices",
+        "Shop",
+        "boolean",
+        _const(False),
+        help="Adds an approximate USD amount next to KES prices for international visitors. "
+        "Customers are always charged the KES price; nothing is shown without a valid rate.",
+    ),
+    SettingDef(
+        "shop.usd_rate",
+        "Kenyan shillings per US dollar (display only)",
+        "Shop",
+        "exchange_rate",
+        _const(""),
+        12,
+        "For example 129.50. Used only to show approximate USD amounts; never used to charge.",
     ),
     SettingDef(
         "seo.allow_indexing",
@@ -445,6 +524,18 @@ SETTINGS += [
         "e.g. https://thinkpositivealways.com. Leave empty to use the deployment's SITE_URL.",
     ),
     SettingDef(
+        "seo.pinterest_verification",
+        "Pinterest website verification code",
+        "Technical",
+        "verification_token",
+        _const("b06712ca94d844702b0fee51d1b82b90"),
+        100,
+        "From Pinterest › Settings › Claimed accounts › Claim website › Add HTML tag: paste the "
+        "tag or just its content value. Every page then has "
+        '<meta name="p:domain_verify" …> after the next site rebuild; then choose Verify in '
+        "Pinterest. Leave empty to remove the tag.",
+    ),
+    SettingDef(
         "security.require_admin_mfa",
         "Require two-step sign-in for every administrator",
         "Technical",
@@ -453,6 +544,99 @@ SETTINGS += [
         help="When on, administrators without two-step sign-in can only open their "
         "account's security page until they set it up. Enrol yourself first.",
         public=False,
+    ),
+    # Cookie settings (Batch 13): wording only. Which technologies exist, and whether usage
+    # statistics wait for consent, are fixed in the application (PRIVACY_STATISTICS_MODE),
+    # never in these fields.
+    SettingDef(
+        "privacy.settings_label",
+        "Cookie settings link text",
+        "Privacy choices",
+        "string",
+        _const("Cookie settings"),
+        40,
+        "Shown at the bottom of every page; it opens the cookie settings panel.",
+    ),
+    SettingDef(
+        "privacy.panel_intro",
+        "Cookie settings introduction",
+        "Privacy choices",
+        "text",
+        _const(
+            "We keep cookies to a minimum. The necessary ones keep the website working. Usage "
+            "statistics are optional: they help us see which pages are useful, store nothing "
+            "on your device and are never used for advertising."
+        ),
+        500,
+    ),
+    SettingDef(
+        "privacy.notice_text",
+        "Cookie notice text",
+        "Privacy choices",
+        "text",
+        _const(
+            "May we count your visit? Our own usage statistics store nothing on your device "
+            "and are never used for advertising."
+        ),
+        300,
+        "Shown only when the website asks before counting visits (consent mode).",
+    ),
+    SettingDef(
+        "privacy.necessary_label",
+        "Necessary: name",
+        "Privacy choices",
+        "string",
+        _const("Necessary"),
+        60,
+    ),
+    SettingDef(
+        "privacy.necessary_description",
+        "Necessary: description",
+        "Privacy choices",
+        "text",
+        _const(
+            "Keep you signed in, protect your account and remember things you ask for, such "
+            "as your cart. Always on."
+        ),
+        400,
+    ),
+    SettingDef(
+        "privacy.statistics_label",
+        "Usage statistics: name",
+        "Privacy choices",
+        "string",
+        _const("Usage statistics"),
+        60,
+    ),
+    SettingDef(
+        "privacy.statistics_description",
+        "Usage statistics: description",
+        "Privacy choices",
+        "text",
+        _const(
+            "Count page visits so we can see what is useful. No cookies, nothing stored on "
+            "your device, no advertising, and your IP address is never stored."
+        ),
+        400,
+    ),
+    SettingDef(
+        "privacy.policy_path",
+        "Cookie Policy link",
+        "Privacy choices",
+        "path_or_https",
+        _const("/cookie-policy"),
+        200,
+    ),
+    SettingDef(
+        "privacy.consent_version",
+        "Consent version",
+        "Privacy choices",
+        "string",
+        _const("2026-11-09"),
+        40,
+        "Change this (for example to today's date) after a material change to the cookie "
+        "categories or wording: visitors are asked for their choice again where consent is "
+        "required.",
     ),
     SettingDef(
         "trust.editorial_policy_path",
@@ -492,6 +676,25 @@ SETTINGS_BY_KEY = {s.key: s for s in SETTINGS}
 MEDIA_SETTINGS = tuple(s.key for s in SETTINGS if s.type == "media")
 
 
+MAX_EXCHANGE_RATE = Decimal("100000")
+
+
+def parse_exchange_rate(value: Any) -> Decimal | None:
+    """A positive KES-per-USD rate with at most 4 decimal places, or None."""
+    text = str(value if value is not None else "").strip().replace(",", "")
+    if not text or len(text) > 12:
+        return None
+    try:
+        rate = Decimal(text)
+    except InvalidOperation:
+        return None
+    if not rate.is_finite() or rate <= 0 or rate > MAX_EXCHANGE_RATE:
+        return None
+    if rate.as_tuple().exponent < -4:
+        return None
+    return rate.normalize() if rate == rate.to_integral_value() else rate
+
+
 def validate_setting(definition: SettingDef, value: Any) -> tuple[Any, str | None]:
     """Return (clean_value, error)."""
     if definition.type == "boolean":
@@ -513,6 +716,8 @@ def validate_setting(definition: SettingDef, value: Any) -> tuple[Any, str | Non
     if not isinstance(value, str):
         return None, "Must be text."
     value = value.strip()
+    if definition.type == "verification_token":
+        return clean_verification_token(value)
     if len(value) > definition.max_length:
         return None, f"Must be at most {definition.max_length} characters."
     if not value:
@@ -534,14 +739,11 @@ def validate_setting(definition: SettingDef, value: Any) -> tuple[Any, str | Non
         if len(lines) > 50:
             return None, "At most 50 paths."
         return "\n".join(dict.fromkeys(lines)), None
-    if definition.key == "shop.display_currencies":
-        from ..commerce.currency import CURRENCIES
-
-        codes = [c.strip().upper() for c in value.split(",") if c.strip()]
-        bad = [c for c in codes if c not in CURRENCIES]
-        if bad or not codes:
-            return None, f"Use supported currency codes ({', '.join(CURRENCIES)})."
-        return ",".join(dict.fromkeys(codes)), None
+    if definition.type == "exchange_rate":
+        rate = parse_exchange_rate(value)
+        if rate is None:
+            return None, "Enter a number of shillings per US dollar, e.g. 129.50."
+        return format(rate, "f"), None
     if definition.type == "https_url" and definition.key == "seo.canonical_site_url":
         from urllib.parse import urlparse
 

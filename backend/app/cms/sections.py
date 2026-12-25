@@ -24,11 +24,15 @@ reusables        list of shared section ids (section groups only)
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from ..utils.errors import ValidationError
 from ..utils.validation import is_https_url, is_internal_path, plain_text_problem
 from .design import DESIGN_OPTIONS, design_schema, validate_design, validate_visibility
+from .legal_review import CHOICES as LEGAL_REVIEW_CHOICES
+from .legal_review import PENDING as LEGAL_PENDING
+from .legal_review import check_approval
 
 BUTTON_STYLES = tuple(DESIGN_OPTIONS["button_style"]["choices"])
 FEATURE_ICONS = (
@@ -48,6 +52,14 @@ FEATURE_ICONS = (
     "handshake",
     "mail-check",
     "calendar-check",
+    "mail",
+    "message-circle",
+    "pen-line",
+    "megaphone",
+    "newspaper",
+    "users",
+    "chart-column",
+    "pen-tool",
 )
 
 
@@ -156,6 +168,7 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
         "description": "Articles marked as featured, or a hand-picked selection.",
         "variants": {
             "lead_with_side": "Large lead story with smaller stories alongside",
+            "lead_with_two": "Large lead story with two picture stories alongside",
             "lead_and_grid": "Large lead article and grid",
             "grid_3": "Three-column cards",
             "carousel": "Horizontal scrolling row",
@@ -231,11 +244,72 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
             "content": {"heading": "Recommended reading"},
         },
     },
+    "quote_collections": {
+        "label": "Quote collections",
+        "category": "Articles",
+        "description": (
+            "Cards linking to quote collections (Admin › Quotes): the latest, a hand-picked "
+            "selection, or (in the article sidebar) collections on the article's topic. "
+            "Hidden until there is a published collection to show."
+        ),
+        "variants": {
+            "grid_3": "Three-column cards",
+            "grid_4": "Four-column cards",
+            "carousel": "Horizontal scrolling row",
+        },
+        "fields": {
+            "eyebrow": EYEBROW,
+            "heading": HEADING,
+            "description": DESCRIPTION,
+            "mode": _f(
+                "select",
+                "Which collections",
+                choices={
+                    "latest": "Latest published collections",
+                    "manual": "Choose collections",
+                    "related": "On the article's topic (article sidebar; else the latest)",
+                },
+                default="latest",
+            ),
+            "collections": _f(
+                "articles",
+                "Quote collections",
+                max_items=12,
+                show_for_mode="manual",
+                content_type="quotes",
+                help="In this order.",
+            ),
+            "topic": _f(
+                "topics",
+                "Only from this topic",
+                max_items=1,
+                show_for_mode="latest",
+                help="Optional.",
+            ),
+            "count": _f("number", "Number of collections", min=1, max=12, default=3),
+            "cta": cta("Link button"),
+        },
+        "design": ["background", "spacing", "card_style", "align"],
+        "defaults": {
+            "variant": "grid_3",
+            "design": {"background": "cream", "spacing": "md"},
+            "content": {
+                "heading": "Quote collections",
+                "mode": "latest",
+                "count": 3,
+                "cta": {"label": "All quote collections", "url": "/quotes", "style": "secondary"},
+            },
+        },
+    },
     "topics_grid": {
         "label": "Topic cards",
         "category": "Articles",
         "description": "Cards linking to topic pages: featured topics, all topics or a selection.",
-        "variants": {"cards_3": "Three-column cards", "cards_4": "Four-column cards"},
+        "variants": {
+            "cards_3": "Three-column cards",
+            "cards_4": "Four-column cards",
+            "compact_4": "Compact cards with a short excerpt",
+        },
         "fields": {
             "eyebrow": EYEBROW,
             "heading": HEADING,
@@ -284,6 +358,17 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
             ),
             "count": {**ARTICLE_COUNT, "default": 5, "max": 10},
             "exclude_shown": exclude_shown(False),
+            "fallback": _f(
+                "select",
+                "Without reading statistics",
+                choices={
+                    "none": "Hide the section",
+                    "featured": "Show featured articles instead, under their own heading",
+                },
+                default="none",
+                help="The fallback is never presented as most-read: it uses the heading below.",
+            ),
+            "fallback_heading": text("Heading for the featured articles fallback", 120),
             "cta": cta("Link button"),
         },
         "design": ["background", "spacing", "card_style", "align"],
@@ -291,6 +376,28 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
             "variant": "numbered",
             "design": {"background": "ivory", "spacing": "md"},
             "content": {"heading": "Popular articles", "period": "30", "count": 5},
+        },
+    },
+    "related_articles": {
+        "label": "Related articles",
+        "category": "Articles",
+        "description": (
+            "Articles related to the one being read (same topic first, then shared topics, "
+            "then the most recent). Only for the article sidebar; the article itself and the "
+            "related articles under it are left out."
+        ),
+        "sidebar_only": True,
+        "variants": {"list": "List"},
+        "fields": {
+            "heading": HEADING,
+            "count": {**ARTICLE_COUNT, "default": 4, "max": 8},
+            "show_images": _f("boolean", "Show thumbnails", default=True),
+        },
+        "design": [],
+        "defaults": {
+            "variant": "list",
+            "design": {},
+            "content": {"heading": "Related articles", "count": 4, "show_images": True},
         },
     },
     "topic_articles": {
@@ -412,7 +519,7 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
             "heading": HEADING,
             "body": textarea("Text", 1500, help="Separate paragraphs with a blank line."),
             "bullets": _f("string_list", "Bullet points", max=160, max_items=8),
-            "media": media(required=True),
+            "media": media(help="Optional. Without an image the text spans the section."),
             "primary_cta": cta("Main button"),
             "secondary_cta": cta("Second button"),
         },
@@ -810,15 +917,24 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
             "links": _f(
                 "affiliate_links",
                 "Affiliate links",
-                required=True,
                 max_items=8,
-                help="Only active, unexpired links are shown, in this order.",
+                help=(
+                    "Only active, unexpired links are shown, in this order. The section is "
+                    "hidden while it has no live link."
+                ),
             ),
             "items": _f(
                 "items",
-                "Notes per recommendation (optional, same order)",
+                "Details per recommendation (optional, same order)",
                 max_items=8,
-                fields={"note": textarea("Why we recommend it", 300)},
+                fields={
+                    "category": text("Category label", 60, help="For example: Book, Journal, App."),
+                    "note": textarea("Why we recommend it", 300),
+                    "image": media(
+                        "Product image",
+                        help="A cover or product photo you have the right to use.",
+                    ),
+                },
             ),
         },
         "design": ["background", "spacing"],
@@ -939,6 +1055,194 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
             "content": {"heading": "Get in touch", "show_email": True},
         },
     },
+    "contact_cards": {
+        "label": "Contact cards",
+        "category": "Engagement",
+        "description": (
+            "Separate cards for each way to get in touch (for example general inquiries, "
+            "editorial feedback, partnerships), each with an email address and an action. "
+            "There is no contact form, so nothing is collected on the website."
+        ),
+        "variants": {"cards_3": "Three columns", "cards_2": "Two columns"},
+        "fields": {
+            "eyebrow": EYEBROW,
+            "heading": OPTIONAL_HEADING,
+            "intro": textarea("Introduction", 400),
+            "items": _f(
+                "items",
+                "Cards",
+                max_items=6,
+                required=True,
+                fields={
+                    "icon": _f(
+                        "select",
+                        "Icon",
+                        choices={
+                            "": "No icon",
+                            **{i: i.replace("-", " ").capitalize() for i in FEATURE_ICONS},
+                        },
+                        default="",
+                    ),
+                    "title": text("Heading", 80, required=True),
+                    "text": textarea("Short description", 300),
+                    "email": _f(
+                        "select",
+                        "Email address",
+                        choices={
+                            "none": "None",
+                            "general": "Contact email (Settings)",
+                            "partnerships": "Partnerships email (Settings)",
+                        },
+                        default="general",
+                    ),
+                    "cta_label": text("Action label", 60),
+                    "cta_url": _f("link", "Action link"),
+                },
+                help=(
+                    "Email addresses come from Settings › Contact, so they stay correct "
+                    "everywhere. A card whose address isn't set shows its action only."
+                ),
+            ),
+            "fallback": text(
+                "When no address is set",
+                200,
+                default="Contact details will be published here soon.",
+            ),
+        },
+        "design": ["background", "spacing", "card_style"],
+        "defaults": {
+            "variant": "cards_3",
+            "design": {"background": "ivory", "spacing": "md", "card_style": "soft"},
+            "content": {
+                "items": [
+                    {
+                        "icon": "message-circle",
+                        "title": "General inquiries",
+                        "text": "Questions, feedback or support.",
+                        "email": "general",
+                        "cta_label": "",
+                        "cta_url": "",
+                    }
+                ],
+                "fallback": "Contact details will be published here soon.",
+            },
+        },
+    },
+    "audience_metrics": {
+        "label": "Verified audience figures",
+        "category": "Partnerships",
+        "description": (
+            "Audience figures from Partnerships › Audience metrics: only measurements marked "
+            "verified and public, each shown with its date and source. The section stays "
+            "hidden until there is at least one."
+        ),
+        "variants": {"cards": "Cards", "row": "Row"},
+        "fields": {
+            "eyebrow": EYEBROW,
+            "heading": OPTIONAL_HEADING,
+            "description": textarea("Description", 400),
+            "metric_group": _f(
+                "select",
+                "Which figures",
+                choices={
+                    "all": "All verified figures",
+                    "social": "Social media followers",
+                    "website": "Website users and page views",
+                    "newsletter": "Newsletter",
+                },
+                default="all",
+            ),
+            "count": _f("number", "Most figures to show", min=1, max=8, default=4),
+        },
+        "design": ["background", "spacing", "align"],
+        "defaults": {
+            "variant": "cards",
+            "design": {"background": "cream", "spacing": "md", "align": "left"},
+            "content": {"metric_group": "all", "count": 4},
+        },
+    },
+    "notice_panel": {
+        "label": "Notice",
+        "category": "Content",
+        "description": (
+            "A clearly styled notice, for example that the site is not a crisis service."
+        ),
+        "variants": {"important": "Important (gold)", "calm": "Calm (sage)"},
+        "fields": {
+            "heading": HEADING,
+            "body": textarea(
+                "Text", 1200, required=True, help="Separate paragraphs with a blank line."
+            ),
+            "cta": cta("Button"),
+        },
+        "design": ["background", "spacing", "width"],
+        "defaults": {
+            "variant": "important",
+            "design": {"background": "ivory", "spacing": "sm", "width": "default"},
+            "content": {"heading": "Please note", "body": "Write the notice here."},
+        },
+    },
+    "legal_document": {
+        "label": "Legal document",
+        "category": "Content",
+        "description": (
+            "A policy or terms page: title, dates, an optional summary and notice, the "
+            "document itself with an automatic table of contents built from its headings, "
+            "and links to the other legal pages."
+        ),
+        "variants": {"default": "Standard"},
+        "fields": {
+            "eyebrow": text("Small label above the title", 80, default="Legal"),
+            "heading": text("Document title", 120, help="Leave empty to use the page title."),
+            "summary": textarea("Summary", 600, help="Optional short introduction."),
+            "effective_date": _f("date", "Effective date", help="Optional."),
+            "last_updated": _f("date", "Last updated", help="Optional."),
+            "notice_title": text("Notice heading", 120),
+            "notice": textarea(
+                "Notice",
+                1000,
+                help="Optional note shown above the document, for example its review status.",
+            ),
+            "body": _f(
+                "rich",
+                "Document",
+                required=True,
+                help=(
+                    "Start each section with a heading: headings build the table of contents. "
+                    "Write **bold** or *italic* for emphasis and [label](/path) for links."
+                ),
+            ),
+            "show_toc": _f("boolean", "Show the table of contents", default=True),
+            "show_related": _f("boolean", "Show links to the other legal pages", default=True),
+            "review_status": _f(
+                "select",
+                "Review status",
+                choices=LEGAL_REVIEW_CHOICES,
+                default=LEGAL_PENDING,
+                help=(
+                    "While pending, the page says “Draft — pending legal review”, shows no "
+                    "effective date and is hidden from search engines and the sitemap. Mark it "
+                    "approved only after legal review: it then needs an effective date and no "
+                    "draft notice or “Decision pending” notes."
+                ),
+            ),
+        },
+        "design": [],
+        "defaults": {
+            "variant": "default",
+            "design": {},
+            "content": {
+                "eyebrow": "Legal",
+                "review_status": LEGAL_PENDING,
+                "body": [
+                    {"type": "heading", "level": 2, "text": "1. First section"},
+                    {"type": "paragraph", "text": "Write the document here."},
+                ],
+                "show_toc": True,
+                "show_related": True,
+            },
+        },
+    },
     "page_header": {
         "label": "Page header",
         "category": "Introductions",
@@ -973,6 +1277,20 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
 
 # Section types that only make sense once per page.
 SINGLE_USE = {"hero", "page_header"}
+# Section types the article sidebar can hold (Admin › Article sidebar). Everything here
+# has a compact sidebar rendering; full-width types (heroes, galleries…) are left out.
+SIDEBAR_TYPES = (
+    "popular_articles",
+    "related_articles",
+    "newsletter_cta",
+    "featured_articles",
+    "article_collection",
+    "latest_articles",
+    "quote_collections",
+    "topics_grid",
+    "sponsored_banner",
+    "brand_spotlight",
+)
 CATEGORIES = [
     "Introductions",
     "Articles",
@@ -1028,6 +1346,26 @@ def _clean_text(value, spec, required, errors, path):
         problems.append(problem)
     if problems:
         errors[path] = problems
+    return value
+
+
+def _clean_date(value, required, errors, path):
+    """An optional calendar date, stored as YYYY-MM-DD."""
+    if value in (None, ""):
+        if required:
+            errors[path] = ["This field is required."]
+        return ""
+    if not isinstance(value, str):
+        errors[path] = ["Use a date (YYYY-MM-DD)."]
+        return ""
+    value = value.strip()
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        errors[path] = ["Use a date (YYYY-MM-DD)."]
+        return value
+    if len(value) != 10:
+        errors[path] = ["Use a date (YYYY-MM-DD)."]
     return value
 
 
@@ -1113,6 +1451,8 @@ def _clean_field(name, spec, value, variant, content, errors, refs, path):
     kind = spec["type"]
     if kind in ("text", "textarea"):
         return _clean_text(value, spec, required, errors, path)
+    if kind == "date":
+        return _clean_date(value, required, errors, path)
     if kind == "link":
         return _clean_link(value, required, errors, path)
     if kind == "cta":
@@ -1283,6 +1623,8 @@ def check_section(
         name: _clean_field(name, spec, content.get(name), variant, content, errors, refs, name)
         for name, spec in definition["fields"].items()
     }
+    if section_type == "legal_document":
+        check_approval(clean_content, errors)
     clean_design, design_errors = validate_design(
         definition["design"], definition["defaults"].get("design", {}), design
     )
@@ -1339,6 +1681,8 @@ def section_types_schema() -> list[dict[str, Any]]:
             "description": spec["description"],
             "reusable_only": spec.get("reusable_only", False),
             "single_use": key in SINGLE_USE,
+            "sidebar": key in SIDEBAR_TYPES,
+            "sidebar_only": spec.get("sidebar_only", False),
             "variants": [{"value": v, "label": label} for v, label in spec["variants"].items()],
             "fields": [field_schema(n, s) for n, s in spec["fields"].items()],
             "design": design_schema(spec["design"]),

@@ -155,6 +155,39 @@ def test_redirect_crud_validation_and_resolution(app, as_role, client):
     )
 
 
+def test_redirects_keep_the_query_string_on_site_only(app, as_role, client):
+    """Campaign tags and similar survive a redirect; a query string never leaves the site."""
+    app.config["REDIRECT_ALLOWED_HOSTS"] = ["partners.example.org"]
+    seo = as_role("seo_manager")
+    for source, destination in (
+        ("/about-us", "/about"),
+        ("/old-list", "/articles?topic=calm"),
+        ("/old-anchor", "/about#team"),
+        ("/to-partner", "https://partners.example.org/welcome"),
+    ):
+        res = seo.post(RED, {"source_path": source, "destination": destination})
+        assert res.status_code == 201, res.get_json()
+
+    hop = client.get("/_redirect/about-us/?utm_source=linkedin&utm_medium=social")
+    assert hop.status_code == 301
+    assert hop.headers["Location"] == "/about?utm_source=linkedin&utm_medium=social"
+    assert client.get("/_redirect/about-us").headers["Location"] == "/about"
+    # Merged with the destination's own query, before a fragment.
+    assert (
+        client.get("/_redirect/old-list?page=2").headers["Location"]
+        == "/articles?topic=calm&page=2"
+    )
+    assert client.get("/_redirect/old-anchor?ref=x").headers["Location"] == "/about?ref=x#team"
+    # Never forwarded to another host (an old link's token can't leak off the site).
+    external = client.get("/_redirect/to-partner?token=secret123")
+    assert external.headers["Location"] == "https://partners.example.org/welcome"
+    # An overlong query string is dropped, not truncated.
+    long = client.get("/_redirect/about-us?q=" + "a" * 2000)
+    assert long.headers["Location"] == "/about"
+    # Unknown paths are still a genuine 404, with or without a query.
+    assert client.get("/_redirect/no-such-page?utm_source=x").status_code == 404
+
+
 @pytest.mark.parametrize(
     "source,destination,fragment",
     [
@@ -359,6 +392,15 @@ if os.environ.get("RESTRICTIVE_PERMS"):
     (dist / "assets" / "js" / "app.js").write_text("console.log(1)")
     for path in [dist, *dist.rglob("*")]:
         path.chmod(0o700 if path.is_dir() else 0o600)
+if os.environ.get("STRICT_UMASK"):
+    # As a build run under umask 077 would leave it: nested pages and assets, owner-only.
+    os.umask(0o077)
+    for rel in ("articles/hello/index.html", "assets/css/site.css", "og/hello.png"):
+        target = dist / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(rel)
+    for path in [dist, *dist.rglob("*")]:
+        path.chmod(0o700 if path.is_dir() else 0o600)
 print("built with API", os.environ["PRERENDER_API_URL"])
 """
 
@@ -444,6 +486,125 @@ def test_release_permissions_are_normalised_before_the_switch(builder_config, mo
         for rel, mode in found.items():
             is_dir = (live / rel).is_dir()
             assert mode == (0o755 if is_dir else 0o644), (rel, oct(mode))
+
+
+# ---- Phase 0 regression tests: release permissions and publishing ----------------------------
+
+
+def _modes(root):
+    import stat
+
+    return {
+        p.relative_to(root).as_posix() or ".": stat.S_IMODE(p.stat().st_mode)
+        for p in [root, *root.rglob("*")]
+    }
+
+
+def _publish(app):
+    publishing.request_build("t", None, trigger="manual")
+    db.session.commit()
+    return publishing.run_job(publishing.claim_next(), LocalReleaseBuilder())
+
+
+def test_strict_umask_build_is_world_readable_and_never_executable_or_writable(
+    builder_config, monkeypatch
+):
+    """Equivalent of the server hotfix: nested 700/600 output under umask 077 goes live as
+    directories 755 and files 644 (release root included), none executable or group/other
+    writable."""
+    app = builder_config
+    monkeypatch.setenv("STRICT_UMASK", "1")
+    with app.app_context():
+        job = _publish(app)
+        assert job.status == "succeeded", job.error
+    live = Path(app.config["PUBLISH_CURRENT_LINK"]).resolve()
+    found = _modes(live)
+    assert {"articles/hello/index.html", "assets/css/site.css", "og/hello.png"} <= set(found)
+    assert found["."] == 0o755
+    for rel, mode in found.items():
+        if (live / rel).is_dir():
+            assert mode == 0o755, (rel, oct(mode))
+        else:
+            assert mode == 0o644, (rel, oct(mode))
+            assert not mode & 0o111, f"{rel} is executable"
+        assert not mode & 0o022, f"{rel} is group/other writable"
+
+
+def test_normalising_touches_only_the_new_release(builder_config, monkeypatch):
+    """The previous release, the build output and media/private folders keep their modes."""
+    app = builder_config
+    media = Path(app.config["MEDIA_ROOT"])
+    private = media / "private"
+    private.mkdir(parents=True, exist_ok=True)
+    secret = private / "paid-download.pdf"
+    secret.write_text("paid")
+    secret.chmod(0o600)
+    private.chmod(0o700)
+    dist = Path(app.config["PUBLISH_DIST_DIR"])
+    with app.app_context():
+        first = _publish(app)
+        assert first.status == "succeeded", first.error
+        previous = Path(app.config["PUBLISH_RELEASES_DIR"]) / first.release
+        marker = previous / "index.html"
+        marker.chmod(0o640)  # a deliberate, different mode on the old release
+
+        monkeypatch.setenv("RESTRICTIVE_PERMS", "1")
+        first_release = first.release
+        second = _publish(app)
+        assert second.status == "succeeded", second.error
+        second_release = second.release
+    assert second_release != first_release and previous.is_dir()
+    assert _modes(previous)["index.html"] == 0o640
+    assert _modes(dist)["assets/js/app.js"] == 0o600  # build output itself is not changed
+    assert _modes(private)["."] == 0o700 and _modes(private)["paid-download.pdf"] == 0o600
+
+
+def test_publish_succeeds_end_to_end_and_live_pages_are_readable(builder_config, monkeypatch):
+    import stat
+
+    app = builder_config
+    monkeypatch.setenv("STRICT_UMASK", "1")
+    current = Path(app.config["PUBLISH_CURRENT_LINK"])
+    with app.app_context():
+        job = _publish(app)
+        assert job.status == "succeeded", job.error
+        assert job.finished_at is not None and job.details["pages"] == 1
+        actions = [a for (a,) in db.session.execute(db.select(AuditLog.action))]
+        assert "publish.succeeded" in actions
+        release = job.release
+    assert current.is_symlink() and current.resolve().name == release
+    for rel in ("index.html", "404.html", "sitemap.xml", "articles/hello/index.html"):
+        mode = (current / rel).stat().st_mode
+        assert mode & stat.S_IROTH, f"{rel} is not world-readable"
+        assert (current / rel).read_text()
+    for folder in ("articles", "articles/hello", "assets"):
+        assert (current / folder).stat().st_mode & stat.S_IXOTH, f"{folder} not traversable"
+
+
+def test_permission_failure_keeps_the_live_release(builder_config, monkeypatch):
+    """If normalising fails, the job fails as a permission problem and the site is unchanged."""
+    from app.services import site_builder
+
+    app = builder_config
+    current = Path(app.config["PUBLISH_CURRENT_LINK"])
+    releases = Path(app.config["PUBLISH_RELEASES_DIR"])
+    with app.app_context():
+        first = _publish(app)
+        assert first.status == "succeeded", first.error
+        live = current.resolve()
+        before = {p.name for p in releases.iterdir() if not p.name.startswith(".")}
+
+        def refuse(root):
+            raise PermissionError(13, "Permission denied", str(root))
+
+        monkeypatch.setattr(site_builder, "normalise_release_permissions", refuse)
+        job = _publish(app)
+        assert job.status == "failed"
+        assert job.details["failure"]["category"] == "permission"
+        assert "live site is unchanged" in job.error
+        assert str(releases) not in job.error  # no absolute paths in messages
+    assert current.resolve() == live
+    assert {p.name for p in releases.iterdir() if not p.name.startswith(".")} == before
 
 
 def test_concurrent_builds_are_prevented(builder_config):

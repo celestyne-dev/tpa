@@ -28,6 +28,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadEnv } from "vite";
 import { buildFeed } from "./lib/feed.mjs";
+import { redactText, redactUrl } from "./lib/redact-url.mjs";
 import { buildRobots } from "./lib/robots.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -37,12 +38,15 @@ const ssrEntry = path.join(root, ".ssr", "entry-server.js");
 const mode = process.env.NODE_ENV === "development" ? "development" : "production";
 const env = { ...loadEnv(mode, root, ""), ...process.env };
 const apiUrl = (env.PRERENDER_API_URL || "http://127.0.0.1:5000/api/v1").replace(/\/$/, "");
+// For logs and build metadata only: never the credentials or query a setting may carry.
+const apiLabel = redactUrl(apiUrl);
 
 const {
   render,
   createServerApi,
   staticRoutes,
   privateRoutes,
+  policyPages,
   routes,
   siteConfig,
   configureSite,
@@ -61,7 +65,7 @@ async function checkApi() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
   } catch (error) {
     fail(
-      `the Flask API is not reachable at ${apiUrl} (${error.message}).\n` +
+      `the Flask API is not reachable at ${apiLabel} (${redactText(error.message, apiUrl)}).\n` +
         "  Start it first (see README: 'Production build') or set PRERENDER_API_URL.",
     );
   }
@@ -87,6 +91,16 @@ async function fetchAllArticles() {
   const all = [];
   for (let page = 1; ; page += 1) {
     const { data, meta } = await api.getArticles({ page, page_size: 50 });
+    all.push(...data);
+    if (!meta?.pagination?.has_next) return all;
+  }
+}
+
+/** Every published quote collection (Admin › Quotes), page by page. */
+async function fetchAllQuotes() {
+  const all = [];
+  for (let page = 1; ; page += 1) {
+    const { data, meta } = await api.getQuotes({ page, page_size: 50 });
     all.push(...data);
     if (!meta?.pagination?.has_next) return all;
   }
@@ -130,13 +144,21 @@ function buildManifest(site, base) {
  * Build-wide head tags: the release id (so "which build is live?" is answerable from any
  * page), the RSS feed, and preloads for the two primary font files.
  */
-async function applyBuildHead(template, release) {
+// Site-verification codes are letters, digits, "-" and "_" only (checked again here).
+const VERIFICATION_TOKEN = /^[A-Za-z0-9_-]{8,100}$/;
+
+async function applyBuildHead(template, release, site) {
   const assets = await readdir(path.join(distDir, "assets")).catch(() => []);
   const fonts = ["inter-latin-wght-normal-", "fraunces-latin-opsz-normal-"]
     .map((prefix) => assets.find((f) => f.startsWith(prefix) && f.endsWith(".woff2")))
     .filter(Boolean);
+  const pinterest = site?.seo?.pinterest_verification;
   const tags = [
     `<meta name="tpa-build" content="${attr(release)}" />`,
+    // Pinterest website verification (Admin › Settings › Technical): one tag per page.
+    ...(pinterest && VERIFICATION_TOKEN.test(pinterest)
+      ? [`<meta name="p:domain_verify" content="${attr(pinterest)}" />`]
+      : []),
     `<link rel="alternate" type="application/rss+xml" title="${attr(siteConfig.name)}" href="/feed.xml" />`,
     ...fonts.map(
       (f) =>
@@ -203,6 +225,7 @@ const release = releaseId();
 const template = await applyBuildHead(
   applyBranding(await readFile(path.join(distDir, "index.html"), "utf8"), site),
   release,
+  site,
 );
 for (const marker of ["<!--app-head-->", "<!--app-html-->", "<!--app-state-->"]) {
   if (!template.includes(marker)) fail(`dist/index.html is missing the ${marker} marker.`);
@@ -218,6 +241,7 @@ const [
   collectionsRes,
   coursesRes,
   authorsRes,
+  quoteCollections,
 ] = await Promise.all([
   api.getTopics(),
   fetchAllArticles(),
@@ -228,6 +252,7 @@ const [
   api.getCollections(),
   api.getCourses(),
   api.getAuthors(),
+  fetchAllQuotes(),
 ]);
 const topics = topicsRes.data;
 const authors = authorsRes.data;
@@ -239,6 +264,7 @@ const extraPages = (count, pathFor) =>
     priority: 0.3,
   }));
 const staticPaths = new Set(staticRoutes.map((r) => r.path));
+const cmsPaths = new Set(cmsPagesRes.data.map((p) => p.path));
 
 const pages = [
   ...staticRoutes,
@@ -259,8 +285,16 @@ const pages = [
   ...collectionsRes.data.map((c) => ({ path: routes.collection(c.slug) })),
   // Published course pages (marketing content and syllabus titles; never lesson content).
   ...coursesRes.data.map((c) => ({ path: routes.course(c.slug) })),
+  // Policy pages not yet published in the CMS: their built-in drafts render with
+  // "noindex" (a published one is rendered above, as a CMS page).
+  ...policyPages.filter((p) => !cmsPaths.has(p.path)).map((p) => ({ path: p.path })),
   // Private customer pages: noindex shells; customer data only ever loads in the browser.
   ...privateRoutes.map((path) => ({ path, private: true })),
+  // Quote collections: the landing page (noindex while empty), its pages and each
+  // collection (images are part of their collection, never pages of their own).
+  ...(cmsPaths.has(routes.quotes) ? [] : [{ path: routes.quotes }]),
+  ...extraPages(quoteCollections.length, (n) => routes.quotesPage(n)),
+  ...quoteCollections.map((c) => ({ path: routes.quote(c.slug) })),
   ...articles.map((a) => ({
     path: routes.article(a.slug),
     priority: 0.8,
@@ -358,7 +392,7 @@ await writeFile(
       release,
       siteUrl: siteConfig.url,
       indexing: siteConfig.allowIndexing,
-      apiUrl,
+      apiUrl: apiLabel,
       cmsPages: cmsPagesRes.data.map((p) => p.path),
       products: productsRes.data.map((p) => routes.product(p.slug)),
       courses: coursesRes.data.map((c) => routes.course(c.slug)),
@@ -371,6 +405,6 @@ await writeFile(
 await rm(path.join(root, ".ssr"), { recursive: true, force: true });
 
 console.log(
-  `✓ Prerendered ${manifest.length} pages + 404.html from ${apiUrl}` +
+  `✓ Prerendered ${manifest.length} pages + 404.html from ${apiLabel}` +
     ` (indexing ${siteConfig.allowIndexing ? "ENABLED" : "disabled"}, site ${siteConfig.url})`,
 );

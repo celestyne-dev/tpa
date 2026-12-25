@@ -1,28 +1,43 @@
-import { useLocation } from "react-router";
-import { Check, Mail } from "lucide-react";
+import { Link, useLocation } from "react-router";
+import { ArrowRight, Check, Mail } from "lucide-react";
 import { LeadMagnetForm } from "@/components/newsletter/LeadMagnetForm";
-import { NewsletterPanel } from "@/components/newsletter/NewsletterPanel";
+import { NEWSLETTER_DESCRIPTION } from "@/components/newsletter/NewsletterPanel";
+import { NewsletterSignupForm } from "@/components/newsletter/NewsletterSignupForm";
+import { useNewsletterStatus } from "@/components/newsletter/useNewsletterStatus";
 import { ProductCard } from "@/components/products/ProductCard";
 import { useDisplayCurrency } from "@/hooks/useShop";
 import { LinkedinMark } from "@/components/home/LinkedinMark";
+import { routes } from "@/config/navigation";
+import { siteConfig } from "@/config/site";
 import { ContentImage } from "@/components/ui/ContentImage";
 import { cn } from "@/utils/format";
-import { ASPECT, BACKGROUNDS, isDark } from "./design";
+import { EmptyPreviewNote } from "./ArticleSections";
+import { ASPECT, BACKGROUNDS, headerGap, isDark } from "./design";
 import { CtaButton, Eyebrow, Heading, Paragraphs, SectionHeader, SectionShell } from "./primitives";
 import { SectionContext, useSectionContext } from "./sectionContext";
 
 /** Mission / brand introduction with an optional verified community figure or image. */
 export function BrandIntroSection({ section }) {
   const { data, variant, key } = section;
-  const { design } = useSectionContext();
+  const { design, compact } = useSectionContext();
   const id = `${key}-heading`;
   const aside =
     variant === "with_stat" && data.stat_value ? (
-      <figure className="relative rounded-[2rem] bg-ivory p-8 shadow-soft sm:p-10">
+      <figure
+        className={cn(
+          "relative rounded-[2rem] bg-ivory shadow-soft",
+          compact ? "p-6 sm:p-8" : "p-8 sm:p-10",
+        )}
+      >
         <span className="grid size-12 place-items-center rounded-xl bg-sage-700 text-ivory">
           <LinkedinMark className="size-5" />
         </span>
-        <p className="mt-6 font-serif text-6xl font-medium text-charcoal sm:text-7xl">
+        <p
+          className={cn(
+            "font-serif font-medium text-charcoal",
+            compact ? "mt-5 text-5xl sm:text-6xl" : "mt-6 text-6xl sm:text-7xl",
+          )}
+        >
           {data.stat_value}
         </p>
         {data.stat_caption && (
@@ -48,13 +63,20 @@ export function BrandIntroSection({ section }) {
   return (
     <SectionShell section={section} labelledBy={id}>
       <div
-        className={cn("grid gap-12", aside && "lg:grid-cols-[1.3fr_1fr] lg:items-center lg:gap-20")}
+        className={cn(
+          "grid",
+          compact ? "gap-8" : "gap-12",
+          aside && "lg:grid-cols-[1.3fr_1fr] lg:items-center",
+          aside && (compact ? "lg:gap-12" : "lg:gap-20"),
+        )}
       >
         <div className={cn(!aside && "max-w-3xl")}>
           <Eyebrow>{data.eyebrow}</Eyebrow>
           <Heading id={id}>{data.heading}</Heading>
-          <Paragraphs text={data.body} className="mt-6" />
-          {data.cta && <CtaButton cta={data.cta} fallback="outline" className="mt-8" />}
+          <Paragraphs text={data.body} className={compact ? "mt-4" : "mt-6"} />
+          {data.cta && (
+            <CtaButton cta={data.cta} fallback="outline" className={compact ? "mt-6" : "mt-8"} />
+          )}
         </div>
         {aside}
       </div>
@@ -63,27 +85,122 @@ export function BrandIntroSection({ section }) {
 }
 
 /**
- * The Positive Reset panel: the real signup form once sending is configured, otherwise
- * a plain "not available on the website" line that never collects email addresses.
+ * The Positive Reset sign-up as a compact editorial block: a short introduction beside the
+ * form on large screens, one column on tablets and phones. It sits on the section's own
+ * Appearance background (light backgrounds use dark text and a forest-green button; Deep
+ * sage and Charcoal switch it to light text). "Panel" frames it as a card; "Compact" is
+ * an unframed band between two rules. The form is the one signup form used everywhere, so
+ * validation, bot traps, consent recording and the collection-only mode are unchanged; it
+ * only appears while the backend reports sign-ups open.
  */
 export function NewsletterSection({ section }) {
-  const { data, variant } = section;
-  const { level } = useSectionContext();
+  const { data, variant, key, design } = section;
+  const { dark } = useSectionContext();
   const { pathname } = useLocation();
+  const { status, isOpen } = useNewsletterStatus();
+  const name = status?.name ?? siteConfig.newsletterName;
+  const tagline = status?.tagline ?? siteConfig.newsletterTagline;
+  const eyebrow = data.eyebrow ?? "Daily newsletter";
+  const description = data.description ?? NEWSLETTER_DESCRIPTION;
+  const tone = dark ? "dark" : "light";
+  const framed = variant !== "compact";
+  const id = `${key}-heading`;
   return (
-    <SectionShell section={section} label="Newsletter" width={section.design?.width ?? "wide"}>
-      <NewsletterPanel
-        headingLevel={level === 1 ? "h1" : "h2"}
-        title={data.heading}
-        eyebrow={data.eyebrow}
-        description={data.description}
-        showLearnMore={data.show_learn_more !== false}
-        showFirstName={data.show_first_name !== false}
-        leadMagnet={data.lead_magnet}
-        source={pathname === "/" ? "homepage" : "page_section"}
-        sourceDetail={pathname}
-        className={variant === "compact" ? "py-10 sm:py-12" : undefined}
-      />
+    <SectionShell section={section} labelledBy={id} width={design?.width ?? "wide"}>
+      <div
+        data-newsletter-layout={framed ? "panel" : "compact"}
+        className={cn(
+          "grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-center lg:gap-14",
+          framed
+            ? cn(
+                "rounded-[1.75rem] border p-6 sm:p-8 lg:p-10",
+                dark
+                  ? "border-ivory/15 bg-ivory/[0.05]"
+                  : "border-charcoal/10 bg-white/60 shadow-soft",
+              )
+            : cn("border-y py-8", dark ? "border-ivory/15" : "border-charcoal/10"),
+        )}
+      >
+        <div className="min-w-0">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden
+              className={cn(
+                "grid size-10 shrink-0 place-items-center rounded-full text-gold-300",
+                dark ? "bg-ivory/10" : "bg-sage-800",
+              )}
+            >
+              <Mail className="size-[1.125rem]" />
+            </span>
+            {eyebrow && (
+              <p
+                className={cn(
+                  "text-sm font-semibold tracking-[0.14em] uppercase",
+                  dark ? "text-gold-300" : "text-sage-700",
+                )}
+              >
+                {eyebrow}
+              </p>
+            )}
+          </div>
+          <Heading id={id} size="small" className="mt-4">
+            {data.heading || name}
+          </Heading>
+          {tagline && (
+            <p
+              className={cn(
+                "mt-2 font-serif text-lg italic",
+                dark ? "text-gold-300" : "text-gold-700",
+              )}
+            >
+              {tagline}
+            </p>
+          )}
+          {description && (
+            <p className={cn("mt-3 max-w-prose", dark ? "text-sand" : "text-muted")}>
+              {description}
+            </p>
+          )}
+          {data.show_learn_more !== false && (
+            <Link
+              to={routes.newsletter}
+              className={cn(
+                "mt-4 inline-flex items-center gap-1.5 text-sm font-semibold underline-offset-4 hover:underline",
+                dark ? "text-gold-300" : "text-sage-700",
+              )}
+            >
+              What to expect
+              <ArrowRight aria-hidden className="size-4" />
+            </Link>
+          )}
+        </div>
+        <div className="min-w-0">
+          {data.lead_magnet?.available ? (
+            <LeadMagnetForm
+              leadMagnet={data.lead_magnet}
+              showFirstName={data.show_first_name !== false}
+              tone={tone}
+            />
+          ) : isOpen ? (
+            <NewsletterSignupForm
+              source={pathname === "/" ? "homepage" : "page_section"}
+              sourceDetail={pathname}
+              showFirstName={data.show_first_name !== false}
+              tone={tone}
+              align="start"
+            />
+          ) : (
+            <p
+              className={cn(
+                "border-l-2 pl-4 text-[0.95rem]",
+                dark ? "border-gold-300 text-sand" : "border-sage-700/40 text-muted",
+              )}
+            >
+              Sign-up for {name} isn&apos;t available on the website at the moment.
+            </p>
+          )}
+        </div>
+      </div>
     </SectionShell>
   );
 }
@@ -133,10 +250,12 @@ export function LeadMagnetSection({ section }) {
  */
 export function ProductsSection({ section }) {
   const { data, key } = section;
-  const { dark } = useSectionContext();
+  const { dark, preview, compact } = useSectionContext();
   const { currency } = useDisplayCurrency();
   const id = `${key}-heading`;
   const products = data.products ?? [];
+  // Nothing published to promote yet: hidden on the website, explained in previews.
+  if (products.length === 0 && !preview) return null;
   return (
     <SectionShell section={section} labelledBy={id}>
       <SectionHeader
@@ -144,9 +263,16 @@ export function ProductsSection({ section }) {
         data={data}
         action={data.cta && <CtaButton cta={data.cta} fallback="outline" arrow />}
       />
+      {products.length === 0 && (
+        <div className="mt-8">
+          <EmptyPreviewNote>No published products to show yet.</EmptyPreviewNote>
+        </div>
+      )}
       <ul
         className={cn(
-          "mt-12 grid gap-8 sm:grid-cols-2",
+          headerGap(compact),
+          "grid sm:grid-cols-2",
+          compact ? "gap-5 lg:gap-6" : "gap-8",
           products.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3",
         )}
       >
@@ -168,7 +294,7 @@ export function ProductsSection({ section }) {
 export function PromoBannerSection({ section }) {
   const { data, variant, key } = section;
   const context = useSectionContext();
-  const { design } = context;
+  const { design, compact } = context;
   const id = `${key}-heading`;
   const background = design.background ?? "sage_dark";
   const inner = (
@@ -203,7 +329,11 @@ export function PromoBannerSection({ section }) {
       >
         <SectionContext.Provider value={{ ...context, dark: isDark(background) }}>
           <div
-            className={cn("rounded-[2rem] px-6 py-12 sm:px-12 sm:py-16", BACKGROUNDS[background])}
+            className={cn(
+              "rounded-[2rem]",
+              compact ? "px-6 py-9 sm:px-10 sm:py-12" : "px-6 py-12 sm:px-12 sm:py-16",
+              BACKGROUNDS[background],
+            )}
           >
             {inner}
           </div>
@@ -220,11 +350,13 @@ export function PromoBannerSection({ section }) {
 
 export function CtaSection({ section }) {
   const { data, variant, key } = section;
+  const { compact } = useSectionContext();
   const id = `${key}-heading`;
   const buttons = (
     <div
       className={cn(
-        "mt-10 flex flex-col gap-3 sm:flex-row",
+        compact ? "mt-7" : "mt-10",
+        "flex flex-col gap-3 sm:flex-row",
         variant !== "banner" && "justify-center",
       )}
     >
@@ -247,7 +379,10 @@ export function CtaSection({ section }) {
   }
   return (
     <SectionShell section={section} labelledBy={id} containerClassName="text-center">
-      <div aria-hidden className="mx-auto mb-8 flex items-center justify-center gap-3">
+      <div
+        aria-hidden
+        className={cn("mx-auto flex items-center justify-center gap-3", compact ? "mb-6" : "mb-8")}
+      >
         <span className="h-px w-12 bg-gold-400" />
         <span className="size-2 rounded-full bg-gold-400" />
         <span className="h-px w-12 bg-gold-400" />
@@ -255,7 +390,7 @@ export function CtaSection({ section }) {
       <Heading id={id} defaultSizeClass="text-4xl sm:text-5xl">
         {data.heading}
       </Heading>
-      <Paragraphs text={data.body} className="mx-auto mt-6 max-w-xl" />
+      <Paragraphs text={data.body} className={cn("mx-auto max-w-xl", compact ? "mt-4" : "mt-6")} />
       {buttons}
     </SectionShell>
   );

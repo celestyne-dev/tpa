@@ -6,6 +6,8 @@
     "description": "The large opening section with the main headline and buttons.",
     "reusable_only": false,
     "single_use": true,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "split",
@@ -189,6 +191,8 @@
     "description": "Who we are and why we exist, with an optional verified community figure.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "with_stat",
@@ -351,10 +355,16 @@
     "description": "Articles marked as featured, or a hand-picked selection.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "lead_with_side",
         "label": "Large lead story with smaller stories alongside"
+      },
+      {
+        "value": "lead_with_two",
+        "label": "Large lead story with two picture stories alongside"
       },
       {
         "value": "lead_and_grid",
@@ -544,6 +554,8 @@
     "description": "The most recently published articles, optionally from one topic.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "grid_3",
@@ -723,6 +735,8 @@
     "description": "A hand-picked reading list in your chosen order, such as Editor's Picks. Hidden on the website until it has at least one published article.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "grid_3",
@@ -883,12 +897,219 @@
     }
   },
   {
+    "type": "quote_collections",
+    "label": "Quote collections",
+    "category": "Articles",
+    "description": "Cards linking to quote collections (Admin › Quotes): the latest, a hand-picked selection, or (in the article sidebar) collections on the article's topic. Hidden until there is a published collection to show.",
+    "reusable_only": false,
+    "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
+    "variants": [
+      {
+        "value": "grid_3",
+        "label": "Three-column cards"
+      },
+      {
+        "value": "grid_4",
+        "label": "Four-column cards"
+      },
+      {
+        "value": "carousel",
+        "label": "Horizontal scrolling row"
+      }
+    ],
+    "fields": [
+      {
+        "name": "eyebrow",
+        "type": "text",
+        "label": "Small label above the heading",
+        "max": 80,
+        "help": "Optional, e.g. “From the journal”."
+      },
+      {
+        "name": "heading",
+        "type": "text",
+        "label": "Heading",
+        "max": 120,
+        "required": true
+      },
+      {
+        "name": "description",
+        "type": "textarea",
+        "label": "Description",
+        "max": 400
+      },
+      {
+        "name": "mode",
+        "type": "select",
+        "label": "Which collections",
+        "choices": [
+          {
+            "value": "latest",
+            "label": "Latest published collections"
+          },
+          {
+            "value": "manual",
+            "label": "Choose collections"
+          },
+          {
+            "value": "related",
+            "label": "On the article's topic (article sidebar; else the latest)"
+          }
+        ],
+        "default": "latest"
+      },
+      {
+        "name": "collections",
+        "type": "articles",
+        "label": "Quote collections",
+        "max_items": 12,
+        "show_for_mode": "manual",
+        "content_type": "quotes",
+        "help": "In this order."
+      },
+      {
+        "name": "topic",
+        "type": "topics",
+        "label": "Only from this topic",
+        "max_items": 1,
+        "show_for_mode": "latest",
+        "help": "Optional."
+      },
+      {
+        "name": "count",
+        "type": "number",
+        "label": "Number of collections",
+        "min": 1,
+        "max": 12,
+        "default": 3
+      },
+      {
+        "name": "cta",
+        "type": "cta",
+        "label": "Link button"
+      }
+    ],
+    "design": [
+      {
+        "name": "background",
+        "label": "Background",
+        "choices": [
+          {
+            "value": "ivory",
+            "label": "Ivory"
+          },
+          {
+            "value": "cream",
+            "label": "Cream"
+          },
+          {
+            "value": "beige",
+            "label": "Warm beige"
+          },
+          {
+            "value": "sage",
+            "label": "Soft sage"
+          },
+          {
+            "value": "sage_dark",
+            "label": "Deep sage"
+          },
+          {
+            "value": "charcoal",
+            "label": "Charcoal"
+          }
+        ]
+      },
+      {
+        "name": "spacing",
+        "label": "Section spacing",
+        "choices": [
+          {
+            "value": "sm",
+            "label": "Compact"
+          },
+          {
+            "value": "md",
+            "label": "Comfortable"
+          },
+          {
+            "value": "lg",
+            "label": "Spacious"
+          }
+        ]
+      },
+      {
+        "name": "card_style",
+        "label": "Card style",
+        "choices": [
+          {
+            "value": "soft",
+            "label": "Soft shadow"
+          },
+          {
+            "value": "outline",
+            "label": "Outline"
+          },
+          {
+            "value": "flat",
+            "label": "Flat"
+          }
+        ]
+      },
+      {
+        "name": "align",
+        "label": "Text alignment",
+        "choices": [
+          {
+            "value": "left",
+            "label": "Left"
+          },
+          {
+            "value": "center",
+            "label": "Centred"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "variant": "grid_3",
+      "content": {
+        "eyebrow": "",
+        "heading": "Quote collections",
+        "description": "",
+        "mode": "latest",
+        "collections": [],
+        "topic": [],
+        "count": 3,
+        "cta": {
+          "label": "All quote collections",
+          "url": "/quotes",
+          "style": "secondary",
+          "cta_id": null
+        }
+      },
+      "design": {
+        "background": "cream",
+        "spacing": "md"
+      },
+      "visibility": {
+        "devices": "all",
+        "starts_at": null,
+        "ends_at": null
+      }
+    }
+  },
+  {
     "type": "topics_grid",
     "label": "Topic cards",
     "category": "Articles",
     "description": "Cards linking to topic pages: featured topics, all topics or a selection.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "cards_3",
@@ -897,6 +1118,10 @@
       {
         "value": "cards_4",
         "label": "Four-column cards"
+      },
+      {
+        "value": "compact_4",
+        "label": "Compact cards with a short excerpt"
       }
     ],
     "fields": [
@@ -1050,6 +1275,8 @@
     "description": "The most-read published articles, from the site's own visitor statistics (page views only; no visitor details or counts are shown). Hidden until there is data.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "numbered",
@@ -1115,6 +1342,29 @@
         "label": "Leave out articles already shown above on this page",
         "default": false,
         "help": "Avoids showing the same article twice on one page."
+      },
+      {
+        "name": "fallback",
+        "type": "select",
+        "label": "Without reading statistics",
+        "choices": [
+          {
+            "value": "none",
+            "label": "Hide the section"
+          },
+          {
+            "value": "featured",
+            "label": "Show featured articles instead, under their own heading"
+          }
+        ],
+        "default": "none",
+        "help": "The fallback is never presented as most-read: it uses the heading below."
+      },
+      {
+        "name": "fallback_heading",
+        "type": "text",
+        "label": "Heading for the featured articles fallback",
+        "max": 120
       },
       {
         "name": "cta",
@@ -1213,6 +1463,8 @@
         "period": "30",
         "count": 5,
         "exclude_shown": false,
+        "fallback": "none",
+        "fallback_heading": "",
         "cta": {
           "label": "",
           "url": "",
@@ -1232,12 +1484,68 @@
     }
   },
   {
+    "type": "related_articles",
+    "label": "Related articles",
+    "category": "Articles",
+    "description": "Articles related to the one being read (same topic first, then shared topics, then the most recent). Only for the article sidebar; the article itself and the related articles under it are left out.",
+    "reusable_only": false,
+    "single_use": false,
+    "sidebar": true,
+    "sidebar_only": true,
+    "variants": [
+      {
+        "value": "list",
+        "label": "List"
+      }
+    ],
+    "fields": [
+      {
+        "name": "heading",
+        "type": "text",
+        "label": "Heading",
+        "max": 120,
+        "required": true
+      },
+      {
+        "name": "count",
+        "type": "number",
+        "label": "Number of articles",
+        "min": 1,
+        "max": 8,
+        "default": 4
+      },
+      {
+        "name": "show_images",
+        "type": "boolean",
+        "label": "Show thumbnails",
+        "default": true
+      }
+    ],
+    "design": [],
+    "defaults": {
+      "variant": "list",
+      "content": {
+        "heading": "Related articles",
+        "count": 4,
+        "show_images": true
+      },
+      "design": {},
+      "visibility": {
+        "devices": "all",
+        "starts_at": null,
+        "ends_at": null
+      }
+    }
+  },
+  {
     "type": "topic_articles",
     "label": "Articles by topic",
     "category": "Articles",
     "description": "The latest articles from several topics, grouped under each topic. Topics without published articles are left out.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "columns",
@@ -1414,6 +1722,8 @@
     "description": "Published resources from the Resource library, each linking to its page. Only resources visitors can get now are shown (never drafts or “coming soon” items); the section is hidden when there are none.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "cards_3",
@@ -1606,6 +1916,8 @@
     "description": "A short quote with an optional attribution.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "minimal",
@@ -1732,6 +2044,8 @@
     "description": "A short encouraging message with an optional button.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "centered",
@@ -1868,6 +2182,8 @@
     "description": "An image beside a heading, text and buttons.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "image_left",
@@ -1911,7 +2227,7 @@
         "name": "media",
         "type": "media",
         "label": "Image",
-        "required": true
+        "help": "Optional. Without an image the text spans the section."
       },
       {
         "name": "primary_cta",
@@ -2036,6 +2352,8 @@
     "description": "The Positive Reset signup form (double opt-in). It collects addresses only when email sending and consent wording are configured; until then it says plainly that sign-up isn't available on the website and collects nothing.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "panel",
@@ -2183,6 +2501,8 @@
     "description": "Offers a free resource (a lead magnet with real files) by secure email link. Newsletter opt-in is a separate, unticked choice.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "card",
@@ -2323,6 +2643,8 @@
     "description": "Products from the shop catalogue: featured, newest, hand-picked, a collection or bundles. Prices appear only for products on sale; everything else is shown as an honest “coming soon” preview.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "grid",
@@ -2521,6 +2843,8 @@
     "description": "A bold banner for a campaign, series or upcoming release.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "full_width",
@@ -2668,6 +2992,8 @@
     "description": "A focused invitation with one or two buttons.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "centered",
@@ -2826,6 +3152,8 @@
     "description": "Genuine words from readers or partners, shared with permission.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "cards_3",
@@ -2997,6 +3325,8 @@
     "description": "A row of key figures.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "row",
@@ -3144,6 +3474,8 @@
     "description": "Questions and answers in an accessible expandable list.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "accordion",
@@ -3294,6 +3626,8 @@
     "description": "Free-form content built from text, headings, lists, images and quotes.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "default",
@@ -3397,6 +3731,8 @@
     "description": "Short benefits or principles, each with an icon.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "sticky_intro",
@@ -3526,6 +3862,38 @@
               {
                 "value": "calendar-check",
                 "label": "Calendar check"
+              },
+              {
+                "value": "mail",
+                "label": "Mail"
+              },
+              {
+                "value": "message-circle",
+                "label": "Message circle"
+              },
+              {
+                "value": "pen-line",
+                "label": "Pen line"
+              },
+              {
+                "value": "megaphone",
+                "label": "Megaphone"
+              },
+              {
+                "value": "newspaper",
+                "label": "Newspaper"
+              },
+              {
+                "value": "users",
+                "label": "Users"
+              },
+              {
+                "value": "chart-column",
+                "label": "Chart column"
+              },
+              {
+                "value": "pen-tool",
+                "label": "Pen tool"
               }
             ],
             "default": "sun"
@@ -3628,6 +3996,8 @@
     "description": "An invitation for brands and organisations with a list of opportunities.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "dark",
@@ -3730,6 +4100,8 @@
     "description": "Logos from approved, currently running bookings on an advertising placement. Nothing is shown outside a booking's dates, and the strip is always labelled.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "strip",
@@ -3834,6 +4206,8 @@
     "description": "A paid banner from an approved booking on a placement, shown only while the booking is live. Links are marked rel=\"sponsored\" and labelled for readers.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "banner",
@@ -3934,6 +4308,8 @@
     "description": "Features the brand from the approved, live booking on a placement, with its sponsor disclosure. Hidden whenever no booking is live.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "split",
@@ -4038,6 +4414,8 @@
     "description": "Recommended products through affiliate links. The affiliate disclosure is always shown beside the recommendations and links are marked rel=\"sponsored\".",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "list",
@@ -4066,21 +4444,33 @@
         "name": "links",
         "type": "affiliate_links",
         "label": "Affiliate links",
-        "required": true,
         "max_items": 8,
-        "help": "Only active, unexpired links are shown, in this order."
+        "help": "Only active, unexpired links are shown, in this order. The section is hidden while it has no live link."
       },
       {
         "name": "items",
         "type": "items",
-        "label": "Notes per recommendation (optional, same order)",
+        "label": "Details per recommendation (optional, same order)",
         "max_items": 8,
         "fields": [
+          {
+            "name": "category",
+            "type": "text",
+            "label": "Category label",
+            "max": 60,
+            "help": "For example: Book, Journal, App."
+          },
           {
             "name": "note",
             "type": "textarea",
             "label": "Why we recommend it",
             "max": 300
+          },
+          {
+            "name": "image",
+            "type": "media",
+            "label": "Product image",
+            "help": "A cover or product photo you have the right to use."
           }
         ]
       }
@@ -4161,6 +4551,8 @@
     "description": "A summary of the published media kit. Audience figures appear only as verified, dated measurements with their source.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "panel",
@@ -4274,6 +4666,8 @@
     "description": "The partnership inquiry form with privacy notice, spam protection and rate limits. Inquiries are stored for the partnerships team; nothing is sent to the organisation automatically.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "panel",
@@ -4388,6 +4782,8 @@
     "description": "Introduce an author using their profile (portrait, name and bio).",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "card",
@@ -4506,6 +4902,8 @@
     "description": "Recommended resources, guides or pages, each with a link.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "cards",
@@ -4695,6 +5093,8 @@
     "description": "Contact email addresses from Settings. There is no contact form, so nothing is collected on the website.",
     "reusable_only": false,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "default",
@@ -4824,12 +5224,744 @@
     }
   },
   {
+    "type": "contact_cards",
+    "label": "Contact cards",
+    "category": "Engagement",
+    "description": "Separate cards for each way to get in touch (for example general inquiries, editorial feedback, partnerships), each with an email address and an action. There is no contact form, so nothing is collected on the website.",
+    "reusable_only": false,
+    "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
+    "variants": [
+      {
+        "value": "cards_3",
+        "label": "Three columns"
+      },
+      {
+        "value": "cards_2",
+        "label": "Two columns"
+      }
+    ],
+    "fields": [
+      {
+        "name": "eyebrow",
+        "type": "text",
+        "label": "Small label above the heading",
+        "max": 80,
+        "help": "Optional, e.g. “From the journal”."
+      },
+      {
+        "name": "heading",
+        "type": "text",
+        "label": "Heading",
+        "max": 120
+      },
+      {
+        "name": "intro",
+        "type": "textarea",
+        "label": "Introduction",
+        "max": 400
+      },
+      {
+        "name": "items",
+        "type": "items",
+        "label": "Cards",
+        "max_items": 6,
+        "required": true,
+        "help": "Email addresses come from Settings › Contact, so they stay correct everywhere. A card whose address isn't set shows its action only.",
+        "fields": [
+          {
+            "name": "icon",
+            "type": "select",
+            "label": "Icon",
+            "choices": [
+              {
+                "value": "",
+                "label": "No icon"
+              },
+              {
+                "value": "heart-handshake",
+                "label": "Heart handshake"
+              },
+              {
+                "value": "compass",
+                "label": "Compass"
+              },
+              {
+                "value": "notebook-pen",
+                "label": "Notebook pen"
+              },
+              {
+                "value": "footprints",
+                "label": "Footprints"
+              },
+              {
+                "value": "sun",
+                "label": "Sun"
+              },
+              {
+                "value": "sprout",
+                "label": "Sprout"
+              },
+              {
+                "value": "gem",
+                "label": "Gem"
+              },
+              {
+                "value": "sunrise",
+                "label": "Sunrise"
+              },
+              {
+                "value": "leaf",
+                "label": "Leaf"
+              },
+              {
+                "value": "lightbulb",
+                "label": "Lightbulb"
+              },
+              {
+                "value": "book-open",
+                "label": "Book open"
+              },
+              {
+                "value": "shield-check",
+                "label": "Shield check"
+              },
+              {
+                "value": "sparkles",
+                "label": "Sparkles"
+              },
+              {
+                "value": "handshake",
+                "label": "Handshake"
+              },
+              {
+                "value": "mail-check",
+                "label": "Mail check"
+              },
+              {
+                "value": "calendar-check",
+                "label": "Calendar check"
+              },
+              {
+                "value": "mail",
+                "label": "Mail"
+              },
+              {
+                "value": "message-circle",
+                "label": "Message circle"
+              },
+              {
+                "value": "pen-line",
+                "label": "Pen line"
+              },
+              {
+                "value": "megaphone",
+                "label": "Megaphone"
+              },
+              {
+                "value": "newspaper",
+                "label": "Newspaper"
+              },
+              {
+                "value": "users",
+                "label": "Users"
+              },
+              {
+                "value": "chart-column",
+                "label": "Chart column"
+              },
+              {
+                "value": "pen-tool",
+                "label": "Pen tool"
+              }
+            ],
+            "default": ""
+          },
+          {
+            "name": "title",
+            "type": "text",
+            "label": "Heading",
+            "max": 80,
+            "required": true
+          },
+          {
+            "name": "text",
+            "type": "textarea",
+            "label": "Short description",
+            "max": 300
+          },
+          {
+            "name": "email",
+            "type": "select",
+            "label": "Email address",
+            "choices": [
+              {
+                "value": "none",
+                "label": "None"
+              },
+              {
+                "value": "general",
+                "label": "Contact email (Settings)"
+              },
+              {
+                "value": "partnerships",
+                "label": "Partnerships email (Settings)"
+              }
+            ],
+            "default": "general"
+          },
+          {
+            "name": "cta_label",
+            "type": "text",
+            "label": "Action label",
+            "max": 60
+          },
+          {
+            "name": "cta_url",
+            "type": "link",
+            "label": "Action link"
+          }
+        ]
+      },
+      {
+        "name": "fallback",
+        "type": "text",
+        "label": "When no address is set",
+        "max": 200,
+        "default": "Contact details will be published here soon."
+      }
+    ],
+    "design": [
+      {
+        "name": "background",
+        "label": "Background",
+        "choices": [
+          {
+            "value": "ivory",
+            "label": "Ivory"
+          },
+          {
+            "value": "cream",
+            "label": "Cream"
+          },
+          {
+            "value": "beige",
+            "label": "Warm beige"
+          },
+          {
+            "value": "sage",
+            "label": "Soft sage"
+          },
+          {
+            "value": "sage_dark",
+            "label": "Deep sage"
+          },
+          {
+            "value": "charcoal",
+            "label": "Charcoal"
+          }
+        ]
+      },
+      {
+        "name": "spacing",
+        "label": "Section spacing",
+        "choices": [
+          {
+            "value": "sm",
+            "label": "Compact"
+          },
+          {
+            "value": "md",
+            "label": "Comfortable"
+          },
+          {
+            "value": "lg",
+            "label": "Spacious"
+          }
+        ]
+      },
+      {
+        "name": "card_style",
+        "label": "Card style",
+        "choices": [
+          {
+            "value": "soft",
+            "label": "Soft shadow"
+          },
+          {
+            "value": "outline",
+            "label": "Outline"
+          },
+          {
+            "value": "flat",
+            "label": "Flat"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "variant": "cards_3",
+      "content": {
+        "eyebrow": "",
+        "heading": "",
+        "intro": "",
+        "items": [
+          {
+            "icon": "message-circle",
+            "title": "General inquiries",
+            "text": "Questions, feedback or support.",
+            "email": "general",
+            "cta_label": "",
+            "cta_url": ""
+          }
+        ],
+        "fallback": "Contact details will be published here soon."
+      },
+      "design": {
+        "background": "ivory",
+        "spacing": "md",
+        "card_style": "soft"
+      },
+      "visibility": {
+        "devices": "all",
+        "starts_at": null,
+        "ends_at": null
+      }
+    }
+  },
+  {
+    "type": "audience_metrics",
+    "label": "Verified audience figures",
+    "category": "Partnerships",
+    "description": "Audience figures from Partnerships › Audience metrics: only measurements marked verified and public, each shown with its date and source. The section stays hidden until there is at least one.",
+    "reusable_only": false,
+    "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
+    "variants": [
+      {
+        "value": "cards",
+        "label": "Cards"
+      },
+      {
+        "value": "row",
+        "label": "Row"
+      }
+    ],
+    "fields": [
+      {
+        "name": "eyebrow",
+        "type": "text",
+        "label": "Small label above the heading",
+        "max": 80,
+        "help": "Optional, e.g. “From the journal”."
+      },
+      {
+        "name": "heading",
+        "type": "text",
+        "label": "Heading",
+        "max": 120
+      },
+      {
+        "name": "description",
+        "type": "textarea",
+        "label": "Description",
+        "max": 400
+      },
+      {
+        "name": "metric_group",
+        "type": "select",
+        "label": "Which figures",
+        "choices": [
+          {
+            "value": "all",
+            "label": "All verified figures"
+          },
+          {
+            "value": "social",
+            "label": "Social media followers"
+          },
+          {
+            "value": "website",
+            "label": "Website users and page views"
+          },
+          {
+            "value": "newsletter",
+            "label": "Newsletter"
+          }
+        ],
+        "default": "all"
+      },
+      {
+        "name": "count",
+        "type": "number",
+        "label": "Most figures to show",
+        "min": 1,
+        "max": 8,
+        "default": 4
+      }
+    ],
+    "design": [
+      {
+        "name": "background",
+        "label": "Background",
+        "choices": [
+          {
+            "value": "ivory",
+            "label": "Ivory"
+          },
+          {
+            "value": "cream",
+            "label": "Cream"
+          },
+          {
+            "value": "beige",
+            "label": "Warm beige"
+          },
+          {
+            "value": "sage",
+            "label": "Soft sage"
+          },
+          {
+            "value": "sage_dark",
+            "label": "Deep sage"
+          },
+          {
+            "value": "charcoal",
+            "label": "Charcoal"
+          }
+        ]
+      },
+      {
+        "name": "spacing",
+        "label": "Section spacing",
+        "choices": [
+          {
+            "value": "sm",
+            "label": "Compact"
+          },
+          {
+            "value": "md",
+            "label": "Comfortable"
+          },
+          {
+            "value": "lg",
+            "label": "Spacious"
+          }
+        ]
+      },
+      {
+        "name": "align",
+        "label": "Text alignment",
+        "choices": [
+          {
+            "value": "left",
+            "label": "Left"
+          },
+          {
+            "value": "center",
+            "label": "Centred"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "variant": "cards",
+      "content": {
+        "eyebrow": "",
+        "heading": "",
+        "description": "",
+        "metric_group": "all",
+        "count": 4
+      },
+      "design": {
+        "background": "cream",
+        "spacing": "md",
+        "align": "left"
+      },
+      "visibility": {
+        "devices": "all",
+        "starts_at": null,
+        "ends_at": null
+      }
+    }
+  },
+  {
+    "type": "notice_panel",
+    "label": "Notice",
+    "category": "Content",
+    "description": "A clearly styled notice, for example that the site is not a crisis service.",
+    "reusable_only": false,
+    "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
+    "variants": [
+      {
+        "value": "important",
+        "label": "Important (gold)"
+      },
+      {
+        "value": "calm",
+        "label": "Calm (sage)"
+      }
+    ],
+    "fields": [
+      {
+        "name": "heading",
+        "type": "text",
+        "label": "Heading",
+        "max": 120,
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "textarea",
+        "label": "Text",
+        "max": 1200,
+        "required": true,
+        "help": "Separate paragraphs with a blank line."
+      },
+      {
+        "name": "cta",
+        "type": "cta",
+        "label": "Button"
+      }
+    ],
+    "design": [
+      {
+        "name": "background",
+        "label": "Background",
+        "choices": [
+          {
+            "value": "ivory",
+            "label": "Ivory"
+          },
+          {
+            "value": "cream",
+            "label": "Cream"
+          },
+          {
+            "value": "beige",
+            "label": "Warm beige"
+          },
+          {
+            "value": "sage",
+            "label": "Soft sage"
+          },
+          {
+            "value": "sage_dark",
+            "label": "Deep sage"
+          },
+          {
+            "value": "charcoal",
+            "label": "Charcoal"
+          }
+        ]
+      },
+      {
+        "name": "spacing",
+        "label": "Section spacing",
+        "choices": [
+          {
+            "value": "sm",
+            "label": "Compact"
+          },
+          {
+            "value": "md",
+            "label": "Comfortable"
+          },
+          {
+            "value": "lg",
+            "label": "Spacious"
+          }
+        ]
+      },
+      {
+        "name": "width",
+        "label": "Content width",
+        "choices": [
+          {
+            "value": "narrow",
+            "label": "Narrow"
+          },
+          {
+            "value": "default",
+            "label": "Standard"
+          },
+          {
+            "value": "wide",
+            "label": "Wide"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "variant": "important",
+      "content": {
+        "heading": "Please note",
+        "body": "Write the notice here.",
+        "cta": {
+          "label": "",
+          "url": "",
+          "style": "",
+          "cta_id": null
+        }
+      },
+      "design": {
+        "background": "ivory",
+        "spacing": "sm",
+        "width": "default"
+      },
+      "visibility": {
+        "devices": "all",
+        "starts_at": null,
+        "ends_at": null
+      }
+    }
+  },
+  {
+    "type": "legal_document",
+    "label": "Legal document",
+    "category": "Content",
+    "description": "A policy or terms page: title, dates, an optional summary and notice, the document itself with an automatic table of contents built from its headings, and links to the other legal pages.",
+    "reusable_only": false,
+    "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
+    "variants": [
+      {
+        "value": "default",
+        "label": "Standard"
+      }
+    ],
+    "fields": [
+      {
+        "name": "eyebrow",
+        "type": "text",
+        "label": "Small label above the title",
+        "max": 80,
+        "default": "Legal"
+      },
+      {
+        "name": "heading",
+        "type": "text",
+        "label": "Document title",
+        "max": 120,
+        "help": "Leave empty to use the page title."
+      },
+      {
+        "name": "summary",
+        "type": "textarea",
+        "label": "Summary",
+        "max": 600,
+        "help": "Optional short introduction."
+      },
+      {
+        "name": "effective_date",
+        "type": "date",
+        "label": "Effective date",
+        "help": "Optional."
+      },
+      {
+        "name": "last_updated",
+        "type": "date",
+        "label": "Last updated",
+        "help": "Optional."
+      },
+      {
+        "name": "notice_title",
+        "type": "text",
+        "label": "Notice heading",
+        "max": 120
+      },
+      {
+        "name": "notice",
+        "type": "textarea",
+        "label": "Notice",
+        "max": 1000,
+        "help": "Optional note shown above the document, for example its review status."
+      },
+      {
+        "name": "body",
+        "type": "rich",
+        "label": "Document",
+        "required": true,
+        "help": "Start each section with a heading: headings build the table of contents. Write **bold** or *italic* for emphasis and [label](/path) for links."
+      },
+      {
+        "name": "show_toc",
+        "type": "boolean",
+        "label": "Show the table of contents",
+        "default": true
+      },
+      {
+        "name": "show_related",
+        "type": "boolean",
+        "label": "Show links to the other legal pages",
+        "default": true
+      },
+      {
+        "name": "review_status",
+        "type": "select",
+        "label": "Review status",
+        "choices": [
+          {
+            "value": "pending_review",
+            "label": "Pending legal review (draft)"
+          },
+          {
+            "value": "approved",
+            "label": "Approved"
+          }
+        ],
+        "default": "pending_review",
+        "help": "While pending, the page says “Draft — pending legal review”, shows no effective date and is hidden from search engines and the sitemap. Mark it approved only after legal review: it then needs an effective date and no draft notice or “Decision pending” notes."
+      }
+    ],
+    "design": [],
+    "defaults": {
+      "variant": "default",
+      "content": {
+        "eyebrow": "Legal",
+        "heading": "",
+        "summary": "",
+        "effective_date": "",
+        "last_updated": "",
+        "notice_title": "",
+        "notice": "",
+        "body": [
+          {
+            "type": "heading",
+            "text": "1. First section",
+            "level": 2
+          },
+          {
+            "type": "paragraph",
+            "text": "Write the document here."
+          }
+        ],
+        "show_toc": true,
+        "show_related": true,
+        "review_status": "pending_review"
+      },
+      "design": {},
+      "visibility": {
+        "devices": "all",
+        "starts_at": null,
+        "ends_at": null
+      }
+    }
+  },
+  {
     "type": "page_header",
     "label": "Page header",
     "category": "Introductions",
     "description": "The title area at the top of a page, with breadcrumbs for sub-pages.",
     "reusable_only": false,
     "single_use": true,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "default",
@@ -4967,6 +6099,8 @@
     "description": "Several shared sections shown together, in order.",
     "reusable_only": true,
     "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
     "variants": [
       {
         "value": "default",

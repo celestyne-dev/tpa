@@ -6,6 +6,7 @@ environment (loaded from backend/.env by python-dotenv in wsgi.py).
 
 from __future__ import annotations
 
+import base64
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -45,6 +46,11 @@ def normalise_database_url(url: str | None) -> str | None:
     if url.startswith("postgresql://"):
         url = "postgresql+psycopg://" + url[len("postgresql://") :]
     return url
+
+
+def privacy_statistics_mode(value: str | None) -> str:
+    """ "objection" or "consent" (PRIVACY_STATISTICS_MODE); anything else is "consent"."""
+    return "objection" if (value or "").strip().lower() == "objection" else "consent"
 
 
 class BaseConfig:
@@ -187,8 +193,16 @@ class BaseConfig:
     # Written by deploy/backup/tpa-backup.sh after every run (read-only for the app).
     BACKUP_STATUS_FILE = os.environ.get("BACKUP_STATUS_FILE", "")
     BACKUP_MAX_AGE_HOURS = _int("BACKUP_MAX_AGE_HOURS", 36)
+    # Download links (app/services/commerce/downloads.py). A link is short-lived and can
+    # start the download from the first byte DOWNLOAD_LINK_MAX_USES times; requests that
+    # resume or split a download (HTTP Range from a later byte) are capped separately.
     DOWNLOAD_LINK_TTL_SECONDS = _int("DOWNLOAD_LINK_TTL_SECONDS", 300)
     DOWNLOAD_LINK_MAX_USES = _int("DOWNLOAD_LINK_MAX_USES", 5)
+    DOWNLOAD_LINK_MAX_RANGE_REQUESTS = _int("DOWNLOAD_LINK_MAX_RANGE_REQUESTS", 50)
+    # A purchase's download allowance is used when a file is first delivered, not when a
+    # link is created. Further deliveries of the same file version within this many
+    # minutes (retries, failed or interrupted downloads, new links) do not use it again.
+    DOWNLOAD_RETRY_WINDOW_MINUTES = _int("DOWNLOAD_RETRY_WINDOW_MINUTES", 60)
     RATELIMIT_DOWNLOADS = os.environ.get("RATELIMIT_DOWNLOADS", "30 per minute;300 per day")
     MAX_CONTENT_LENGTH = (
         (max(_int("MEDIA_MAX_UPLOAD_MB", 20), _int("PRODUCT_FILE_MAX_MB", 300)) + 1) * 1024 * 1024
@@ -211,6 +225,10 @@ class BaseConfig:
     # How long the buyer's browser can open a guest order with its order token, and how long
     # after payment it can download from the order page (after that: the emailed link).
     GUEST_ORDER_ACCESS_HOURS = _int("GUEST_ORDER_ACCESS_HOURS", 168)
+    # The currencies the shop may charge in (Batch 16). TPA's Paystack account takes KES
+    # only, so prices, orders and charges are in KES; US dollar amounts on the site are
+    # display-only estimates (Settings › Shop) and are never sent to Paystack.
+    CHARGE_CURRENCIES = ("KES",)
     GUEST_ORDER_DOWNLOAD_HOURS = _int("GUEST_ORDER_DOWNLOAD_HOURS", 24)
     RATELIMIT_GUEST_ACCESS = os.environ.get("RATELIMIT_GUEST_ACCESS", "3 per minute;10 per hour")
 
@@ -235,6 +253,12 @@ class BaseConfig:
     # Days a member keeps access after an unpaid renewal date (counted from the end of the
     # paid period, never from "now"), while Paystack retries the charge. 0-14.
     MEMBERSHIP_GRACE_DAYS = max(0, min(14, int(os.environ.get("MEMBERSHIP_GRACE_DAYS", "3"))))
+    # Batch 17: how long after the first payment Paystack may take to create the
+    # subscription (subscription.create webhook) before automatic renewal is treated as
+    # not set up and the membership is set to end with its paid period.
+    MEMBERSHIP_LINK_TIMEOUT_HOURS = max(
+        1, min(168, int(os.environ.get("MEMBERSHIP_LINK_TIMEOUT_HOURS", "24")))
+    )
 
     # ---- Newsletter & email marketing (The Positive Reset) ----
     # Delivery backend for newsletter mail: none | console (development) | memory (tests) |
@@ -270,9 +294,17 @@ class BaseConfig:
     # stored (a daily-rotating salted hash estimates daily visitors).
     ANALYTICS_TRACKING = os.environ.get("ANALYTICS_TRACKING", "enabled").strip().lower()
     ANALYTICS_RESPECT_DNT = _bool("ANALYTICS_RESPECT_DNT", True)
+    # The visitor's choice about usage statistics (Batch 13, Cookie settings):
+    # "consent" (default): counted only after the visitor accepts in the cookie notice;
+    # "objection": counted unless the visitor switches it off in Cookie settings (or sends
+    #   Do Not Track / Global Privacy Control); no notice. Use only after legal advice.
+    # Any other value is treated as "consent", the stricter of the two.
+    PRIVACY_STATISTICS_MODE = privacy_statistics_mode(
+        os.environ.get("PRIVACY_STATISTICS_MODE", "consent")
+    )
     ANALYTICS_RAW_RETENTION_DAYS = max(7, min(400, _int("ANALYTICS_RAW_RETENTION_DAYS", 90)))
     ANALYTICS_AGGREGATE_RETENTION_DAYS = max(
-        30, min(3650, _int("ANALYTICS_AGGREGATE_RETENTION_DAYS", 760))
+        30, min(3650, _int("ANALYTICS_AGGREGATE_RETENTION_DAYS", 365))
     )
     RATELIMIT_ANALYTICS_COLLECT = os.environ.get(
         "RATELIMIT_ANALYTICS_COLLECT", "60 per minute;1000 per hour"
@@ -284,6 +316,33 @@ class BaseConfig:
     RATELIMIT_PARTNERSHIP_INQUIRY = os.environ.get(
         "RATELIMIT_PARTNERSHIP_INQUIRY", "5 per minute;20 per hour"
     )
+
+    # ---- Social publishing: Pinterest and Instagram (see docs/social-publishing.md) ----
+    # Fernet key(s) that encrypt connected-account tokens at rest. Comma-separated: the first
+    # encrypts, all decrypt (key rotation). Without it the integrations show a setup state.
+    SOCIAL_TOKEN_ENCRYPTION_KEY = os.environ.get("SOCIAL_TOKEN_ENCRYPTION_KEY", "").strip()
+    PINTEREST_CLIENT_ID = os.environ.get("PINTEREST_CLIENT_ID", "").strip()
+    PINTEREST_CLIENT_SECRET = os.environ.get("PINTEREST_CLIENT_SECRET", "").strip()
+    # Empty: {ADMIN_BASE_URL}/admin/integrations/pinterest/callback (register it exactly).
+    PINTEREST_REDIRECT_URI = os.environ.get("PINTEREST_REDIRECT_URI", "").strip()
+    # https://api-sandbox.pinterest.com for Pinterest's sandbox (trial access).
+    PINTEREST_API_BASE = os.environ.get("PINTEREST_API_BASE", "https://api.pinterest.com").rstrip(
+        "/"
+    )
+    INSTAGRAM_CLIENT_ID = os.environ.get("INSTAGRAM_CLIENT_ID", "").strip()
+    INSTAGRAM_CLIENT_SECRET = os.environ.get("INSTAGRAM_CLIENT_SECRET", "").strip()
+    # Empty: {ADMIN_BASE_URL}/admin/integrations/instagram/callback (register it exactly).
+    INSTAGRAM_REDIRECT_URI = os.environ.get("INSTAGRAM_REDIRECT_URI", "").strip()
+    # Unified Login (Facebook Login for Business) configuration id from the Meta app.
+    INSTAGRAM_CONFIG_ID = os.environ.get("INSTAGRAM_CONFIG_ID", "").strip()
+    # Optional: the Instagram account id or username to use if Meta grants several.
+    INSTAGRAM_ACCOUNT_ID = os.environ.get("INSTAGRAM_ACCOUNT_ID", "").strip()
+    # Optional: send override_default_response_type=true on the sign-in address.
+    INSTAGRAM_OVERRIDE_RESPONSE_TYPE = _bool("INSTAGRAM_OVERRIDE_RESPONSE_TYPE", False)
+    INSTAGRAM_GRAPH_VERSION = os.environ.get("INSTAGRAM_GRAPH_VERSION", "v27.0").strip()
+    SOCIAL_HTTP_TIMEOUT = _int("SOCIAL_HTTP_TIMEOUT", 20)
+    # Largest image imported from Instagram (bytes).
+    SOCIAL_IMPORT_MAX_BYTES = _int("SOCIAL_IMPORT_MAX_BYTES", 15 * 1024 * 1024)
 
     # ---- SEO / redirects ----
     # Public website origin (matches VITE_SITE_URL); used for canonical checks and sitemaps.
@@ -357,6 +416,23 @@ class TestingConfig(BaseConfig):
     MEDIA_ROOT = str(INSTANCE_DIR / "test-media")  # tests override with a temp dir
     PRODUCT_FILES_ROOT = str(INSTANCE_DIR / "test-product-files")  # overridden in tests
     PAYSTACK_SECRET_KEY = ""
+    # A fixed test key (never a real one); the external APIs are mocked in tests.
+    SOCIAL_TOKEN_ENCRYPTION_KEY = base64.urlsafe_b64encode(
+        b"tests-only-not-a-real-key-000000"
+    ).decode()
+    PINTEREST_CLIENT_ID = "test-pinterest-app"
+    PINTEREST_CLIENT_SECRET = "test-pinterest-secret"
+    PINTEREST_REDIRECT_URI = ""
+    PINTEREST_API_BASE = "https://api.pinterest.com"
+    INSTAGRAM_CLIENT_ID = "test-instagram-app"
+    INSTAGRAM_CLIENT_SECRET = "test-instagram-secret"
+    INSTAGRAM_REDIRECT_URI = ""
+    INSTAGRAM_CONFIG_ID = "test-config-id"
+    INSTAGRAM_ACCOUNT_ID = ""
+    INSTAGRAM_OVERRIDE_RESPONSE_TYPE = False
+    # The older test suite prices and pays in USD as well as KES; the KES-only policy that
+    # production uses is tested in tests/test_kes_pricing_and_guest_checkout.py.
+    CHARGE_CURRENCIES = ("USD", "KES")
     PAYSTACK_PUBLIC_KEY = ""
     PAYSTACK_API_BASE = "https://api.paystack.co"
     PAYMENTS_LIVE_ALLOWED = False

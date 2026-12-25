@@ -1,19 +1,39 @@
 import { Menu, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useDispatch } from "react-redux";
 import { useLocation } from "react-router";
 import { ButtonLink } from "@/components/ui/Button";
 import { useHeaderCta } from "@/hooks/useHeaderCta";
 import { useNavigation } from "@/hooks/useNavigation";
 import { MobileAccountLinks } from "./MobileAccountLinks";
+import { fetchTopics } from "@/store/slices/topicsSlice";
 import { NavItem } from "./NavItem";
+
+/**
+ * In the long, fully expanded mobile list a link repeated in several groups (each topic
+ * group's "All articles") is shown once, in the first group that has it.
+ */
+export function withoutRepeats(items) {
+  const seen = new Set();
+  return items.map((item) => {
+    if (!item.children) return item;
+    const children = item.children.filter((child) => {
+      const key = `${child.href}|${child.label}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return { ...item, children };
+  });
+}
 
 /** Accessible mobile navigation dialog: focus trap, Escape to close, focus restore, scroll lock. */
 export function MobileNav() {
   const [open, setOpen] = useState(false);
   const { mobile } = useNavigation();
   const cta = useHeaderCta();
-  const items = mobile.filter((item) => item.visibility !== "desktop");
+  const items = withoutRepeats(mobile.filter((item) => item.visibility !== "desktop"));
   const { pathname } = useLocation();
   const panelId = useId();
   const triggerRef = useRef(null);
@@ -30,6 +50,13 @@ export function MobileNav() {
     setLastPath(pathname);
     if (open) setOpen(false);
   }
+
+  const dispatch = useDispatch();
+  const hasTopicGroup = items.some((item) => item.topicGroup);
+  useEffect(() => {
+    // The menu lists every published topic under "Topics": load them when it opens.
+    if (open && hasTopicGroup) dispatch(fetchTopics());
+  }, [open, hasTopicGroup, dispatch]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -58,7 +85,7 @@ export function MobileNav() {
       }
     };
     const onResize = () => {
-      if (window.matchMedia?.("(min-width: 1024px)").matches) setOpen(false);
+      if (window.matchMedia?.("(min-width: 1280px)").matches) setOpen(false);
     };
 
     document.addEventListener("keydown", onKeyDown);
@@ -71,7 +98,7 @@ export function MobileNav() {
   }, [open, close]);
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         ref={triggerRef}
         type="button"

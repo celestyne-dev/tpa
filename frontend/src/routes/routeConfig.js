@@ -1,11 +1,13 @@
 import { matchRoutes } from "react-router";
-import { legacyAuthRoutes, routes } from "@/config/navigation";
+import { legacyAuthRoutes, policyPages, routes } from "@/config/navigation";
 import {
   ARTICLE_LIST_QUERY,
   FEATURED_QUERY,
   LATEST_QUERY,
+  QUOTES_FEATURED_QUERY,
   articleListQuery,
   pageParam,
+  quoteListQuery,
   topicArticlesQuery,
 } from "@/data/queries";
 import { AboutPage } from "@/pages/AboutPage";
@@ -14,6 +16,7 @@ import { AffiliateDisclosurePage } from "@/pages/AffiliateDisclosurePage";
 import { ArticleDetailPage } from "@/pages/ArticleDetailPage";
 import { ArticlesPage } from "@/pages/ArticlesPage";
 import { AuthorPage } from "@/pages/AuthorPage";
+import { AuthorsPage } from "@/pages/AuthorsPage";
 import { ContactPage } from "@/pages/ContactPage";
 import { CourseDetailPage } from "@/pages/CourseDetailPage";
 import { CoursesPage } from "@/pages/CoursesPage";
@@ -23,23 +26,28 @@ import { HomePage } from "@/pages/HomePage";
 import { NewsletterPage } from "@/pages/NewsletterPage";
 import { CmsRoute } from "@/pages/CmsPage";
 import { PartnerPage } from "@/pages/PartnerPage";
+import { policyPage } from "@/pages/policyPages";
 import { PrivacyPolicyPage } from "@/pages/PrivacyPolicyPage";
 import { CollectionPage } from "@/pages/CollectionPage";
 import { ProductPage } from "@/pages/ProductPage";
+import { QuoteCollectionPage } from "@/pages/QuoteCollectionPage";
+import { QuotesPage } from "@/pages/QuotesPage";
 import { ResourceLibraryPage } from "@/pages/ResourceLibraryPage";
 import { SearchPage } from "@/pages/SearchPage";
 import { ShopPage } from "@/pages/ShopPage";
 import { TermsPage } from "@/pages/TermsPage";
 import { TopicPage } from "@/pages/TopicPage";
+import { TopicsPage } from "@/pages/TopicsPage";
 import { withCmsOverride } from "@/routes/cmsOverride";
 import { LegacyAuthRedirect } from "@/routes/LegacyAuthRedirect";
 import * as commerce from "@/routes/commerceRoutes";
 import { fetchArticle, fetchArticles } from "@/store/slices/articlesSlice";
-import { fetchAuthor } from "@/store/slices/authorsSlice";
+import { fetchAuthor, fetchAuthors } from "@/store/slices/authorsSlice";
 import { fetchCourse, fetchCourses } from "@/store/slices/coursesSlice";
 import { fetchMediaKit } from "@/store/slices/mediaKitSlice";
 import { fetchMemberships } from "@/store/slices/membershipsSlice";
 import { fetchPage } from "@/store/slices/pagesSlice";
+import { fetchQuoteCollection, fetchQuoteCollections } from "@/store/slices/quotesSlice";
 import { fetchCollection, fetchProduct, fetchProducts } from "@/store/slices/productsSlice";
 import { fetchSite } from "@/store/slices/siteSlice";
 import { fetchTopic, fetchTopics } from "@/store/slices/topicsSlice";
@@ -76,6 +84,38 @@ export const routeTable = [
     Component: ArticleDetailPage,
     load: ({ slug }) => [fetchArticle({ slug })],
   },
+  // Quote collections (Admin › Quotes). A CMS page published at /quotes replaces the
+  // built-in landing page; a path under /quotes that isn't a collection falls back to a
+  // CMS page there (or a 404).
+  {
+    path: routes.quotes,
+    Component: withCmsOverride(QuotesPage, routes.quotes),
+    load: () => [
+      fetchPage({ path: routes.quotes }),
+      fetchQuoteCollections(QUOTES_FEATURED_QUERY),
+      fetchQuoteCollections(quoteListQuery(1)),
+      fetchArticles(LATEST_QUERY),
+    ],
+  },
+  {
+    path: "/quotes/page/:page",
+    Component: QuotesPage,
+    load: ({ page }) => [
+      fetchQuoteCollections(QUOTES_FEATURED_QUERY),
+      fetchQuoteCollections(quoteListQuery(pageParam(page) ?? 1)),
+      fetchArticles(LATEST_QUERY),
+    ],
+  },
+  {
+    path: "/quotes/:slug",
+    Component: QuoteCollectionPage,
+    load: ({ slug }, pathname) => [
+      fetchQuoteCollection({ slug }),
+      fetchPage({ path: normalisePath(pathname) }),
+    ],
+  },
+  // All topics, grouped as in the header menu (/topics#mindset, …).
+  { path: routes.topics, Component: TopicsPage, load: () => [fetchTopics()] },
   {
     path: "/topics/:slug",
     Component: TopicPage,
@@ -94,6 +134,7 @@ export const routeTable = [
       fetchArticles(topicArticlesQuery(slug, pageParam(page) ?? 1)),
     ],
   },
+  { path: routes.authors, Component: AuthorsPage, load: () => [fetchAuthors()] },
   {
     path: "/authors/:slug",
     Component: AuthorPage,
@@ -160,7 +201,13 @@ export const routeTable = [
   {
     path: routes.freeResources,
     Component: withCmsOverride(FreeResourcesPage, routes.freeResources),
-    load: () => [fetchArticles(LATEST_QUERY), fetchPage({ path: routes.freeResources })],
+    // Products too, so the published free titles and their links are in the prerendered
+    // HTML (the public API lists published products only; the page shows free ones).
+    load: () => [
+      fetchArticles(LATEST_QUERY),
+      fetchProducts(),
+      fetchPage({ path: routes.freeResources }),
+    ],
   },
   ...[
     [routes.newsletter, NewsletterPage],
@@ -169,6 +216,7 @@ export const routeTable = [
     [routes.privacy, PrivacyPolicyPage],
     [routes.terms, TermsPage],
     [routes.affiliate, AffiliateDisclosurePage],
+    ...policyPages.map((p) => [p.path, policyPage(p.key)]),
   ].map(([path, Page]) => ({
     path,
     Component: withCmsOverride(Page, path),
@@ -183,7 +231,7 @@ export const routeTable = [
   {
     path: routes.about,
     Component: withCmsOverride(AboutPage, routes.about),
-    load: () => [fetchTopics(), fetchPage({ path: routes.about })],
+    load: () => [fetchTopics(), fetchMediaKit(), fetchPage({ path: routes.about })],
   },
   {
     path: "*",

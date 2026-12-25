@@ -337,6 +337,7 @@ describe("site-wide settings", () => {
     await waitFor(() =>
       expect(adminApi.settings.save).toHaveBeenCalledWith({ "footer.copyright": "© {year} TPA" }, [
         "Footer",
+        "Privacy choices",
       ]),
     );
   });
@@ -385,5 +386,60 @@ describe("site-wide settings", () => {
         }),
       ),
     );
+  });
+
+  it("sets the optional banner label on the announcements page only", async () => {
+    const user = userEvent.setup();
+    const { adminApi } = renderApp("/admin/announcements", {
+      adminApi: createFakeAdminApi({ role: "marketing_manager" }),
+    });
+    const section = (await screen.findByRole("heading", { name: "Banner label" })).closest(
+      "section",
+    );
+    const field = await within(section).findByLabelText(/^Announcement label/);
+    expect(field).toHaveValue("");
+    await user.type(field, "What's new");
+    await user.click(within(section).getByRole("button", { name: "Save and publish" }));
+    await waitFor(() =>
+      expect(adminApi.settings.save).toHaveBeenCalledWith({ "announcements.label": "What's new" }, [
+        "Announcements",
+      ]),
+    );
+  });
+});
+
+describe("article sidebar builder", () => {
+  it("edits the sidebar with only compact sidebar sections and no SEO tab", async () => {
+    const user = userEvent.setup();
+    renderApp("/admin/article-sidebar");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Article sidebar" }),
+    ).toBeInTheDocument();
+    await screen.findByRole("list", { name: "Page sections" });
+    expect(screen.queryByRole("tab", { name: "SEO" })).toBeNull();
+    expect(screen.getByRole("tab", { name: /Sections/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add section" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a section" });
+    for (const name of [/Related articles/, /Newsletter signup/, /Sponsored banner/])
+      expect(within(dialog).getByRole("button", { name })).toBeInTheDocument();
+    for (const name of [/Hero banner/, /^FAQ/, /Image and text/])
+      expect(within(dialog).queryByRole("button", { name })).toBeNull();
+  });
+
+  it("is listed in the website tools for people who can edit the homepage", async () => {
+    renderApp("/admin");
+    const nav = await screen.findByRole("navigation", { name: /admin/i });
+    expect(within(nav).getByRole("link", { name: "Article sidebar" })).toHaveAttribute(
+      "href",
+      "/admin/article-sidebar",
+    );
+  });
+
+  it("keeps the sidebar-only section off ordinary pages", async () => {
+    const user = userEvent.setup();
+    await openHomepage();
+    await user.click(screen.getByRole("button", { name: "Add section" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a section" });
+    expect(within(dialog).queryByRole("button", { name: /Related articles/ })).toBeNull();
   });
 });

@@ -516,3 +516,41 @@ def test_public_article_api_serves_responsive_images(seeded, as_role, client):
     blocks = [b for b in data["body"] if b["type"] == "image"]
     assert len(blocks) == 1 and blocks[0]["image"]["srcset"]
     assert data["seo"]["og_image"]["width"] == 1200 and data["seo"]["og_image"]["height"] == 630
+
+
+# ---- Pillow GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940 (no patched release yet) ----------------
+
+
+def _int32_min_tiff() -> bytes:
+    """The advisory's trigger: a mode "I" TIFF whose pixels hold INT32_MIN."""
+    image = Image.new("I", (4, 4), -(2**31))
+    buffer = io.BytesIO()
+    image.save(buffer, format="TIFF")
+    return buffer.getvalue()
+
+
+def test_int32_min_tiff_is_refused_before_its_pixels_are_decoded(monkeypatch):
+    """TIFF is not an accepted upload format: the file is refused from its header alone."""
+    loaded = []
+    original_load = Image.Image.load
+
+    def tracking_load(self):
+        loaded.append(self.format)
+        return original_load(self)
+
+    monkeypatch.setattr(Image.Image, "load", tracking_load)
+    with pytest.raises(processing.ImageRejected, match="TIFF images are not supported"):
+        processing.open_validated(_int32_min_tiff(), **LIMITS)
+    assert "TIFF" not in loaded
+
+
+def test_application_code_never_uses_pillow_imagemath():
+    """The vulnerable code is ImageMath's integer divide/modulo. Keep it out of the app
+    until a fixed Pillow is released (then this guard can stay as documentation)."""
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    users = [
+        str(path.relative_to(app_dir))
+        for path in app_dir.rglob("*.py")
+        if "ImageMath" in path.read_text(encoding="utf-8")
+    ]
+    assert users == []

@@ -15,6 +15,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn, formatDateTime } from "@/utils/format";
 import { useAdminApi } from "../../adminApiContext";
+import { useAutosave } from "../../hooks/useAutosave";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { AdminPageHeader } from "../AdminPageHeader";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -137,6 +138,18 @@ function MoreActions({ actions }) {
   );
 }
 
+// The Positive Reset is a daily newsletter. Older layouts saved "Weekly newsletter" and
+// "each week" in the section's own copy; the editor points it out instead of rewriting it.
+const WEEKLY_COPY = /\b(weekly|each week|every week|once a week)\b/i;
+
+function weeklyNewsletterCopy(section) {
+  if (section.section_type !== "newsletter_cta") return false;
+  const c = section.content ?? {};
+  return [c.eyebrow, c.heading, c.description].some(
+    (v) => typeof v === "string" && WEEKLY_COPY.test(v),
+  );
+}
+
 function SectionEditor({ type, section, onChange, errors, disabled }) {
   const { shared } = useBuilderLookups();
   if (!type) return <p className="text-muted">This section type is no longer available.</p>;
@@ -189,6 +202,12 @@ function SectionEditor({ type, section, onChange, errors, disabled }) {
         />
         <p className="pb-2 text-sm text-muted">{type.label}</p>
       </div>
+      {weeklyNewsletterCopy(section) && (
+        <p role="note" className="rounded-lg bg-gold-100 p-3 text-sm text-charcoal">
+          This section&apos;s wording describes a weekly newsletter, but The Positive Reset is a
+          daily newsletter. Update the Small label and Description below if they should say daily.
+        </p>
+      )}
       <SectionFields
         type={type}
         section={section}
@@ -225,7 +244,7 @@ function SectionEditor({ type, section, onChange, errors, disabled }) {
   );
 }
 
-function Builder({ load, isHome }) {
+function Builder({ load, isHome, isSidebar = false }) {
   const api = useAdminApi();
   const notify = useNotify();
   const navigate = useNavigate();
@@ -261,8 +280,10 @@ function Builder({ load, isHome }) {
     [typeMap],
   );
 
+  const [autosavePaused, setAutosavePaused] = useState(false);
   const apply = useCallback((data) => {
     const next = toDraft(data);
+    setAutosavePaused(false);
     setDetail(data);
     setDraft(next);
     setBase(next);
@@ -292,6 +313,41 @@ function Builder({ load, isHome }) {
 
   const dirty = Boolean(draft && base && !sameDraft(draft, base));
   useUnsavedChanges(dirty);
+
+  // Autosave: a few seconds after the last edit the draft is saved (never published). The
+  // response doesn't replace what is being edited; it only moves the saved baseline, the
+  // lock version and the ids of newly added sections forward. After an edit conflict it
+  // pauses until the page is reloaded.
+  const autosave = useAutosave({
+    enabled: Boolean(detail?.capabilities?.edit) && !busy && !autosavePaused,
+    dirty,
+    payload: draft,
+    lockVersion: detail?.lock_version,
+    delay: 8000,
+    save: (body, version) =>
+      api.pages.saveDraft(detail.id, { lock_version: version, ...toPayload(body) }),
+    onSaved: (res, sent) => {
+      const ids = Object.fromEntries(toDraft(res.data).sections.map((s) => [s.key, s.id]));
+      const withIds = (d) => ({
+        ...d,
+        sections: d.sections.map((s) => (s.id || !ids[s.key] ? s : { ...s, id: ids[s.key] })),
+      });
+      setDetail(res.data);
+      setBase(withIds(sent));
+      setDraft((current) => (current ? withIds(current) : current));
+    },
+  });
+  // An autosave conflict shows the same dialog as a manual one; closing it keeps autosave
+  // paused until the page is reloaded, so it doesn't keep retrying over their changes.
+  const shownConflict = conflict ?? autosave.conflict;
+  const closeConflict = () => {
+    setConflict(null);
+    if (autosave.conflict) {
+      setAutosavePaused(true);
+      autosave.clearConflict();
+    }
+  };
+  const autosaving = autosave.status === "saving";
 
   if (loadError) return <ErrorState title="We couldn't load this page" onRetry={reload} />;
   if (!detail || !draft) return <Skeleton className="h-96 w-full" />;
@@ -436,7 +492,11 @@ function Builder({ load, isHome }) {
     }
   };
 
-  const title = isHome ? "Homepage" : detail.title;
+  const title = isHome ? "Homepage" : isSidebar ? "Article sidebar" : detail.title;
+  // The article sidebar holds only the compact sidebar sections and has no SEO of its own;
+  // sidebar-only sections never go on ordinary pages.
+  const addableTypes = types.filter((t) => (isSidebar ? t.sidebar : !t.sidebar_only));
+  const tabs = isSidebar ? TABS.filter(([key]) => key !== "seo") : TABS;
   return (
     <>
       <AdminPageHeader
@@ -444,18 +504,36 @@ function Builder({ load, isHome }) {
         description={
           isHome
             ? "Edit, reorder and preview the homepage sections. Changes stay private until you publish."
-            : `${detail.path ?? ""} · ${detail.template_label}`
+            : isSidebar
+              ? "The sections shown beside every article (below the article on phones and tablets). Reorder, hide, rename and size them; empty sections are left out. Changes stay private until you publish."
+              : `${detail.path ?? ""} · ${detail.template_label}`
         }
         breadcrumbs={
           isHome
             ? [{ label: "Homepage" }]
-            : [{ label: "Pages", to: "/admin/pages" }, { label: detail.title }]
+            : isSidebar
+              ? [{ label: "Article sidebar" }]
+              : [{ label: "Pages", to: "/admin/pages" }, { label: detail.title }]
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {dirty && <span className="text-sm text-gold-700">Unsaved changes</span>}
+            <span aria-live="polite" className="text-sm text-gold-700">
+              {autosaving
+                ? "Saving draft…"
+                : autosave.status === "error" || autosave.status === "offline"
+                  ? "Autosave failed — retrying"
+                  : dirty
+                    ? "Unsaved changes"
+                    : autosave.lastSavedAt
+                      ? "Draft saved automatically"
+                      : ""}
+            </span>
             {can.edit && (
-              <Button variant="outline" onClick={() => saveDraft()} disabled={busy || !dirty}>
+              <Button
+                variant="outline"
+                onClick={() => saveDraft()}
+                disabled={busy || autosaving || !dirty}
+              >
                 <Save aria-hidden />
                 Save draft
               </Button>
@@ -465,7 +543,7 @@ function Builder({ load, isHome }) {
               Preview
             </Button>
             {can.publish && (
-              <Button onClick={() => setConfirm("publish")} disabled={busy}>
+              <Button onClick={() => setConfirm("publish")} disabled={busy || autosaving}>
                 <Rocket aria-hidden />
                 Publish
               </Button>
@@ -539,7 +617,7 @@ function Builder({ load, isHome }) {
           aria-label="Page editor"
           className="flex flex-wrap gap-1 border-b border-charcoal/10"
         >
-          {TABS.map(([key, label]) => (
+          {tabs.map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -673,7 +751,7 @@ function Builder({ load, isHome }) {
 
       <AddSectionDialog
         open={addOpen}
-        types={types}
+        types={addableTypes}
         existing={sections}
         onClose={() => setAddOpen(false)}
         onAddType={(type) => {
@@ -694,7 +772,13 @@ function Builder({ load, isHome }) {
       />
       <ConfirmDialog
         open={confirm === "publish"}
-        title={isHome ? "Publish the homepage?" : `Publish “${detail.title}”?`}
+        title={
+          isHome
+            ? "Publish the homepage?"
+            : isSidebar
+              ? "Publish the article sidebar?"
+              : `Publish “${detail.title}”?`
+        }
         message={`${dirty ? "Your changes are saved first. " : ""}The live website updates after the queued rebuild finishes (usually within a minute or two). Earlier versions stay in History.`}
         confirmLabel="Publish"
         busy={busy}
@@ -716,7 +800,7 @@ function Builder({ load, isHome }) {
       <ConfirmDialog
         open={confirm === "editorial"}
         title="Load the editorial layout into the draft?"
-        message="The draft's sections are replaced with the editorial layout: featured stories, latest articles, topics, Editor's Picks, popular articles, the newsletter, free resources, articles by topic and About. Nothing is published, and the page's title and SEO settings are kept. The current draft is saved in History first."
+        message="The draft's sections are replaced with the editorial layout: a short introduction, featured stories, topics, trending articles, the newsletter, latest articles, free resources, digital products, articles by topic and the community section. Nothing is published, and the page's title and SEO settings are kept. The current draft is saved in History first."
         confirmLabel="Load the layout"
         busy={busy}
         onConfirm={async () => {
@@ -808,17 +892,17 @@ function Builder({ load, isHome }) {
         />
       </Modal>
       <Modal
-        open={Boolean(conflict)}
+        open={Boolean(shownConflict)}
         title="Someone else changed this page"
-        onClose={() => setConflict(null)}
+        onClose={closeConflict}
         footer={
           <>
-            <Button variant="outline" onClick={() => setConflict(null)}>
+            <Button variant="outline" onClick={closeConflict}>
               Keep my edits for now
             </Button>
             <Button
               onClick={() => {
-                setConflict(null);
+                closeConflict();
                 reload();
               }}
             >
@@ -828,9 +912,11 @@ function Builder({ load, isHome }) {
         }
       >
         <p className="text-sm">
-          {conflict?.updated_by ? `${conflict.updated_by} saved` : "A newer version was saved"}
-          {conflict?.updated_at ? ` at ${formatDateTime(conflict.updated_at)}` : ""}. To avoid
-          overwriting their work, nothing was saved. Copy anything you need, then load their
+          {shownConflict?.updated_by
+            ? `${shownConflict.updated_by} saved`
+            : "A newer version was saved"}
+          {shownConflict?.updated_at ? ` at ${formatDateTime(shownConflict.updated_at)}` : ""}. To
+          avoid overwriting their work, nothing was saved. Copy anything you need, then load their
           version.
         </p>
       </Modal>

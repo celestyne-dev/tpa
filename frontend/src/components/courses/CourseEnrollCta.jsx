@@ -7,7 +7,8 @@ import { useShopApi } from "@/components/products/shopApiContext";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { routes } from "@/config/navigation";
 import { useAccountStatus } from "@/hooks/useAccountStatus";
-import { useCart } from "@/hooks/useShop";
+import { PurchasesClosed } from "@/components/products/PurchasesClosed";
+import { useCart, usePurchasesOpen } from "@/hooks/useShop";
 import { priceable } from "./courseFormat";
 
 /**
@@ -20,6 +21,7 @@ export function CourseEnrollCta({ course, currency }) {
   const shopApi = useShopApi();
   const navigate = useNavigate();
   const cart = useCart();
+  const purchasesOpen = usePurchasesOpen();
   const [learner, setLearner] = useState(null);
   const [action, setAction] = useState({ busy: false, error: "" });
   const here = routes.course(course.slug);
@@ -36,6 +38,16 @@ export function CourseEnrollCta({ course, currency }) {
     };
   }, [status, shopApi, course.slug]);
 
+  if (learner?.enrolled && learner.access === "active" && learner.can_open === false) {
+    return (
+      <p role="status" className="rounded-xl bg-sage-50 p-3 text-sm">
+        You're enrolled. Confirm your email address to open this course.{" "}
+        <Link to={routes.accountSettings} className="underline underline-offset-4">
+          Resend the confirmation email
+        </Link>
+      </p>
+    );
+  }
   if (learner?.enrolled && learner.access === "active") {
     return (
       <div className="space-y-3">
@@ -110,6 +122,7 @@ export function CourseEnrollCta({ course, currency }) {
   if (!course.purchasable || !course.product) {
     return <p className="text-sm text-muted">This course can't be bought right now.</p>;
   }
+  if (!purchasesOpen) return <PurchasesClosed />;
   const price = priceIn(priceable(course), currency);
   if (!price) {
     return (

@@ -33,6 +33,7 @@ const AnnouncementsPage = screen("AnnouncementsPage", "AnnouncementsPage");
 const BrandingPage = screen("BrandingPage", "BrandingPage");
 const FooterPage = screen("FooterPage", "FooterPage");
 const HomepageBuilderPage = screen("HomepageBuilderPage", "HomepageBuilderPage");
+const ArticleSidebarBuilderPage = screen("ArticleSidebarBuilderPage", "ArticleSidebarBuilderPage");
 const PagePreviewPage = screen("PagePreviewPage", "PagePreviewPage");
 const PreviewFramePage = screen("PreviewFramePage", "PreviewFramePage");
 const SharedSectionsPage = screen("SharedSectionsPage", "SharedSectionsPage");
@@ -68,6 +69,9 @@ const NewslettersPage = screen("newsletter/NewslettersPage", "NewslettersPage");
 const AffiliateLinksPage = screen("partnerships/AffiliatesPage", "AffiliateLinksPage");
 const AffiliatesPage = screen("partnerships/AffiliatesPage", "AffiliatesPage");
 const MediaKitPage = screen("partnerships/MediaKitPage", "MediaKitPage");
+const IntegrationsPage = screen("social/IntegrationsPage", "IntegrationsPage");
+const IntegrationCallbackPage = screen("social/IntegrationsPage", "IntegrationCallbackPage");
+const SocialPublishingPage = screen("social/SocialPublishingPage", "SocialPublishingPage");
 const PartnersPage = screen("partnerships/PartnersPage", "PartnersPage");
 const PartnershipInquiriesPage = screen("partnerships/PartnersPage", "PartnershipInquiriesPage");
 const PartnershipReportsPage = screen(
@@ -294,6 +298,12 @@ export default function AdminApp() {
             )}
           />
           <Route path="media-kit" element={guarded("media_kit.manage", <MediaKitPage />)} />
+          <Route path="social" element={guarded("social.view", <SocialPublishingPage />)} />
+          <Route path="integrations" element={guarded("social.view", <IntegrationsPage />)} />
+          <Route
+            path="integrations/:platform/callback"
+            element={guarded("social.connect", <IntegrationCallbackPage />)}
+          />
           <Route path="affiliates" element={guarded("affiliates.view", <AffiliatesPage />)} />
           <Route
             path="affiliate-links"
@@ -320,6 +330,26 @@ export default function AdminApp() {
             path="articles/:id/preview"
             element={guarded("articles.preview", <ArticlePreviewPage />)}
           />
+          {/* Quote collections: the article tools with content_type "quotes". */}
+          <Route
+            path="quotes"
+            element={guarded(ARTICLE_ACCESS, <ArticlesPage key="quotes" contentType="quotes" />)}
+          />
+          <Route
+            path="quotes/new"
+            element={guarded(
+              "articles.create",
+              <ArticleEditorPage key="quotes-new" contentType="quotes" />,
+            )}
+          />
+          <Route
+            path="quotes/:id/edit"
+            element={guarded(ARTICLE_ACCESS, <ArticleEditorPage contentType="quotes" />)}
+          />
+          <Route
+            path="quotes/:id/preview"
+            element={guarded("articles.preview", <ArticlePreviewPage />)}
+          />
           <Route path="workflow" element={guarded(ARTICLE_ACCESS, <WorkflowPage />)} />
           <Route path="media" element={guarded("media.view", <MediaLibraryPage />)} />
           <Route path="seo" element={guarded(SEO_READ, <SeoPage />)} />
@@ -329,6 +359,10 @@ export default function AdminApp() {
           <Route path="tags" element={guarded(TAXONOMY_READ, <TaxonomyPage kind="tags" />)} />
           <Route path="authors" element={guarded(TAXONOMY_READ, <TaxonomyPage kind="authors" />)} />
           <Route path="homepage" element={guarded("homepage.view", <HomepageBuilderPage />)} />
+          <Route
+            path="article-sidebar"
+            element={guarded("homepage.view", <ArticleSidebarBuilderPage />)}
+          />
           <Route path="pages" element={guarded("pages.view", <PagesPage />)} />
           <Route path="pages/:id" element={guarded(PAGE_READ, <PageEditorPage />)} />
           <Route path="shared-sections" element={guarded(SHARED_ACCESS, <SharedSectionsPage />)} />

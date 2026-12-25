@@ -1,9 +1,19 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { useLocation } from "react-router";
 import { ButtonLink } from "@/components/ui/Button";
 import { buttonStyles } from "@/components/ui/buttonStyles";
 import { Container } from "@/components/ui/Container";
 import { cn } from "@/utils/format";
-import { BACKGROUNDS, buttonVariant, DEVICES, HEADING_SIZE, SPACING } from "./design";
+import {
+  BACKGROUNDS,
+  buttonVariant,
+  compactSpacing,
+  compactWidth,
+  DEVICES,
+  HEADING_SIZE,
+  isDark,
+  SPACING,
+} from "./design";
 import { useSectionContext } from "./sectionContext";
 
 /**
@@ -70,6 +80,7 @@ export function Paragraphs({ text, className, paragraphClassName, tone }) {
 /** A CMS button: internal links use the router, external ones open safely. */
 export function CtaButton({ cta, fallback = "primary", size, arrow = false, className, style }) {
   const { dark } = useSectionContext();
+  const { pathname } = useLocation();
   if (!cta?.href || !cta?.label) return null;
   const variant = buttonVariant(style ?? cta.style, dark, fallback);
   const icon = arrow && <ArrowRight aria-hidden />;
@@ -87,6 +98,17 @@ export function CtaButton({ cta, fallback = "primary", size, arrow = false, clas
       </a>
     );
   }
+  // A link to a section of this same page (e.g. /partner-with-us#partnership-inquiry on
+  // /partner-with-us) is a plain anchor, so the browser scrolls to it.
+  const [path, hash] = cta.href.split("#");
+  if (hash && (!path || path === pathname)) {
+    return (
+      <a href={`#${hash}`} className={buttonStyles({ variant, size, className })}>
+        {cta.label}
+        {icon}
+      </a>
+    );
+  }
   return (
     <ButtonLink to={cta.href} variant={variant} size={size} className={className}>
       {cta.label}
@@ -95,7 +117,11 @@ export function CtaButton({ cta, fallback = "primary", size, arrow = false, clas
   );
 }
 
-/** Section wrapper: approved background, spacing, width and device visibility. */
+/**
+ * Section wrapper: approved background, spacing, width and device visibility. Dark
+ * backgrounds also get `section-dark`, which keeps shared cards and lists readable. On
+ * the homepage (`compact`) the spacing presets are the tighter homepage rhythm.
+ */
 export function SectionShell({
   section,
   children,
@@ -104,22 +130,29 @@ export function SectionShell({
   width,
   labelledBy,
   label,
+  id,
 }) {
+  const { compact } = useSectionContext();
   const design = section.design ?? {};
   const background = design.background ?? "ivory";
+  const spacing = compact ? compactSpacing(design.spacing ?? "md", background) : null;
+  const size = width ?? design.width ?? "default";
   return (
     <section
+      id={id}
       aria-labelledby={labelledBy}
       aria-label={labelledBy ? undefined : label}
       data-section={section.type}
+      data-bg={spacing?.["data-bg"]}
       className={cn(
         BACKGROUNDS[background] ?? BACKGROUNDS.ivory,
-        SPACING[design.spacing ?? "md"],
+        isDark(background) && "section-dark",
+        spacing ? spacing.className : SPACING[design.spacing ?? "md"],
         DEVICES[section.devices ?? "all"],
         className,
       )}
     >
-      <Container size={width ?? design.width ?? "default"} className={containerClassName}>
+      <Container size={compact ? compactWidth(size) : size} className={containerClassName}>
         {children}
       </Container>
     </section>
@@ -128,7 +161,7 @@ export function SectionShell({
 
 /** Eyebrow + heading + description (+ optional link button) used by most sections. */
 export function SectionHeader({ id, data, action, className }) {
-  const { design, dark } = useSectionContext();
+  const { design, dark, compact } = useSectionContext();
   const centered = design.align === "center";
   if (!data.heading && !data.eyebrow && !data.description) return null;
   return (
@@ -144,7 +177,9 @@ export function SectionHeader({ id, data, action, className }) {
         <Eyebrow>{data.eyebrow}</Eyebrow>
         {data.heading && <Heading id={id}>{data.heading}</Heading>}
         {data.description && (
-          <p className={cn("mt-4 text-lg", dark ? "text-sand" : "text-muted")}>
+          <p
+            className={cn(compact ? "mt-3" : "mt-4", "text-lg", dark ? "text-sand" : "text-muted")}
+          >
             {data.description}
           </p>
         )}

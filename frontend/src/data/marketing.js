@@ -4,76 +4,59 @@
  */
 import {
   BookOpen,
-  CalendarDays,
-  Compass,
   Download,
-  Handshake,
-  HeartHandshake,
+  Leaf,
   Lightbulb,
-  MailCheck,
-  Megaphone,
-  Newspaper,
-  PenTool,
   ShieldCheck,
   Sparkles,
   Sprout,
+  Sun,
 } from "lucide-react";
 
-export const partnershipFormats = [
+/** "What you'll receive" on the /newsletter page. */
+export const newsletterReceive = [
   {
-    icon: PenTool,
-    title: "Sponsored content",
-    text: "Thoughtful articles and posts that share your message in a way that genuinely serves our readers.",
+    icon: Sun,
+    title: "Daily Encouragement",
+    text: "A few warm, honest words to help you begin the day with steadier footing and a little more hope.",
   },
   {
-    icon: Sparkles,
-    title: "Brand storytelling",
-    text: "Collaborative stories that connect your brand's purpose with themes of growth, resilience, and well-being.",
+    icon: Leaf,
+    title: "Mindset & Wellbeing",
+    text: "Gentle ideas for calmer thinking, kinder self-talk and looking after your energy.",
   },
   {
-    icon: Megaphone,
-    title: "Digital campaigns",
-    text: "Multi-channel campaigns designed around a shared goal, from awareness to community engagement.",
+    icon: Sprout,
+    title: "Personal Growth",
+    text: "Reflections and prompts that help you build confidence, habits and direction over time.",
   },
-  {
-    icon: Newspaper,
-    title: "Newsletter sponsorships",
-    text: "Placement in The Positive Reset, our daily email, once the newsletter has launched.",
-  },
-  {
-    icon: Handshake,
-    title: "Resource partnerships",
-    text: "Co-created guides, challenges, or tools that offer real value to people investing in their growth.",
-  },
-];
-
-export const brandAlignment = [
-  "Products, services, or causes that support well-being, growth, learning, or positive change.",
-  "A commitment to honest claims and respectful, inclusive messaging.",
-  "Respect for our audience: no misleading offers, pressure tactics, or harmful products.",
-  "Willingness to clearly disclose sponsored and affiliate relationships.",
-];
-
-export const newsletterInside = [
   {
     icon: Lightbulb,
-    title: "A mindset reset",
-    text: "One idea to help you look at the day ahead with more clarity, balance, and hope.",
+    title: "Practical Wisdom",
+    text: "One small, realistic step you can try in a few minutes, plus useful articles and free resources.",
+  },
+];
+
+/**
+ * The shape of a typical Positive Reset email, shown on /newsletter. Written as an
+ * illustration of the format; it is not, and is not presented as, a past issue.
+ */
+export const dailyResetExample = [
+  {
+    label: "Today's thought",
+    text: "Progress rarely announces itself. Most days it looks like showing up, doing a little, and being patient with yourself.",
   },
   {
-    icon: HeartHandshake,
-    title: "Encouragement for real life",
-    text: "Honest perspective for the challenges, changes, and ordinary pressures we all face.",
+    label: "A moment to reflect",
+    text: "What is one thing you handled well recently that you haven't given yourself credit for?",
   },
   {
-    icon: CalendarDays,
-    title: "A small daily practice",
-    text: "A simple reflection prompt or action step you can try in just a few minutes.",
+    label: "One small step",
+    text: "Before you open your messages, take two slow breaths and choose the one task that matters most today.",
   },
   {
-    icon: MailCheck,
-    title: "New resources first",
-    text: "Early news about new articles, free resources, and upcoming Think Positive Always products.",
+    label: "Something useful",
+    text: "A link to a Think Positive Always article or free resource that goes deeper on the day's theme.",
   },
 ];
 
@@ -97,28 +80,5 @@ export const shopPromise = [
     icon: ShieldCheck,
     title: "Secure checkout",
     text: "Payments are handled on Paystack's secure hosted page. We never see or store your card details.",
-  },
-];
-
-export const aboutValues = [
-  {
-    icon: HeartHandshake,
-    title: "Honest encouragement",
-    text: "We believe in hope that tells the truth. Our content acknowledges real challenges and meets people where they are.",
-  },
-  {
-    icon: Lightbulb,
-    title: "Practical wisdom",
-    text: "Inspiration should be useful. We focus on ideas, tools, and small steps that people can apply in everyday life.",
-  },
-  {
-    icon: Sprout,
-    title: "Growth at your own pace",
-    text: "Personal growth is not a race. We encourage progress over perfection and self-compassion over pressure.",
-  },
-  {
-    icon: Compass,
-    title: "Inclusive by design",
-    text: "Think Positive Always is for adults of every gender, background, and stage of life who want to grow with intention.",
   },
 ];

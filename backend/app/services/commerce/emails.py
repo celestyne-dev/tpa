@@ -175,6 +175,15 @@ def render(template: str, context: dict[str, Any]) -> tuple[str, str]:
             f"keep access until {context['access_until']}. You can resume before then from "
             f"your membership page:\n\n{_site()}/account/membership" + test_note + _signature(),
         )
+    if template == "membership_recurring_unavailable":
+        return (
+            f"Your {context['plan_name']} membership won't renew automatically",
+            f"Hello {name},\n\nThank you for joining. Your membership is active until "
+            f"{context['access_until']}, but automatic renewal couldn't be set up "
+            f"({context.get('reason') or 'Paystack could not confirm it'}). You won't be "
+            "charged again. To continue after that date, join again from the membership page "
+            f"with a debit or credit card:\n\n{_site()}/membership" + test_note + _signature(),
+        )
     if template == "membership_ended":
         why = {
             "payment_failed": "because the renewal payment didn't go through",
@@ -197,10 +206,29 @@ def render(template: str, context: dict[str, Any]) -> tuple[str, str]:
             + ("\n\nAccess to the refunded downloads has ended." if context.get("revoked") else "")
             + _signature(),
         )
+    if template in ("certificate_issued", "certificate_reissued"):
+        course = context["course_title"]
+        opening = (
+            f"we have issued a new certificate of completion for {course}. It replaces your "
+            "earlier certificate, which is no longer valid."
+            if template == "certificate_reissued"
+            else f"congratulations on completing {course}. Your certificate of completion is ready."
+        )
+        return (
+            f"Your certificate of completion: {course}",
+            f"Hello {name},\n\n{opening}\n\nDownload your certificate (PDF) from your "
+            f"course page after signing in:\n{context['link']}\n\nAnyone can confirm it is "
+            f"genuine at this address, which is also printed on the certificate:\n"
+            f"{context['verify_url']}\n\nCertificate ID: {context['code']}\n\nThis is a "
+            "platform-issued certificate of completion, not an accredited qualification."
+            + _signature(),
+        )
     raise KeyError(template)
 
 
 TEMPLATES = (
+    "certificate_issued",
+    "certificate_reissued",
     "verify_email",
     "password_reset",
     "order_confirmation",
@@ -214,6 +242,7 @@ TEMPLATES = (
     "membership_payment_failed",
     "membership_cancelled",
     "membership_ended",
+    "membership_recurring_unavailable",
 )
 
 

@@ -6,6 +6,7 @@ flask --app wsgi rbac sync
 flask --app wsgi seed sample-content
 flask --app wsgi cms seed-defaults
 flask --app wsgi content publish-due
+flask --app wsgi content fix-topic-slug OLD NEW [--dry-run]
 flask --app wsgi publish worker
 flask --app wsgi media prune
 """
@@ -167,7 +168,20 @@ def _publish_due_locked() -> dict:
             return {"published": [], "failed": [], "skipped": True}
         result = publish_due_scheduled()
         db.session.commit()
+        result["social"] = _social_due()
         return result
+
+
+def _social_due() -> dict:
+    """Send due Pins / Instagram posts and refresh tokens (never breaks content publishing)."""
+    from .services.social.posts import run_due
+
+    try:
+        return run_due()
+    except Exception:  # noqa: BLE001 - logged; the site's own publishing must still succeed
+        db.session.rollback()
+        current_app.logger.exception("social publishing run failed")
+        return {"published": [], "failed": [], "waiting": [], "error": True}
 
 
 @content_cli.command("publish-due")
@@ -189,9 +203,40 @@ def publish_due():
         click.echo("No scheduled articles or pages are due.")
     if result.get("boundary_rebuild"):
         click.echo("A scheduled section or announcement changed visibility; a rebuild was queued.")
+    social = result.get("social") or {}
+    if social.get("published") or social.get("failed"):
+        click.echo(
+            f"Social posts: {len(social.get('published', []))} published, "
+            f"{len(social.get('failed', []))} failed (see Admin › Social Publishing)."
+        )
     if result.get("failed"):
         click.echo(f"{len(result['failed'])} item(s) failed; see the audit log.", err=True)
         sys.exit(1)
+
+
+@content_cli.command("fix-topic-slug")
+@click.argument("old_slug")
+@click.argument("new_slug")
+@click.option("--dry-run", is_flag=True, help="Show what would change and roll back.")
+def fix_topic_slug_command(old_slug: str, new_slug: str, dry_run: bool):
+    """Correct a topic's slug in place (e.g. elationships-and-connection to
+    relationships-and-connection): same topic and articles, a 301 from the old URL,
+    menu links updated. Safe to run twice; refuses if both slugs exist."""
+    from .services.topic_links import fix_topic_slug
+    from .utils.errors import APIError
+
+    try:
+        result = fix_topic_slug(old_slug, new_slug)
+    except APIError as exc:
+        db.session.rollback()
+        click.echo(f"Not changed: {exc.message}", err=True)
+        sys.exit(1)
+    if dry_run:
+        db.session.rollback()
+        click.echo(f"Dry run (rolled back): {result}")
+        return
+    db.session.commit()
+    click.echo(f"Done: {result}")
 
 
 publish_cli = AppGroup("publish", help="Static site publishing jobs.")
@@ -385,6 +430,22 @@ def memberships_reconcile(no_provider: bool):
 
     counts = reconcile(check_provider=not no_provider)
     click.echo("Memberships: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
+
+
+courses_cli = AppGroup("courses", help="Courses: certificates of completion.")
+
+
+@courses_cli.command("send-certificate-emails")
+@click.option("--limit", default=50, show_default=True, help="Certificates to try in this run.")
+def courses_send_certificate_emails(limit):
+    """Send pending or failed certificate emails (never one already sent)."""
+    from .services.courses.certificates import retry_emails
+
+    counts = retry_emails(limit=limit)
+    if not counts:
+        click.echo("No certificate emails waiting.")
+        return
+    click.echo(", ".join(f"{count} {status}" for status, count in sorted(counts.items())))
 
 
 analytics_cli = AppGroup("analytics", help="First-party website analytics.")
@@ -808,6 +869,7 @@ def register_cli(app: Flask) -> None:
         media_cli,
         commerce_cli,
         memberships_cli,
+        courses_cli,
         analytics_cli,
         newsletter_cli,
         storage_cli,

@@ -21,8 +21,9 @@ from typing import Any
 
 from sqlalchemy import select
 
-from ..cms.defaults import HOME_SECTIONS
+from ..cms.defaults import HOME_SECTIONS, SIDEBAR_SECTIONS
 from ..cms.design import visible_at
+from ..cms.legal_review import pending_legal_review
 from ..cms.sections import SECTION_TYPES, check_section
 from ..extensions import db
 from ..models import (
@@ -114,10 +115,9 @@ def has_unpublished_changes(page: Page) -> bool:
     return doc_hash(draft_document(page)) != doc_hash(page.published_snapshot)
 
 
-def default_home_document() -> dict[str, Any]:
-    """The built-in homepage (used until a homepage has been published)."""
+def _default_sections(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     sections = []
-    for spec in HOME_SECTIONS:
+    for spec in specs:
         clean, _, _ = check_section(
             spec["section_type"], spec["variant"], spec["content"], spec.get("design")
         )
@@ -131,6 +131,12 @@ def default_home_document() -> dict[str, Any]:
                 "reusable_section_id": None,
             }
         )
+    return sections
+
+
+def default_home_document() -> dict[str, Any]:
+    """The built-in homepage (used until a homepage has been published)."""
+    sections = _default_sections(HOME_SECTIONS)
     return {
         "version": DOC_VERSION,
         "page": {
@@ -148,6 +154,28 @@ def default_home_document() -> dict[str, Any]:
             "social_image_id": None,
         },
         "sections": sections,
+    }
+
+
+def default_sidebar_document() -> dict[str, Any]:
+    """The built-in article sidebar (used until one has been published)."""
+    return {
+        "version": DOC_VERSION,
+        "page": {
+            "title": "Article sidebar",
+            "slug": "article-sidebar",
+            "path": None,
+            "template": "sidebar",
+            "parent_id": None,
+            "seo_title": None,
+            "meta_description": None,
+            "noindex": True,
+            "canonical_url": None,
+            "social_title": None,
+            "social_description": None,
+            "social_image_id": None,
+        },
+        "sections": _default_sections(SIDEBAR_SECTIONS),
     }
 
 
@@ -170,6 +198,11 @@ class _Loader:
         # Slugs of articles already placed on the page, in section order, so later
         # sections can leave them out ("Leave out articles already shown above").
         self.shown: set[str] = set()
+        # Article context (the article sidebar): the article being read, and slugs that
+        # must never appear in any section (that article and its related list). In this
+        # context an article also never appears in two sections.
+        self.article: str | None = None
+        self.exclude: set[str] = set()
 
     def touch_products(self, products: list[dict[str, Any]]) -> None:
         for product in products:
@@ -285,10 +318,14 @@ def _resolve_field(loader: _Loader, spec: dict[str, Any], value: Any, now: datet
     if kind == "rich":
         return expand_body(value or [])
     if kind == "articles":
+        # Article pickers hold articles; a quote-collection picker (content_type "quotes")
+        # holds collections. Neither ever shows the other kind.
+        wanted = spec.get("content_type", "article")
         return [
             public_article(loader.articles[i], include_body=False)
             for i in value or []
             if _published(loader.articles.get(i), now)
+            and (loader.articles[i].content_type or "article") == wanted
         ]
     if kind == "topics":
         return [
@@ -313,6 +350,9 @@ def _resolve_field(loader: _Loader, spec: dict[str, Any], value: Any, now: datet
 
 
 def _shown(loader: _Loader, articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    articles = [a for a in articles if a["slug"] not in loader.exclude]
+    if loader.article:  # the sidebar: one article never appears in two of its sections
+        articles = [a for a in articles if a["slug"] not in loader.shown]
     loader.shown.update(a["slug"] for a in articles)
     return articles
 
@@ -320,9 +360,15 @@ def _shown(loader: _Loader, articles: list[dict[str, Any]]) -> list[dict[str, An
 def _unshown(
     loader: _Loader, articles: list[dict[str, Any]], exclude: bool, limit: int
 ) -> list[dict[str, Any]]:
-    if exclude:
+    if exclude or loader.article:
         articles = [a for a in articles if a["slug"] not in loader.shown]
+    articles = [a for a in articles if a["slug"] not in loader.exclude]
     return articles[:limit]
+
+
+def _extra(loader: _Loader, exclude: bool) -> int:
+    """How many more articles to fetch so leaving some out still fills the section."""
+    return (len(loader.shown) if exclude or loader.article else 0) + len(loader.exclude)
 
 
 def _popular_articles(days: int, limit: int) -> list[dict[str, Any]]:
@@ -374,7 +420,7 @@ def _topic_groups(loader: _Loader, content: dict[str, Any], data: dict[str, Any]
         if len(groups) >= (content.get("topic_count") or 3):
             break
         fetched = list_articles(
-            topic=topic["slug"], page=1, page_size=per_topic + len(loader.shown)
+            topic=topic["slug"], page=1, page_size=per_topic + _extra(loader, True)
         )
         articles = _unshown(loader, fetched[0], exclude, per_topic)
         if articles:
@@ -403,40 +449,84 @@ def _computed(
         if content.get("mode") == "manual":
             data["articles"] = _shown(loader, data.get("articles") or [])
         else:
-            data["articles"] = _shown(loader, _featured_articles(content.get("count") or 3))
+            count = content.get("count") or 3
+            fetched = _featured_articles(count + _extra(loader, False))
+            data["articles"] = _shown(loader, _unshown(loader, fetched, False, count))
     elif section_type == "article_collection":
         data["articles"] = _shown(loader, data.get("articles") or [])
+    elif section_type == "quote_collections":
+        from .article_service import list_quote_collections, quote_collections_for_article
+
+        count = content.get("count") or 3
+        mode = content.get("mode") or "latest"
+        if mode == "manual":
+            collections = data.get("collections") or []
+        elif mode == "related" and loader.article:
+            collections = quote_collections_for_article(loader.article, limit=count)
+        else:
+            topic = (data.get("topic") or [None])[0]
+            collections = list_quote_collections(
+                topic=topic and topic["slug"], page=1, page_size=count
+            )[0]
+        data["collections"] = collections[:count]
+        data.pop("topic", None)
     elif section_type == "latest_articles":
         topic = (data.get("topic") or [None])[0]
         data["topic"] = topic
         count = content.get("count") or 6
         exclude = content.get("exclude_shown") is True
-        fetched = _latest_articles(
-            count + (len(loader.shown) if exclude else 0), topic and topic["slug"]
-        )
+        fetched = _latest_articles(count + _extra(loader, exclude), topic and topic["slug"])
         data["articles"] = _shown(loader, _unshown(loader, fetched, exclude, count))
     elif section_type == "popular_articles":
         count = content.get("count") or 5
         exclude = content.get("exclude_shown") is True
         days = int(content.get("period") or 30)
-        fetched = _popular_articles(days, count + (len(loader.shown) if exclude else 0))
+        fetched = _popular_articles(days, count + _extra(loader, exclude))
         data["articles"] = _shown(loader, _unshown(loader, fetched, exclude, count))
+        data["fallback"] = False
+        if not data["articles"] and content.get("fallback") == "featured":
+            # No reading statistics yet: show featured (editor-chosen) articles under their
+            # own heading, never presented as "most read", and never repeating stories
+            # already shown above (such as the lead).
+            fetched = _featured_articles(count + _extra(loader, True))
+            data["articles"] = _shown(loader, _unshown(loader, fetched, True, count))
+            data["fallback"] = bool(data["articles"])
+            if data["fallback"]:
+                data["heading"] = content.get("fallback_heading") or "Editor's picks"
+                data["description"] = ""
+    elif section_type == "related_articles":
+        count = content.get("count") or 4
+        if loader.article:
+            from .article_service import related_articles
+
+            fetched = related_articles(loader.article, limit=count + _extra(loader, False))
+        else:
+            fetched = []
+        data["articles"] = _shown(loader, _unshown(loader, fetched, False, count))
     elif section_type == "topic_articles":
         data["groups"] = _topic_groups(loader, content, data)
         data.pop("topics", None)
     elif section_type == "resource_showcase":
         from .commerce.catalogue import resources_for_section
 
-        data["resources"] = resources_for_section(content, content.get("count") or 3)
+        # Paid resources are promoted only while the shop is switched on (Settings ›
+        # Website sections); otherwise only free ones are shown.
+        data["resources"] = resources_for_section(
+            content,
+            content.get("count") or 3,
+            include_paid=settings.get("visibility.shop_public") is True,
+        )
         data.pop("products", None)
     elif section_type == "topics_grid":
         from .topic_service import list_topics
 
         mode = content.get("mode")
+        # Featured / all: only topics with published articles (an empty topic isn't
+        # promoted); a hand-picked selection is shown as chosen.
         if mode == "featured":
-            data["topics"] = list_topics(featured=True)
+            data["topics"] = [t for t in list_topics(featured=True) if t["article_count"]]
         elif mode == "all":
-            data["topics"] = list_topics()
+            data["topics"] = [t for t in list_topics() if t["article_count"]]
     elif section_type == "product_previews":
         from .commerce.catalogue import products_for_section
 
@@ -479,19 +569,34 @@ def _computed(
         from .partnerships.affiliates import disclosure_text, public_links
 
         links = public_links(content.get("links") or [])
-        notes = {
-            link_id: (item or {}).get("note") or ""
-            for link_id, item in zip(
-                content.get("links") or [], content.get("items") or [], strict=False
-            )
-        }
-        data["links"] = [{**link, "note": notes.get(link["id"], "")} for link in links]
+        details = dict(zip(content.get("links") or [], data.get("items") or [], strict=False))
+        data["links"] = [
+            {
+                **link,
+                "note": (details.get(link["id"]) or {}).get("note") or "",
+                "category": (details.get(link["id"]) or {}).get("category") or "",
+                # Always an external affiliate link (/go/…), never a download.
+                "image": (details.get(link["id"]) or {}).get("image"),
+            }
+            for link in links
+        ]
         data["disclosure"] = disclosure_text()
         data.pop("items", None)
     elif section_type == "media_kit_summary":
         from .partnerships.media_kit import public_metrics
 
         data["metrics"] = public_metrics()[:4] if content.get("show_metrics", True) else []
+    elif section_type == "audience_metrics":
+        from .partnerships.media_kit import public_metrics
+
+        groups = {
+            "social": {"social_followers"},
+            "website": {"website_users", "website_pageviews"},
+            "newsletter": {"newsletter_subscribers", "email_open_rate"},
+        }
+        wanted = groups.get(content.get("metric_group") or "all")
+        metrics = [m for m in public_metrics() if wanted is None or m["metric_type"] in wanted]
+        data["metrics"] = metrics[: int(content.get("count") or 4)]
     elif section_type == "partnership_inquiry":
         from ..models.partnerships import PARTNERSHIP_TYPES
         from .partnerships.crm import BUDGET_RANGES, PRIVACY_NOTICE_VERSION
@@ -602,10 +707,14 @@ def resolve_document(
     now: datetime | None = None,
     preview: bool = False,
     published_at: datetime | None = None,
+    context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     now = now or _now()
     meta = doc["page"]
     loader = _Loader()
+    if context:
+        loader.article = context.get("article")
+        loader.exclude = {loader.article, *context.get("exclude", ())} - {None}
     loader.collect(doc.get("sections", []))
     sections: list[dict[str, Any]] = []
     for section in doc.get("sections", []):
@@ -630,7 +739,9 @@ def resolve_document(
             "title": meta.get("seo_title") or None,
             "description": meta.get("meta_description") or None,
             "canonical_url": meta.get("canonical_url") or None,
-            "noindex": bool(meta.get("noindex")),
+            # A legal document still pending review is never indexed, whatever the page's
+            # own setting says (cms/legal_review.py).
+            "noindex": bool(meta.get("noindex")) or pending_legal_review(doc.get("sections")),
             "og_image": social,
             "og_title": meta.get("social_title") or None,
             "og_description": meta.get("social_description") or None,
@@ -660,6 +771,29 @@ def public_page(path: str) -> dict[str, Any] | None:
         if home is None or not home.published_snapshot:
             return resolve_document(default_home_document())
     return None
+
+
+def _sidebar_document() -> dict[str, Any]:
+    page = db.session.scalar(select(Page).where(Page.slug == "article-sidebar"))
+    if page is not None and page.status == "published" and page.published_snapshot:
+        return page.published_snapshot
+    return default_sidebar_document()
+
+
+def public_sidebar(article_slug: str | None, exclude: list[str] | tuple = ()) -> list[dict]:
+    """The resolved article-sidebar sections for one article. ``exclude``: slugs already
+    shown with the article (its related list), so nothing appears twice."""
+    doc = _sidebar_document()
+    resolved = resolve_document(doc, context={"article": article_slug, "exclude": exclude})
+    return resolved["sections"]
+
+
+def sample_article_context() -> dict[str, Any] | None:
+    """The admin preview shows the sidebar as it would appear beside the newest article."""
+    from .article_service import list_articles
+
+    latest = list_articles(page=1, page_size=1)[0]
+    return {"article": latest[0]["slug"]} if latest else None
 
 
 def published_pages() -> list[dict[str, Any]]:

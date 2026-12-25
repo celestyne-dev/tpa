@@ -4,6 +4,7 @@ import { toneClasses } from "./signupUtils";
 
 /** Accessible text input for the newsletter and free-resource forms. */
 export function SignupInput({
+  id: givenId,
   label,
   error,
   tone = "dark",
@@ -11,7 +12,8 @@ export function SignupInput({
   className,
   ...props
 }) {
-  const id = useId();
+  const generatedId = useId();
+  const id = givenId || generatedId;
   const t = toneClasses(tone);
   return (
     <div className={cn("text-left", className)}>
@@ -48,7 +50,7 @@ export function ConsentCheckbox({ text, checked, onChange, error, tone = "dark",
         <input
           id={id}
           type="checkbox"
-          className="mt-0.5 size-4 shrink-0 accent-gold-300"
+          className={cn("mt-0.5 size-4 shrink-0", t.check)}
           checked={checked}
           required={required}
           aria-invalid={error ? true : undefined}

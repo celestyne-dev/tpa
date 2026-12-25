@@ -2,13 +2,21 @@ import { Lock } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useShopApi } from "@/components/products/shopApiContext";
+import { UsdEstimate } from "@/components/products/UsdEstimate";
 import { Seo } from "@/components/seo/Seo";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
 import { InputField } from "@/components/ui/FormField";
 import { Notice } from "@/components/ui/Notice";
 import { routes } from "@/config/navigation";
-import { useCart, useCustomer, useDisplayCurrency } from "@/hooks/useShop";
+import {
+  useCart,
+  useCustomer,
+  useDisplayCurrency,
+  useGuestCheckout,
+  useUsdEstimate,
+} from "@/hooks/useShop";
+import { AGE_STATEMENT } from "@/utils/age";
 import { guestOrders } from "../guestOrders";
 import { newKey, redirectTo } from "../hooks";
 import { OrderSummary } from "../OrderSummary";
@@ -50,8 +58,9 @@ function ChoiceCard({ id, checked, onChange, title, description }) {
   );
 }
 
-/** Signed-out shoppers choose: buy as a guest (email only) or use an account. */
-function CheckoutAsStep({ mode, setMode, guest, setGuest }) {
+/** Signed-out shoppers choose: buy as a guest (email only) or use an account. With guest
+ * checkout switched off (Settings › Shop) only the account options are offered. */
+function CheckoutAsStep({ mode, setMode, guest, setGuest, guestAllowed }) {
   return (
     <section
       aria-labelledby="account-step"
@@ -60,25 +69,32 @@ function CheckoutAsStep({ mode, setMode, guest, setGuest }) {
       <h2 id="account-step" className="text-xl font-medium">
         1. How would you like to check out?
       </h2>
-      <fieldset className="mt-5">
-        <legend className="sr-only">Check out as</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ChoiceCard
-            id="checkout-as-guest"
-            checked={mode === "guest"}
-            onChange={() => setMode("guest")}
-            title="Continue as guest"
-            description="No account needed. We'll email your receipt and a private download link."
-          />
-          <ChoiceCard
-            id="checkout-as-account"
-            checked={mode !== "guest"}
-            onChange={() => setMode("signin")}
-            title="Log in"
-            description="Purchases are saved in your library to download again any time."
-          />
-        </div>
-      </fieldset>
+      {!guestAllowed && (
+        <p className="mt-2 text-sm text-muted">
+          Please log in or create an account to buy. Your purchases are saved in your library.
+        </p>
+      )}
+      {guestAllowed && (
+        <fieldset className="mt-5">
+          <legend className="sr-only">Check out as</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <ChoiceCard
+              id="checkout-as-guest"
+              checked={mode === "guest"}
+              onChange={() => setMode("guest")}
+              title="Continue as guest"
+              description="No account needed. We'll email your receipt and a private download link."
+            />
+            <ChoiceCard
+              id="checkout-as-account"
+              checked={mode !== "guest"}
+              onChange={() => setMode("signin")}
+              title="Log in"
+              description="Purchases are saved in your library to download again any time."
+            />
+          </div>
+        </fieldset>
+      )}
       <div className="mt-6">
         {mode === "guest" ? (
           <div className="space-y-4">
@@ -147,9 +163,13 @@ export function CheckoutPage() {
   const { customer, isLoading: customerLoading, refresh } = useCustomer();
   const { currency } = useDisplayCurrency();
   const { quote, error: quoteError, reload, empty } = useQuote(items, currency);
+  const estimate = useUsdEstimate();
   const navigate = useNavigate();
   const [accepted, setAccepted] = useState(false);
-  const [mode, setMode] = useState("guest");
+  const [adult, setAdult] = useState(false);
+  const guestAllowed = useGuestCheckout();
+  const [chosenMode, setMode] = useState("guest");
+  const mode = !guestAllowed && chosenMode === "guest" ? "signin" : chosenMode;
   const [guest, setGuest] = useState({ email: "", name: "" });
   const [state, setState] = useState({ busy: false, error: null, notice: "", orderId: null });
   // One checkout key per visit: retries of the same request never create a second order.
@@ -176,6 +196,7 @@ export function CheckoutPage() {
       expected_total_minor: quote.total.amount_minor,
       idempotency_key: key,
       accept_terms: accepted,
+      age_confirmed: adult,
     };
     try {
       const res = asGuest
@@ -216,8 +237,9 @@ export function CheckoutPage() {
   const canPay =
     quote?.can_checkout &&
     status?.open &&
-    (guestReady || (customer && !unverified)) &&
+    (guestReady || Boolean(customer)) &&
     accepted &&
+    adult &&
     !state.busy;
 
   return (
@@ -237,7 +259,13 @@ export function CheckoutPage() {
                 Checking your account…
               </p>
             ) : !customer ? (
-              <CheckoutAsStep mode={mode} setMode={setMode} guest={guest} setGuest={setGuest} />
+              <CheckoutAsStep
+                mode={mode}
+                setMode={setMode}
+                guest={guest}
+                setGuest={setGuest}
+                guestAllowed={guestAllowed}
+              />
             ) : (
               <section
                 aria-labelledby="account-step"
@@ -250,9 +278,13 @@ export function CheckoutPage() {
                   Receipt and download instructions go to <strong>{customer.email}</strong>.
                 </p>
                 {unverified && (
-                  <div className="mt-4 rounded-xl bg-gold-100/60 p-4 text-sm">
+                  <div role="note" className="mt-4 rounded-xl bg-gold-100/60 p-4 text-sm">
                     <p>
-                      Please confirm your email address before paying, so your receipt reaches you.
+                      You can pay now: downloads and courses you buy appear in this account as soon
+                      as Paystack confirms the payment. Please also confirm your email address with
+                      the link we sent, so receipts reach you and you can recover your account. A
+                      confirmed email is also needed to join a membership, take free courses and see
+                      anything bought earlier with guest checkout.
                     </p>
                     <div className="mt-3 flex flex-wrap gap-3">
                       <Button size="sm" variant="outline" onClick={resend}>
@@ -276,8 +308,8 @@ export function CheckoutPage() {
               {!status ? null : status.open ? (
                 <>
                   <p className="mt-2 text-sm text-muted">
-                    You'll pay {quote.total.formatted} on Paystack's secure page. We never see or
-                    store card details.{" "}
+                    You'll be charged <strong>{quote.total.formatted}</strong> on Paystack's secure
+                    page. We never see or store card details.{" "}
                     {customer
                       ? "Your library updates as soon as Paystack confirms the payment to us."
                       : "Your downloads are ready as soon as Paystack confirms the payment to us."}
@@ -285,6 +317,13 @@ export function CheckoutPage() {
                   {status.currencies?.length > 0 && (
                     <p className="mt-2 text-sm text-muted">
                       Payment currency: <strong>{quote.currency}</strong>
+                      {estimate && quote.currency === "KES" && (
+                        <>
+                          {" "}
+                          (<UsdEstimate money={quote.total} className="text-sm" />; your bank
+                          converts the KES charge at its own rate)
+                        </>
+                      )}
                     </p>
                   )}
                   {status.channels?.length > 0 && (
@@ -306,6 +345,15 @@ export function CheckoutPage() {
                       </Link>{" "}
                       and understand that digital downloads are available immediately after payment.
                     </span>
+                  </label>
+                  <label className="mt-3 flex items-start gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1 size-4 accent-sage-700"
+                      checked={adult}
+                      onChange={(e) => setAdult(e.target.checked)}
+                    />
+                    <span>{AGE_STATEMENT}</span>
                   </label>
                 </>
               ) : (

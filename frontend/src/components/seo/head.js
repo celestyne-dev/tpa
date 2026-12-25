@@ -2,6 +2,21 @@ import { siteConfig } from "@/config/site";
 import { absoluteUrl } from "@/utils/format";
 import { safeJson } from "@/utils/structuredData";
 
+function comparable(text) {
+  const lower = String(text ?? "").toLowerCase();
+  return lower.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * "<title> | <site name>", unless the title already names the site (e.g. a CMS SEO title
+ * "The Positive Reset | Free Daily Encouragement from Think Positive Always"), so the brand
+ * is never repeated. Case and spacing differences don't count as a different name.
+ */
+export function brandedTitle(title, name) {
+  if (!name || comparable(title).includes(comparable(name))) return title;
+  return `${title} | ${name}`;
+}
+
 /** Builds a serialisable description of the document head for a page. */
 export function buildHead({
   title,
@@ -11,6 +26,8 @@ export function buildHead({
   type = "website",
   article,
   canonicalUrl,
+  // Error pages answer for many addresses, so they declare no canonical (or og:url) at all.
+  noCanonical = false,
   noIndex = false,
   jsonLd = [],
   defaults,
@@ -41,7 +58,7 @@ export function buildHead({
   if (image === siteConfig.defaultOgImage) image = defaultImage;
   const fullTitle =
     exactTitle ||
-    (title ? `${title} | ${name}` : defaults?.default_title || siteConfig.defaultTitle);
+    (title ? brandedTitle(title, name) : defaults?.default_title || siteConfig.defaultTitle);
   const url = absoluteUrl(path, siteConfig.url);
   const imageUrl = absoluteUrl(image.src, siteConfig.url);
   let robots = "index, follow, max-image-preview:large";
@@ -53,7 +70,7 @@ export function buildHead({
     { name: "robots", content: robots },
     { property: "og:title", content: socialTitle ?? title ?? name },
     { property: "og:description", content: socialDescription ?? description },
-    { property: "og:url", content: url },
+    ...(noCanonical ? [] : [{ property: "og:url", content: url }]),
     { property: "og:site_name", content: name },
     { property: "og:locale", content: siteConfig.locale },
     { property: "og:type", content: type },
@@ -75,7 +92,7 @@ export function buildHead({
     (article.tags ?? []).forEach((t) => meta.push({ property: "article:tag", content: t }));
   }
 
-  const links = [{ rel: "canonical", href: canonicalUrl ?? url }];
+  const links = noCanonical ? [] : [{ rel: "canonical", href: canonicalUrl ?? url }];
   const favicon = branding?.favicon;
   if (favicon) {
     links.push(

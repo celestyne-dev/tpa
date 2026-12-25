@@ -358,6 +358,53 @@ rollback). In short:
   new `robots.txt`.
 - **New command:** `flask admin reset-mfa EMAIL` (lost phone and recovery codes).
 
+## Upgrading to automatic certificates of completion
+
+Details: `docs/courses.md` §23. Take a database backup first.
+
+- **Dependency:** `reportlab==5.0.1` is now a runtime requirement
+  (`pip install -r requirements.txt`).
+- **Migration:** `c3e9a5f17b42`. It is additive and changes no existing row. Existing
+  completions and certificates are kept, never regenerated and never emailed.
+- **Check before migrating:** find required quizzes with a 0% passing score. They will
+  stop counting towards completion until a real passing score is set:
+  `SELECT id, course_id, title FROM course_assessments WHERE kind = 'quiz' AND
+  required_for_completion AND NOT practice AND COALESCE(passing_score, 0) < 1;`
+- **New timer:** install `tpa-certificate-emails.{service,timer}` and run
+  `sudo systemctl enable --now tpa-certificate-emails.timer`. It retries and recovers
+  certificate emails and is independent of the email and publishing workers.
+- **Settings:** set _Settings › Certificates_ (signatory name and title).
+- **Rollback:** downgrade to `f2b6d8e0a314`. It fails while an enrolment has a reissued
+  certificate pair, and that has to be resolved by hand first.
+
+## Upgrading to the SEO improvements (branch `claude/tpa-seo-complete`)
+
+- **No migration and no new backend settings.** Reload the API only so the redirect
+  change takes effect.
+- **Dependencies:** run `npm ci` in the frontend checkout before the publish build.
+  `react-router` is now 8.5.2, and the publishing worker runs only `npm run build`.
+- **Site:** the publishing worker builds and switches the release
+  (`flask --app wsgi publish request`). `npm run build` in the checkout alone changes
+  nothing that visitors see.
+- **Nginx (manual, staging first):** two changes from `deploy/nginx/tpa.conf.example`
+  must be copied into the server's site file, then run `sudo nginx -t` and reload:
+  - The `@tpa_fallback` location proxies `$uri$is_args$args`, so CMS redirects keep
+    query strings.
+  - A separate `server_name www.<domain>` block returns
+    `301 https://<domain>$request_uri`, and the main HTTPS block lists only the main
+    domain. Check with `sudo certbot certificates` that the certificate covers both
+    names before reloading.
+- **Behaviour changes:**
+  - **Courses listing:** while no course is published, `/courses` is out of the sitemap
+    and `noindex`. It returns automatically when one is published.
+  - **robots.txt:** the newsletter pages are no longer blocked. The confirm, preferences
+    and unsubscribe pages stay `noindex`.
+  - **`/free-resources`:** the prerendered page lists the published free titles.
+  - **Titles:** the brand is never repeated.
+  - **404 page:** it has no canonical.
+- **Staging stays out of search:** leave `VITE_ALLOW_INDEXING` unset or `false`.
+  `verify-build` fails a non-indexable build whose pages are indexable.
+
 ## Frontend build (manual)
 
 ```bash

@@ -142,6 +142,25 @@
 }
 
 @layer components {
+  /*
+   * Homepage sections (compact rhythm; see COMPACT_SPACING in components/sections/design.js).
+   * A section directly after another with the same background starts with half its padding,
+   * so consecutive light sections are one gap apart instead of two.
+   */
+  .home-section {
+    padding-block: var(--section-y);
+  }
+  :is(
+    .home-section[data-bg="ivory"] + .home-section[data-bg="ivory"],
+    .home-section[data-bg="cream"] + .home-section[data-bg="cream"],
+    .home-section[data-bg="beige"] + .home-section[data-bg="beige"],
+    .home-section[data-bg="sage"] + .home-section[data-bg="sage"],
+    .home-section[data-bg="sage_dark"] + .home-section[data-bg="sage_dark"],
+    .home-section[data-bg="charcoal"] + .home-section[data-bg="charcoal"]
+  ) {
+    padding-top: calc(var(--section-y) / 2);
+  }
+
   /* Long-form article typography (avoids a typography plugin dependency). */
   .prose-tpa {
     @apply text-lg leading-[1.8] text-ink;
@@ -188,8 +207,23 @@
   .prose-legal h2 {
     @apply mt-[2em] text-2xl font-medium;
   }
+  .prose-legal > h2:first-child {
+    @apply mt-0;
+  }
+  .prose-legal h3 {
+    @apply mt-[1.6em] text-xl font-medium;
+  }
   .prose-legal ul {
     @apply list-disc space-y-1.5 pl-6;
+  }
+  .prose-legal ol {
+    @apply list-decimal space-y-1.5 pl-6;
+  }
+  .prose-legal a {
+    @apply font-medium text-sage-700 underline underline-offset-4 hover:text-sage-800;
+  }
+  .prose-legal strong {
+    @apply font-semibold text-charcoal;
   }
 }
 
@@ -238,4 +272,44 @@
 }
 ::highlight(tpa-hl-focus) {
   text-decoration: underline 3px #24221f;
+}
+
+/*
+ * Dark CMS section backgrounds (Deep sage, Charcoal). SectionShell marks those sections
+ * with .section-dark; the section text is already ivory. Shared article, topic and
+ * resource components use light-background colours, so inside a dark section:
+ * - light card surfaces (.surface-light) keep dark text and become opaque, so the
+ *   translucent "soft" card never turns into a mid-tone surface;
+ * - outline cards and plain lists switch secondary text and labels to light tones and
+ *   get a visible light border.
+ * Unlayered on purpose: these rules must win over the utility classes they correct.
+ */
+.section-dark .surface-light {
+  color: var(--color-charcoal);
+}
+.section-dark .card-translucent {
+  background-color: var(--color-ivory);
+}
+.section-dark .card-outline {
+  border-color: rgb(250 246 238 / 0.22);
+}
+.section-dark :is(h2, h3, h4):not(.surface-light *) {
+  color: var(--color-ivory);
+}
+.section-dark .bg-beige\/60:not(.surface-light *) {
+  background-color: rgb(250 246 238 / 0.08);
+}
+.section-dark .text-muted:not(.surface-light *) {
+  color: var(--color-sand);
+}
+.section-dark .text-sage-700:not(.surface-light *) {
+  color: var(--color-gold-300);
+}
+.section-dark .bg-sand:not(.surface-light *) {
+  background-color: rgb(250 246 238 / 0.4);
+}
+@media (hover: hover) {
+  .section-dark .group:hover .group-hover\:text-sage-800:not(.surface-light *) {
+    color: var(--color-gold-300);
+  }
 }

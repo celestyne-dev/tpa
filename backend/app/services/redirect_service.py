@@ -243,8 +243,14 @@ def delete_redirect(r: Redirect, actor: User) -> None:
     _changed(actor, "redirect_deleted")
 
 
-def create_slug_redirect(old_path: str, new_path: str, actor: User | None) -> Redirect:
-    """Keep an old article URL working after a slug change (301), flattening chains."""
+def create_slug_redirect(
+    old_path: str,
+    new_path: str,
+    actor: User | None,
+    *,
+    note: str = "Created automatically when the article slug changed.",
+) -> Redirect:
+    """Keep an old URL working after a slug change (301), flattening chains."""
     # The article lives at new_path again: an older redirect from there must go.
     for r in db.session.scalars(select(Redirect).where(Redirect.source_path == new_path)):
         db.session.delete(r)
@@ -262,7 +268,7 @@ def create_slug_redirect(old_path: str, new_path: str, actor: User | None) -> Re
             destination=new_path,
             status_code=301,
             origin="slug_change",
-            note="Created automatically when the article slug changed.",
+            note=note,
             created_by_id=actor.id if actor else None,
         )
         db.session.add(redirect)
@@ -341,6 +347,22 @@ def active_redirects() -> list[dict[str, Any]]:
             select(Redirect).where(Redirect.is_active.is_(True)).order_by(Redirect.source_path)
         )
     ]
+
+
+MAX_KEPT_QUERY = 1000
+
+
+def with_query(destination: str, query: str) -> str:
+    """The destination with the visitor's query string (campaign tags, page numbers...).
+
+    Only for destinations on this site: a query string is never handed to another host,
+    so nothing in it (e.g. a token in an old link) leaks off the site. An overlong query
+    string is dropped rather than truncated. A fragment stays at the end."""
+    if not query or len(query) > MAX_KEPT_QUERY or _internal_target(destination) is None:
+        return destination
+    base, hash_sign, fragment = destination.partition("#")
+    joiner = "&" if "?" in base else "?"
+    return f"{base}{joiner}{query}{hash_sign}{fragment}"
 
 
 def resolve(path: str) -> dict[str, Any] | None:

@@ -24,6 +24,10 @@ def _pending_reasons(app) -> list[str]:
         return [r for job in jobs for r in (job.reasons or [])]
 
 
+# The homepage's introduction (Batch 14): the first section of the default homepage.
+INTRO = "A Better Mindset. A Brighter Life."
+
+
 def _public_home(client):
     return client.get("/api/v1/pages/resolve?path=/").get_json()["data"]
 
@@ -61,12 +65,9 @@ def test_homepage_draft_is_private_until_published(seeded, as_role, client):
     api = as_role("website_manager")
     home = api.get(HOMEPAGE).get_json()["data"]
     assert home["is_home"] and home["status"] == "published" and not home["has_unpublished_changes"]
-    assert [s["section_type"] for s in home["sections"]][:2] == [
-        "featured_articles",
-        "latest_articles",
-    ]
+    assert [s["section_type"] for s in home["sections"]][:2] == ["hero", "featured_articles"]
     public = _public_home(client)
-    assert public["sections"][0]["data"]["heading"] == "Featured stories"
+    assert public["sections"][0]["data"]["heading"] == INTRO
     jobs = _jobs(seeded)
 
     sections = _sections_payload(home)
@@ -76,7 +77,7 @@ def test_homepage_draft_is_private_until_published(seeded, as_role, client):
     draft = saved.get_json()["data"]
     assert draft["has_unpublished_changes"] and draft["lock_version"] == home["lock_version"] + 1
     # Saving a draft changes nothing publicly and queues no rebuild.
-    assert _public_home(client)["sections"][0]["data"]["heading"] == "Featured stories"
+    assert _public_home(client)["sections"][0]["data"]["heading"] == INTRO
     assert _jobs(seeded) == jobs
 
     preview = api.post(f"{PAGES}/{home['id']}/preview").get_json()["data"]["page"]
@@ -101,7 +102,7 @@ def test_unsaved_changes_preview_never_writes(seeded, as_role):
     assert data["page"]["sections"][0]["data"]["heading"] == "Only in the preview"
     again = api.get(HOMEPAGE).get_json()["data"]
     assert again["lock_version"] == home["lock_version"]
-    assert again["sections"][0]["content"]["heading"] == "Featured stories"
+    assert again["sections"][0]["content"]["heading"] == INTRO
 
 
 def test_concurrent_edits_conflict_instead_of_overwriting(seeded, as_role):
@@ -146,6 +147,7 @@ def test_reorder_add_duplicate_hide_and_validation(seeded, as_role, client):
     saved = _save(api, home, sections)
     assert saved.status_code == 200, saved.get_json()
     detail = saved.get_json()["data"]
+    # The last default section (the community section), now first.
     assert detail["sections"][0]["section_type"] == "brand_intro"
     assert [s["section_type"] for s in detail["sections"][-2:]] == ["quote", "quote"]
     assert len({s["key"] for s in detail["sections"]}) == len(detail["sections"])
@@ -160,7 +162,8 @@ def test_reorder_add_duplicate_hide_and_validation(seeded, as_role, client):
     }
 
     detail = api.get(HOMEPAGE).get_json()["data"]
-    bad = _sections_payload(detail)
+    # Without the homepage's own introduction (a hero), to test the one-hero rule below.
+    bad = [s for s in _sections_payload(detail) if s["section_type"] != "hero"]
     bad[0]["variant"] = "spinning-3d"
     bad[0]["design"] = {"background": "#ff00ff"}
     bad[1]["design"] = {"background": "ivory"}  # partnership sections have no background option
@@ -224,17 +227,17 @@ def test_revisions_restore_into_draft(seeded, as_role, client):
     assert [r["number"] for r in revisions] == [2, 1]
     first = revisions[-1]
     shown = api.get(f"{PAGES}/{home['id']}/revisions/{first['id']}").get_json()["data"]
-    assert shown["sections"][0]["heading"] == "Featured stories"
+    assert shown["sections"][0]["heading"] == INTRO
 
     restored = api.post(
         f"{PAGES}/{home['id']}/revisions/{first['id']}/restore",
         {"lock_version": detail["lock_version"]},
     ).get_json()["data"]
-    assert restored["sections"][0]["content"]["heading"] == "Featured stories"
+    assert restored["sections"][0]["content"]["heading"] == INTRO
     assert restored["has_unpublished_changes"]
     assert _public_home(client)["sections"][0]["data"]["heading"] == "Version two"
     api.post(f"{PAGES}/{home['id']}/publish", {"lock_version": restored["lock_version"]})
-    assert _public_home(client)["sections"][0]["data"]["heading"] == "Featured stories"
+    assert _public_home(client)["sections"][0]["data"]["heading"] == INTRO
 
 
 def test_discard_draft_returns_to_live_version(seeded, as_role):
@@ -244,13 +247,16 @@ def test_discard_draft_returns_to_live_version(seeded, as_role):
     detail = _save(api, home, sections).get_json()["data"]
     assert len(detail["sections"]) == 2
     back = api.post(f"{PAGES}/{home['id']}/discard").get_json()["data"]
-    assert len(back["sections"]) == 9 and not back["has_unpublished_changes"]
+    assert len(back["sections"]) == 10 and not back["has_unpublished_changes"]
 
 
 def test_fresh_install_serves_default_homepage(app, client):
     page = client.get("/api/v1/pages/resolve?path=/")
     assert page.status_code == 200
-    assert [s["type"] for s in page.get_json()["data"]["sections"]][0] == "featured_articles"
+    assert [s["type"] for s in page.get_json()["data"]["sections"]][:2] == [
+        "hero",
+        "featured_articles",
+    ]
 
 
 # ---- CMS pages -----------------------------------------------------------------------------------
@@ -273,9 +279,30 @@ def test_page_templates_create_editable_starter_sections(seeded, as_role):
         "campaign",
         "partnership",
         "coming_soon",
+        "legal",
+        "privacy_policy",
+        "terms_of_use",
+        "affiliate_disclosure",
+        "about",
+        "contact",
+        "partner_with_us",
+        "advertise",
+        # Batch 13 policy pages.
+        "cookie_policy",
+        "editorial_policy",
+        "disclaimer",
+        "advertising_policy",
+        "refund_policy",
+        "accessibility_statement",
+        "community_guidelines",
+        "copyright_policy",
+        "privacy_policy_revised",
+        # Batch 14: external affiliate recommendations at /recommended.
+        "recommended_books_tools",
     }
     for key in templates:
-        page = _create(api, title=f"Template {key}", template=key)
+        slug = f"template-{key.replace('_', '-')}"
+        page = _create(api, title=f"Template {key}", template=key, slug=slug)
         assert page["status"] == "draft" and page["sections"], key
         assert page["path"] == f"/template-{key.replace('_', '-')}"
     coming = api.get(f"{PAGES}?q=coming").get_json()["data"][0]
@@ -486,14 +513,13 @@ def test_global_cta_used_by_sections(seeded, as_role, client):
     )
     home = api.get(HOMEPAGE).get_json()["data"]
     sections = _sections_payload(home)
-    sections.insert(
-        0,
-        {
-            "section_type": "hero",
-            "variant": "centered",
-            "content": {"heading": "Welcome", "primary_cta": {"cta_id": cta["id"]}},
-        },
-    )
+    # The homepage opens with its introduction (a hero, used once per page).
+    assert sections[0]["section_type"] == "hero"
+    sections[0]["content"] = {
+        **sections[0]["content"],
+        "heading": "Welcome",
+        "primary_cta": {"cta_id": cta["id"]},
+    }
     home = _save(api, home, sections).get_json()["data"]
     api.post(f"{PAGES}/{home['id']}/publish", {"lock_version": home["lock_version"]})
     assert (
@@ -658,6 +684,38 @@ def test_announcements_scheduling_and_targeting(seeded, as_role, client):
         },
     )
     assert client.get("/api/v1/site").get_json()["data"]["announcements"] == []
+
+
+def test_announcement_label_is_optional_and_versions_reappear(seeded, as_role, client):
+    """The optional banner label (Admin › Announcements) and per-version dismissal ids."""
+    site = lambda: client.get("/api/v1/site").get_json()["data"]  # noqa: E731
+    assert site()["announcement_label"] is None  # no label unless an editor sets one
+    api = as_role("marketing_manager")  # announcements.manage, not settings.manage
+    res = api.patch("/api/v1/admin/settings", {"values": {"announcements.label": "What's new"}})
+    assert res.status_code == 200, res.get_json()
+    assert site()["announcement_label"] == "What's new"
+    for bad in ("<b>New</b>", "x" * 25):
+        res = api.patch("/api/v1/admin/settings", {"values": {"announcements.label": bad}})
+        assert res.status_code == 400
+    # The new group opens no other setting to this role.
+    res = api.patch("/api/v1/admin/settings", {"values": {"site.name": "Other"}})
+    assert res.status_code == 403
+    assert as_role("editor").patch(
+        "/api/v1/admin/settings", {"values": {"announcements.label": "Hi"}}
+    ).status_code in (400, 403)
+    assert site()["announcement_label"] == "What's new"
+    # Editing an announcement gives it a new public id, so readers who dismissed the old
+    # version see the new one; the stored message is never prefixed with the label.
+    created = api.post(
+        "/api/v1/admin/announcements",
+        {"name": "Journal", "message": "The journal is here.", "is_enabled": True},
+    ).get_json()["data"]
+    first = site()["announcements"][0]
+    assert first["message"] == "The journal is here."
+    api.patch(f"/api/v1/admin/announcements/{created['id']}", {"message": "Now printable."})
+    second = site()["announcements"][0]
+    assert second["message"] == "Now printable." and second["id"] != first["id"]
+    assert second["id"].startswith(f"{created['id']}-")
 
 
 def test_scheduler_rebuilds_when_visibility_window_passes(seeded, as_role):

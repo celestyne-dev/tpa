@@ -1,11 +1,9 @@
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
+import { MetricCards } from "@/components/company/CompanyUI";
+import { useHashScroll } from "@/components/company/useHashScroll";
 import { PartnershipInquiryForm } from "@/components/partnerships/PartnershipInquiryForm";
-import {
-  formatMeasurement,
-  liveOnly,
-  sponsoredRel,
-} from "@/components/partnerships/partnershipOptions";
+import { liveOnly, sponsoredRel } from "@/components/partnerships/partnershipOptions";
 import { ContentImage } from "@/components/ui/ContentImage";
 import { useNow } from "@/hooks/useNow";
 import { cn } from "@/utils/format";
@@ -13,7 +11,7 @@ import { CtaButton, Eyebrow, Heading, SectionHeader, SectionShell } from "./prim
 import { useSectionContext } from "./sectionContext";
 
 /** Paid links always carry rel="sponsored" (plus noopener/noreferrer when external). */
-function SponsoredAnchor({ href, className, children, ...rest }) {
+export function SponsoredAnchor({ href, className, children, ...rest }) {
   return (
     <a href={href} rel={sponsoredRel(href)} className={className} {...rest}>
       {children}
@@ -21,7 +19,7 @@ function SponsoredAnchor({ href, className, children, ...rest }) {
   );
 }
 
-function DisclosureLabel({ text, className }) {
+export function DisclosureLabel({ text, className }) {
   const { dark } = useSectionContext();
   return (
     <span
@@ -59,6 +57,8 @@ export function SponsorLogosSection({ section }) {
               <img
                 src={logo.src}
                 alt={c.sponsor}
+                width={logo.width}
+                height={logo.height}
                 loading="lazy"
                 className="max-h-12 w-auto object-contain"
               />
@@ -192,17 +192,39 @@ export function AffiliateRecommendationsSection({ section }) {
       </p>
       <ul className={cn("mt-8 grid gap-4", variant === "cards" && "sm:grid-cols-2 lg:grid-cols-3")}>
         {data.links.map((link) => (
-          <li key={link.id} className="rounded-2xl bg-ivory p-6 shadow-soft">
-            <p className="font-medium">{link.name}</p>
-            {link.merchant && <p className="text-sm text-muted">{link.merchant}</p>}
-            {link.note && <p className="mt-3 text-muted">{link.note}</p>}
-            <SponsoredAnchor
-              href={link.href}
-              className="mt-4 inline-flex items-center gap-2 font-semibold text-sage-700 underline underline-offset-4"
-            >
-              View <span className="sr-only">{link.name}</span> (affiliate link)
-              <ArrowRight aria-hidden className="size-4" />
-            </SponsoredAnchor>
+          <li
+            key={link.id}
+            className="flex flex-col overflow-hidden rounded-2xl bg-ivory shadow-soft"
+          >
+            {link.image && (
+              // A product or cover image (Media library): external products are never
+              // downloads, so the only action is the affiliate link below.
+              <div className="relative aspect-[4/3] bg-beige">
+                <ContentImage
+                  image={link.image}
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
+                  className="object-contain p-4"
+                />
+              </div>
+            )}
+            <div className="flex flex-1 flex-col p-6">
+              {link.category && (
+                <p className="text-xs font-semibold tracking-[0.14em] text-sage-700 uppercase">
+                  {link.category}
+                </p>
+              )}
+              <p className={cn("font-medium", link.category && "mt-1.5")}>{link.name}</p>
+              {link.merchant && <p className="text-sm text-muted">From {link.merchant}</p>}
+              {link.note && <p className="mt-3 flex-1 text-muted">{link.note}</p>}
+              <SponsoredAnchor
+                href={link.href}
+                className="mt-4 inline-flex min-h-11 items-center gap-2 self-start font-semibold text-sage-700 underline underline-offset-4"
+              >
+                View <span className="sr-only">{link.name}</span> (affiliate link)
+                <ArrowRight aria-hidden className="size-4" />
+              </SponsoredAnchor>
+            </div>
           </li>
         ))}
       </ul>
@@ -216,24 +238,7 @@ export function MediaKitSummarySection({ section }) {
   return (
     <SectionShell section={section} labelledBy={id}>
       <SectionHeader id={id} data={data} />
-      {data.metrics?.length > 0 && (
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {data.metrics.map((m) => (
-            <li
-              key={`${m.metric_type}-${m.platform}-${m.measured_on}`}
-              className="rounded-2xl bg-ivory p-6"
-            >
-              <p className="font-serif text-3xl font-medium">{formatMeasurement(m)}</p>
-              <p className="mt-1 font-medium">
-                {m.label} · {m.platform}
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                Measured {m.measured_on}. Source: {m.source}.
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+      <MetricCards metrics={data.metrics} className="mt-8" />
       <div className="mt-8">
         {data.cta ? (
           <CtaButton cta={data.cta} arrow />
@@ -250,13 +255,19 @@ export function MediaKitSummarySection({ section }) {
   );
 }
 
+/** The anchor that "Make an inquiry" buttons link to (…/partner-with-us#partnership-inquiry). */
+const INQUIRY_ANCHOR = "partnership-inquiry";
+
 export function PartnershipInquirySection({ section }) {
   const { data, key } = section;
   const id = `${key}-heading`;
+  useHashScroll(INQUIRY_ANCHOR);
   return (
-    <SectionShell section={section} labelledBy={id}>
+    <SectionShell section={section} labelledBy={id} id={INQUIRY_ANCHOR} className="scroll-mt-24">
       <SectionHeader id={id} data={data} />
-      <PartnershipInquiryForm className="mt-8" />
+      <div className="mt-8 rounded-[1.75rem] border border-charcoal/10 bg-ivory p-6 shadow-soft sm:p-10">
+        <PartnershipInquiryForm />
+      </div>
     </SectionShell>
   );
 }

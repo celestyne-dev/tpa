@@ -262,6 +262,8 @@ class FakePaystack:
                 "channel": "card",
                 "paid_at": None,
                 "email": body["email"],
+                # Paystack's authorisation summary (only the reusable flag is read).
+                "authorization": {"channel": "card", "reusable": True},
             }
             if body.get("plan"):  # subscription checkout: Paystack charges the plan amount
                 plan = self.plans[body["plan"]]
@@ -335,13 +337,28 @@ class FakePaystack:
             return dict(self.refunds[path.rsplit("/", 1)[1]])
         raise AssertionError(f"unexpected Paystack call {method} {path}")
 
-    def pay(self, reference, *, status="success", amount=None, currency=None, domain="test"):
+    def pay(
+        self,
+        reference,
+        *,
+        status="success",
+        amount=None,
+        currency=None,
+        domain="test",
+        channel=None,
+        reusable=None,
+    ):
         tx = self.transactions[reference]
         tx.update(status=status, domain=domain, paid_at=self.first_paid_at)
         if amount is not None:
             tx["amount"] = amount
         if currency is not None:
             tx["currency"] = currency
+        if channel is not None:  # e.g. "mobile_money" (M-Pesa)
+            tx["channel"] = channel
+            tx["authorization"] = {"channel": channel, "reusable": False}
+        if reusable is not None:
+            tx["authorization"] = {**tx.get("authorization", {}), "reusable": reusable}
         return tx
 
     def subscribe(self, reference, *, email, domain="test"):
@@ -357,6 +374,7 @@ class FakePaystack:
             "plan": {"plan_code": tx["plan"]},
             "customer": {"customer_code": tx["customer"]["customer_code"], "email": email},
             "next_payment_date": self.next_payment_date,
+            "authorization": {"channel": "card", "reusable": True},
         }
         return dict(self.subscriptions[code])
 
@@ -396,8 +414,31 @@ def paystack(app):
     return fake
 
 
-def minimal_pdf(extra=b""):
-    return b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n" + extra + b"trailer\n<< >>\n%%EOF\n"
+def minimal_pdf(extra=b"", catalog=b""):
+    """A small, structurally valid one-page PDF (catalogue, page tree, xref, trailer).
+
+    ``extra`` is placed between the objects and the xref (for example a ``%`` comment
+    that makes the bytes distinct); ``catalog`` adds entries to the document catalogue.
+    """
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R " + catalog + b" >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+    ]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    out += extra
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return out
 
 
 def make_zip(entries, *, epub=False):
@@ -447,6 +488,7 @@ def register_customer(app, email="reader@example.com", *, verify=True, test_acco
             "password": PASSWORD,
             "display_name": "Reader",
             "accept_terms": True,
+            "age_confirmed": True,
         },
     )
     assert res.status_code == 201, res.get_json()

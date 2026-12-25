@@ -6,13 +6,20 @@ from typing import Any
 
 from sqlalchemy import select
 
-from ..cms.defaults import DEFAULT_MENUS
+from ..cms.defaults import DEFAULT_MENUS, TOPIC_GROUPS, TOPICS_PER_GROUP
 from ..extensions import db
 from ..models import NavigationItem, NavigationMenu, User
 from ..utils.errors import NotFoundError, ValidationError
 from ..utils.validation import is_https_url, is_internal_path, plain_text_problem
 from . import audit_service
 from .publication_service import record_public_change
+from .topic_links import (
+    TopicLinkResolver,
+    default_topic_links,
+    group_anchor,
+    grouped_topic_links,
+    topic_slug,
+)
 
 MAX_ITEMS = 40
 VISIBILITY = ("all", "desktop", "mobile")
@@ -47,6 +54,9 @@ def _tree_from_db(menu: NavigationMenu, *, visible_only: bool) -> list[dict[str,
     return build(None)
 
 
+ALL_ARTICLES = {"label": "All articles", "url": "/articles"}
+
+
 def _tree_from_defaults(key: str) -> list[dict[str, Any]]:
     def norm(item: dict[str, Any], top: bool) -> dict[str, Any]:
         node = {
@@ -58,10 +68,28 @@ def _tree_from_defaults(key: str) -> list[dict[str, Any]]:
             "visibility": "all",
         }
         if top:
-            node["children"] = [norm(c, False) for c in item.get("children", [])]
+            children = list(item.get("children", []))
+            if item.get("topic_links"):
+                children += default_topic_links(item["topic_links"])
+            if item.get("topic_group") and groups[item["topic_group"]]:
+                children += [*groups[item["topic_group"]], ALL_ARTICLES]
+            if item.get("group_links"):
+                children += [
+                    {"label": label, "url": f"/topics#{group_anchor(label)}"}
+                    for label, _k in TOPIC_GROUPS
+                    if groups[label]
+                ]
+            node["children"] = [norm(c, False) for c in children]
         return node
 
-    return [norm(i, True) for i in DEFAULT_MENUS[key]["items"]]
+    groups = grouped_topic_links(TOPIC_GROUPS, TOPICS_PER_GROUP)
+    items = [norm(i, True) for i in DEFAULT_MENUS[key]["items"]]
+    # A topic group with no matching topics is left out rather than shown empty.
+    return [
+        i
+        for i, spec in zip(items, DEFAULT_MENUS[key]["items"], strict=True)
+        if not (spec.get("topic_group") and not i["children"])
+    ]
 
 
 def menu_tree(key: str, *, visible_only: bool = True) -> list[dict[str, Any]]:
@@ -92,11 +120,135 @@ def is_hidden_destination(url: str | None, prefixes: tuple[str, ...]) -> bool:
     return any(path == p or path.startswith(p + "/") for p in prefixes)
 
 
+def unpublished_policy_paths() -> set[str]:
+    """Policy addresses still served by their built-in draft (no published CMS page)."""
+    from ..cms.routing import OVERRIDABLE_PATHS
+    from ..cms.templates import POLICY_PATHS
+    from ..models import Page
+
+    live = db.session.scalars(
+        select(Page.published_path).where(
+            Page.status == "published", Page.published_path.in_(POLICY_PATHS)
+        )
+    )
+    assert POLICY_PATHS <= OVERRIDABLE_PATHS
+    return set(POLICY_PATHS) - set(live)
+
+
+def _path_only(url: str | None) -> str | None:
+    if not url or not url.startswith("/"):
+        return None
+    return url.split("#", 1)[0].split("?", 1)[0].rstrip("/") or "/"
+
+
+# App pages that answer without a CMS record (and aren't in the sitemap), so links to them
+# are never treated as missing.
+APP_PREFIXES = (
+    "/search",
+    "/articles/page/",
+    "/authors/",
+    "/account",
+    "/learn",
+    "/certificates/",
+    "/newsletter/",
+    "/resources/access",
+    "/checkout",
+    "/verify-email",
+    "/forgot-password",
+    "/reset-password",
+    "/admin",
+)
+
+
+def _unavailable_paths():
+    """A check for internal menu links that lead nowhere yet (an unpublished CMS page, a
+    removed article); links into the app's own pages always count as available."""
+    from .seo_service import _known_paths, broken_links
+
+    known = _known_paths()
+
+    def check(url: str | None) -> bool:
+        path = _path_only(url)
+        if path is None or path == "/" or topic_slug(url):
+            return False  # external, home, or a topic link (handled by the topic resolver)
+        if any(path == p.rstrip("/") or path.startswith(p) for p in APP_PREFIXES):
+            return False
+        return bool(broken_links([path], known))
+
+    return check
+
+
+def _with_featured_topics(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add featured topics that aren't linked anywhere in the default header menu.
+
+    The default topic groups are filled by keyword (at most a few per group), so a new
+    topic whose name matches no keyword never reached the header. A topic marked
+    **Featured** in Admin › Topics, active and with published articles, is added to the
+    matching topic group
+    (by the group's keywords; otherwise the group with the fewest topics), after the
+    group's topic links and in the topics' display order. Other topics are not added, and
+    a topic already linked anywhere in the menu is not repeated.
+    """
+    from .topic_links import _normalise, topic_path
+    from .topic_service import list_topics
+
+    groups = [i for i in items if any(topic_slug(c.get("url")) for c in i.get("children") or [])]
+    if not groups:
+        return items
+    linked = {
+        topic_slug(node.get("url")) for i in items for node in [i, *(i.get("children") or [])]
+    }
+    keywords = dict(TOPIC_GROUPS)
+    for topic in list_topics(featured=True):
+        if not topic.get("article_count") or topic["slug"] in linked:
+            continue
+        text = _normalise(f"{topic['name']} {topic['slug']}")
+        target = next(
+            (g for g in groups if any(_normalise(k) in text for k in keywords.get(g["label"], ()))),
+            None,
+        ) or min(groups, key=lambda g: sum(1 for c in g["children"] if topic_slug(c["url"])))
+        children = target["children"]
+        after = max(i for i, c in enumerate(children) if topic_slug(c["url"])) + 1
+        children.insert(
+            after,
+            {
+                "label": topic["name"],
+                "url": topic_path(topic["slug"]),
+                "external": False,
+                "open_in_new_tab": False,
+                "visibility": "all",
+            },
+        )
+        linked.add(topic["slug"])
+    return items
+
+
 def public_navigation() -> dict[str, Any]:
     hidden = hidden_prefixes()
+    topics = TopicLinkResolver()
+    drafts = unpublished_policy_paths()
+    unavailable = _unavailable_paths()
 
     def shown(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [n for n in nodes if not is_hidden_destination(n.get("url"), hidden)]
+        out = []
+        for n in nodes:
+            if is_hidden_destination(n.get("url"), hidden):
+                continue
+            if _path_only(n.get("url")) in drafts:
+                # A policy that is still a built-in draft is not advertised in the menus.
+                continue
+            if n["link_type"] == "internal" and unavailable(n.get("url")):
+                # Only valid destinations: e.g. a page that hasn't been published yet.
+                continue
+            if n["link_type"] == "internal" and topic_slug(n.get("url")):
+                # A topic that was renamed is linked at its new address; a topic that does
+                # not exist (or is hidden) is left out instead of sending readers to a 404.
+                url = topics.resolve(n["url"])
+                if url is None:
+                    continue
+                n = {**n, "url": url}
+            out.append(n)
+        return out
 
     def link(node: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -126,6 +278,8 @@ def public_navigation() -> dict[str, Any]:
         return out
 
     primary = header_items("primary")
+    if _menu("primary") is None:  # a menu saved in Admin › Navigation is shown as arranged
+        primary = _with_featured_topics(primary)
     mobile = header_items("mobile") if _menu("mobile") is not None else []
     footer = [
         {
@@ -154,7 +308,24 @@ def link_warnings(items: list[dict[str, Any]]) -> list[str]:
             hrefs.append(item["url"])
         hrefs += [c["url"] for c in item.get("children") or [] if c.get("link_type") == "internal"]
     broken = broken_links(hrefs)
-    return [f"{href} does not point to a published page yet." for href in dict.fromkeys(broken)]
+    warnings = [f"{href} does not point to a published page yet." for href in dict.fromkeys(broken)]
+    drafts = unpublished_policy_paths()
+    for href in dict.fromkeys(hrefs):
+        if _path_only(href) in drafts:
+            warnings.append(
+                f"{href} is still a draft policy, so it stays hidden from the menu until its "
+                "page is published under Pages."
+            )
+    topics = TopicLinkResolver()
+    for href in dict.fromkeys(hrefs):
+        if href in broken or not topic_slug(href):
+            continue
+        moved = topics.resolve(href)
+        if moved is None:
+            warnings.append(f"{href} is not a published topic, so it is hidden from the menu.")
+        elif moved != href:
+            warnings.append(f"{href} has moved: readers are sent to {moved}. Update the link.")
+    return warnings
 
 
 def admin_menus() -> list[dict[str, Any]]:
@@ -169,6 +340,9 @@ def admin_menus() -> list[dict[str, Any]]:
                 "is_default": _menu(key) is None,
                 "allows_groups": spec.get("allows_groups", False),
                 "items": items,
+                # The recommended structure from the defaults, built from today's topics:
+                # the editor can load it for review; nothing changes until it is saved.
+                "recommended": _tree_from_defaults(key),
                 "warnings": link_warnings(items),
             }
         )

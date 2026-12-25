@@ -4,8 +4,10 @@ import { Button } from "@/components/ui/Button";
 import { useAdminApi } from "../adminApiContext";
 import { BLOCK_TEMPLATES, LESSON_BLOCK_TYPES, blockLabel, videoUrl } from "./blocks";
 import { CheckboxField, SelectField, TextAreaField, TextField } from "./Fields";
+import { inlineFormattingProps } from "./inlineFormatting";
 import { LessonBlockFields } from "./LessonBlockFields";
 import { ImageChooser, MediaThumb } from "./media/ImageChooser";
+import { SocialActions } from "./social/SocialActions";
 import { rememberMedia } from "./media/mediaCache";
 import { MediaPicker } from "./media/MediaPicker";
 
@@ -200,7 +202,22 @@ function TableEditor({ block, set, n }) {
 
 const LINK_HINT = "A site path such as /topics/confidence, or a full https:// address.";
 const INLINE_LINK_HINT =
-  "To add a link, write [link text](/topics/confidence) or [link text](https://example.org/page).";
+  "Bold: **text** (Ctrl/⌘+B). Italic: *text* (Ctrl/⌘+I). Link: [link text](/topics/confidence) or [link text](https://example.org/page). Bold, italic and links pasted from Google Docs or Word are kept.";
+
+/** Lesson blocks a quote collection can use (rendered read-only on the public page). */
+export const QUOTE_LESSON_BLOCKS = ["key_points", "example", "exercise", "further_reading"];
+
+/** The number a numbered list continues from: the end of the closest earlier one. */
+export function continuedStart(previous) {
+  for (let i = previous.length - 1; i >= 0; i -= 1) {
+    const b = previous[i];
+    if (b.type === "list" && b.ordered) {
+      const items = (b.items ?? []).filter((item) => item.trim()).length;
+      return (b.start ?? 1) + items;
+    }
+  }
+  return null;
+}
 
 /** Cited sources: title and https address, with an optional publisher and access date. */
 function SourcesEditor({ block, set, n, error }) {
@@ -273,7 +290,7 @@ function SourcesEditor({ block, set, n, error }) {
   );
 }
 
-function BlockFields({ block, index, onChange, errors, files }) {
+function BlockFields({ block, index, onChange, errors, files, previous = [], socialArticleId }) {
   const n = index + 1;
   const set = (patch) => onChange({ ...block, ...patch });
   const error = errors?.join(" ");
@@ -289,6 +306,7 @@ function BlockFields({ block, index, onChange, errors, files }) {
           value={block.text}
           error={error}
           onChange={(e) => set({ text: e.target.value })}
+          {...inlineFormattingProps((text) => set({ text }))}
         />
       );
     case "heading":
@@ -311,17 +329,49 @@ function BlockFields({ block, index, onChange, errors, files }) {
           />
         </div>
       );
-    case "list":
+    case "list": {
+      const continues = block.ordered ? continuedStart(previous) : null;
       return (
-        <TextAreaField
-          label={`List ${n} items`}
-          hint={`One item per line. ${INLINE_LINK_HINT}`}
-          rows={4}
-          error={error}
-          value={block.items.join("\n")}
-          onChange={(e) => set({ items: e.target.value.split("\n") })}
-        />
+        <div className="grid gap-3">
+          <TextAreaField
+            label={`List ${n} items`}
+            hint={`One item per line. ${INLINE_LINK_HINT}`}
+            rows={4}
+            error={error}
+            value={block.items.join("\n")}
+            onChange={(e) => set({ items: e.target.value.split("\n") })}
+            {...inlineFormattingProps((text) => set({ items: text.split("\n") }))}
+          />
+          {block.ordered && (
+            <div className="flex flex-wrap items-end gap-3">
+              <TextField
+                label={`List ${n} starts at`}
+                hint="Leave at 1 for a new list."
+                type="number"
+                min={1}
+                max={10000}
+                className="w-40"
+                value={String(block.start ?? 1)}
+                onChange={(e) => {
+                  const start = Math.trunc(Number(e.target.value));
+                  set({ start: Number.isFinite(start) && start > 1 ? start : undefined });
+                }}
+              />
+              {continues > 1 && (block.start ?? 1) !== continues && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => set({ start: continues })}
+                >
+                  Continue numbering from {continues}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       );
+    }
     case "quote":
     case "pullquote":
       return (
@@ -381,6 +431,9 @@ function BlockFields({ block, index, onChange, errors, files }) {
             allowClear={false}
             onChange={(id) => set({ media_id: id })}
           />
+          {socialArticleId && (
+            <SocialActions mediaId={block.media_id} articleId={socialArticleId} newTab />
+          )}
           <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
             <TextField
               label="Caption (optional)"
@@ -405,6 +458,13 @@ function BlockFields({ block, index, onChange, errors, files }) {
             hint="Leave empty to use the image's alt text from the media library."
             value={block.alt ?? ""}
             onChange={(e) => set({ alt: e.target.value })}
+          />
+          <TextAreaField
+            label="Pinterest description (optional)"
+            hint="Used by “Save to Pinterest” on quote collections; otherwise the caption or alt text is used. Give the image a clear title and credit in the Media Library."
+            rows={2}
+            value={block.pin_description ?? ""}
+            onChange={(e) => set({ pin_description: e.target.value })}
           />
           {error && (
             <p role="alert" className="text-sm text-red-800">
@@ -592,6 +652,8 @@ export function BlockEditor({
   allowed,
   legend = "Content",
   files,
+  contentType = "article",
+  socialArticleId = null,
 }) {
   const update = (index, block) => onChange(blocks.map((b, i) => (i === index ? block : b)));
   const move = (index, delta) => {
@@ -606,11 +668,30 @@ export function BlockEditor({
     onChange(next);
   };
   const remove = (index) => onChange(blocks.filter((_, i) => i !== index));
-  const add = (key) => onChange([...blocks, BLOCK_TEMPLATES[key].make()]);
+  const add = (key) => {
+    if (key === "more_quotes") {
+      // Quote collections: the next numbered quotes, explicitly continuing the last list.
+      const start = continuedStart(blocks);
+      return onChange([
+        ...blocks,
+        { type: "list", ordered: true, items: [""], ...(start > 1 && { start }) },
+      ]);
+    }
+    return onChange([...blocks, BLOCK_TEMPLATES[key].make()]);
+  };
   // ``allowed`` limits the "Add" choices (e.g. email-safe blocks for newsletters).
+  // Quote collections may also use the read-only lesson blocks (key points, examples,
+  // exercises / reflections and further reading); exercises never collect answers there.
   const templates = Object.entries(BLOCK_TEMPLATES).filter(([key, t]) =>
-    allowed ? allowed.includes(key) : !t.lessonOnly,
+    allowed
+      ? allowed.includes(key)
+      : !t.lessonOnly || (contentType === "quotes" && QUOTE_LESSON_BLOCKS.includes(key)),
   );
+  if (contentType === "quotes" && !allowed && continuedStart(blocks) > 1)
+    templates.unshift([
+      "more_quotes",
+      { label: `More quotes (continue from ${continuedStart(blocks)})` },
+    ]);
 
   return (
     <fieldset disabled={disabled} className="space-y-3">
@@ -656,9 +737,11 @@ export function BlockEditor({
             <BlockFields
               block={block}
               index={index}
+              previous={blocks.slice(0, index)}
               onChange={(b) => update(index, b)}
               errors={errors?.[String(index)]}
               files={files}
+              socialArticleId={socialArticleId}
             />
           </li>
         ))}

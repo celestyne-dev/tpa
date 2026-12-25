@@ -10,6 +10,7 @@ import {
   Menu,
   Package,
   PenSquare,
+  Quote,
   ScrollText,
   Search,
   Settings,
@@ -26,6 +27,7 @@ import {
   Home,
   Blocks,
   PanelBottom,
+  PanelRight,
   Palette,
   Bell,
   BadgeCheck,
@@ -43,6 +45,8 @@ import {
   HardDrive,
   ClipboardCheck,
   Library,
+  Plug,
+  Share2,
 } from "lucide-react";
 import {
   ANALYTICS_ACCESS,
@@ -82,6 +86,7 @@ export const adminSections = [
     title: "Content",
     items: [
       { label: "Articles", to: "/admin/articles", icon: PenSquare, anyOf: ARTICLE_ACCESS },
+      { label: "Quotes", to: "/admin/quotes", icon: Quote, anyOf: ARTICLE_ACCESS },
       { label: "Topics", to: "/admin/topics", icon: FolderTree, anyOf: TAXONOMY_READ },
       { label: "Tags", to: "/admin/tags", icon: Tags, anyOf: TAXONOMY_READ },
       { label: "Authors", to: "/admin/authors", icon: UserRound, anyOf: TAXONOMY_READ },
@@ -193,6 +198,13 @@ export const adminSections = [
     ],
   },
   {
+    title: "Social",
+    items: [
+      { label: "Social publishing", to: "/admin/social", icon: Share2, permission: "social.view" },
+      { label: "Integrations", to: "/admin/integrations", icon: Plug, permission: "social.view" },
+    ],
+  },
+  {
     title: "Partnerships",
     items: [
       {
@@ -243,6 +255,12 @@ export const adminSections = [
     title: "Website",
     items: [
       { label: "Homepage", to: "/admin/homepage", icon: Home, permission: "homepage.view" },
+      {
+        label: "Article sidebar",
+        to: "/admin/article-sidebar",
+        icon: PanelRight,
+        permission: "homepage.view",
+      },
       { label: "Pages", to: "/admin/pages", icon: LayoutTemplate, permission: "pages.view" },
       {
         label: "Shared sections",

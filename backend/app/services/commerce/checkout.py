@@ -32,6 +32,8 @@ from ...payments.config import (
     public_status,
 )
 from ...payments.paystack import get_provider
+from ...utils.age import FIELD as AGE_FIELD
+from ...utils.age import age_problem
 from ...utils.errors import APIError, ConflictError, NotFoundError, ValidationError
 from .. import audit_service
 from ..serializers import iso
@@ -242,19 +244,23 @@ def create_order(
     allowed, reason = checkout_available_for(None if guest else customer)
     if not allowed:
         raise CheckoutClosedError(reason)
-    if not guest and customer.email_verified_at is None:
-        raise ConflictError(
-            "Please confirm your email address before paying, so your receipt and downloads "
-            "reach you.",
-            details={"code": "email_unverified"},
-        )
+    # A confirmed email is not needed to buy. The order belongs to the signed-in account
+    # (``customer.id``, never the typed or looked-up email), access is granted only after
+    # Paystack verifies the payment, and downloads need this account's session; nothing
+    # usable is emailed for an account order. What still needs a confirmed email: claiming
+    # guest-checkout purchases (``entitlements.account_scope``), memberships and courses.
     key = data.get("idempotency_key")
     if not isinstance(key, str) or not _KEY.match(key):
         raise ValidationError(
             details={"idempotency_key": ["Missing checkout key; refresh the page."]}
         )
+    errors = {}
     if data.get("accept_terms") is not True:
-        raise ValidationError(details={"accept_terms": ["Please accept the terms to continue."]})
+        errors["accept_terms"] = ["Please accept the terms to continue."]
+    if problem := age_problem(data):
+        errors[AGE_FIELD] = problem  # purchases are for people aged 18 or older
+    if errors:
+        raise ValidationError(details=errors)
     product_ids = _parse_items(data.get("items"))
     currency = str(data.get("currency") or "").upper()
     if currency not in checkout_currencies():
@@ -430,7 +436,10 @@ def start_payment(
             currency=order.currency,
             reference=attempt.reference,
             callback_url=back,
-            channels=list(settings["payments.channels"] or []),
+            # Memberships renew automatically, which Paystack can only do with a card:
+            # their checkout offers card only (Batch 17). One-time purchases keep every
+            # configured method (M-Pesa included).
+            channels=["card"] if plan_code else list(settings["payments.channels"] or []),
             metadata={
                 "order_number": order.number,
                 "cancel_action": f"{back}&cancelled=1",

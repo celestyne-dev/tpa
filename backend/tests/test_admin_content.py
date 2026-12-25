@@ -295,7 +295,7 @@ def test_navigation_management(seeded, as_role, client):
     assert [g["title"] for g in nav["footer"]] == [
         "Explore",
         "Resources",
-        "Company",
+        "About",
         "Legal",
     ]
     assert api.put("/api/v1/admin/navigation/sidebar", {"items": []}).status_code == 404
@@ -305,10 +305,10 @@ def test_pages_and_sections(seeded, as_role):
     api = as_role("editor")
     pages = api.get("/api/v1/admin/pages").get_json()["data"]
     home = next(p for p in pages if p["slug"] == "home")
-    assert home["section_count"] == 9 and home["rendered_publicly"] is True
+    assert home["section_count"] == 10 and home["rendered_publicly"] is True
     detail = api.get(f"/api/v1/admin/pages/{home['id']}").get_json()["data"]
-    hero = detail["sections"][0]  # the editorial homepage opens with its featured stories
-    assert hero["section_type"] == "featured_articles"
+    hero = detail["sections"][0]  # the homepage opens with a compact introduction
+    assert hero["section_type"] == "hero"
     ok = api.patch(
         f"/api/v1/admin/pages/{home['id']}/sections/{hero['id']}",
         {"content": {**hero["content"], "heading": "Today's stories"}},

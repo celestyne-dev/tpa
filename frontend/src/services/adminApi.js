@@ -196,6 +196,7 @@ export function createAdminApi({ baseURL = `${siteConfig.apiBaseUrl}/admin`, ada
       list: (params) => get("/pages", params),
       get: (id) => get(`/pages/${id}`),
       homepage: () => get("/homepage"),
+      articleSidebar: () => get("/article-sidebar"),
       // Replaces the homepage draft's sections with the editorial layout (never publishes).
       loadEditorialLayout: (lockVersion) =>
         post("/homepage/editorial-layout", { lock_version: lockVersion ?? null }),
@@ -511,6 +512,8 @@ export function createAdminApi({ baseURL = `${siteConfig.apiBaseUrl}/admin`, ada
       import: (body) => post("/subscribers/import", body),
       exportUrl: (params = {}) =>
         `${baseURL}/subscribers/export?${new URLSearchParams(params).toString()}`,
+      providerExportUrl: (params = {}) =>
+        `${baseURL}/subscribers/export/provider?${new URLSearchParams(params).toString()}`,
     },
     subscriberTags: {
       list: () => get("/subscriber-tags"),
@@ -645,6 +648,23 @@ export function createAdminApi({ baseURL = `${siteConfig.apiBaseUrl}/admin`, ada
     affiliateDisclosure: {
       get: () => get("/affiliate-disclosure"),
       update: (text) => put("/affiliate-disclosure", { text }),
+    },
+    // Pinterest / Instagram: connections, posts and Instagram imports. Tokens never reach
+    // the browser; the server holds them encrypted.
+    social: {
+      accounts: () => get("/social/accounts"),
+      connect: (platform) => post(`/social/${platform}/connect`),
+      callback: (platform, body) => post(`/social/${platform}/callback`, body),
+      disconnect: (platform) => del(`/social/${platform}/account`),
+      boards: () => get("/social/pinterest/boards"),
+      posts: (params) => get("/social/posts", params),
+      // Publishing waits for the platform, so these allow more time than other requests.
+      createPost: (body) => data(client.post("/social/posts", body, { timeout: 60000 })),
+      retryPost: (id) => data(client.post(`/social/posts/${id}/retry`, {}, { timeout: 60000 })),
+      cancelPost: (id) => post(`/social/posts/${id}/cancel`),
+      instagramMedia: (after) => get("/social/instagram/media", after ? { after } : undefined),
+      importInstagram: (body) =>
+        data(client.post("/social/instagram/import", body, { timeout: 60000 })),
     },
     mediaKit: {
       get: () => get("/media-kit"),

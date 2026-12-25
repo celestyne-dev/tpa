@@ -44,8 +44,9 @@ The storefront never shows Add to cart or Buy now otherwise, and the server re-c
 
 **Money.** Amounts are stored as integers in minor units with an explicit ISO currency code (`app/commerce/currency.py`). USD and KES are configured, and more can be added there.
 
-- There is **no currency conversion**: each price is entered per currency.
-- Shoppers choose which currency prices are shown in (the display currencies are set in Site settings → Shop).
+- There is **no currency conversion** in pricing or charging: each price is entered per currency.
+- **KES only (Batch 16).** TPA's Paystack account takes Kenyan shillings, so `CHARGE_CURRENCIES` is `("KES",)`: prices are shown in KES, orders are created in KES, Paystack is only ever asked for the KES amount, and the payment settings refuse other currencies. Other prices kept in the CMS (e.g. older USD prices) are not shown or charged.
+- **Approximate US dollars (display only).** Site settings → Shop → **Show approximate US dollar prices** and **Kenyan shillings per US dollar** (e.g. `129.50`; the screen shows when it was last changed) add "≈ US$15.06 (approx.)" next to KES prices, cart lines and the total, with a note that the customer pays in KES and their bank converts at its own rate. Without a valid rate, the site shows KES only. The checkout always states the final KES charge before payment.
 - An order is charged in one currency.
 - Each order item stores a price snapshot (currency, unit amount, compare-at amount and title) that never changes afterwards.
 - Compare-at prices are shown only when higher than the price. Promotional prices can carry a start and end time.
@@ -76,7 +77,7 @@ Product files are **never** stored in the public media library, the Git reposito
 
 - the real content type, sniffed from the bytes (the extension and declared type must agree with it);
 - the size limit (`PRODUCT_FILE_MAX_MB`) and a sanitised display filename;
-- **PDF:** structure check; PDFs containing JavaScript, launch actions or embedded files are rejected;
+- **PDF:** parsed with `pypdf` and every object inspected (not a byte search, so fonts and images are never mistaken for scripts). Refused: JavaScript (actions, name tree, XFA), launch and other non-allow-listed actions, automatic actions other than page moves, non-http(s)/mailto links, attachments and associated files, rich media/multimedia/3D, encrypted files, and anything that can't be inspected completely (fails closed). Objects left out of the cross-reference table are inspected too. Fonts, JPEG images, links, bookmarks and plain printable forms are accepted (`app/commerce/pdf_safety.py`);
 - **EPUB:** the `mimetype` entry and container structure;
 - **ZIP:** entry count, total uncompressed size and compression ratio (`PRODUCT_ZIP_MAX_*`); rejects path traversal, absolute paths, symlinks, encrypted entries and any entry whose file type is not on the allowlist (documents, images, audio and video);
 - a SHA-256 checksum stored for integrity;
@@ -100,8 +101,12 @@ Deactivating a file hides it from new buyers. Customers who already bought it ke
 **Downloads.**
 
 1. The library calls `POST /api/v1/account/library/:id/downloads`. The server checks the entitlement (active, not revoked, not refunded) and returns a one-off URL `/api/v1/downloads/:token`.
-2. The token is random; only its hash is stored. It is bound to the customer session, expires after `DOWNLOAD_LINK_TTL_SECONDS` (default 300) and allows at most `DOWNLOAD_LINK_MAX_USES` uses.
-3. Downloads are rate-limited (`RATELIMIT_DOWNLOADS`), and an optional per-entitlement download limit can be set in Payment settings.
+2. The token is random; only its hash is stored. It is bound to the customer session and expires after `DOWNLOAD_LINK_TTL_SECONDS` (default 300). It can start the download (no `Range` header, or a range from byte 0) at most `DOWNLOAD_LINK_MAX_USES` times (default 5); requests that resume or split the download (a range from a later byte, as browsers send after an interruption or for parallel downloading) are capped separately by `DOWNLOAD_LINK_MAX_RANGE_REQUESTS` (default 50).
+3. Downloads are rate-limited (`RATELIMIT_DOWNLOADS`), and an optional per-entitlement download limit can be set in Payment settings or on the resource.
+   - **What uses a download (Batch 15).** Creating a link never does. A download is used when the server first delivers a file version (the request is authorised and the file exists in private storage). Further deliveries of the same version within `DOWNLOAD_RETRY_WINDOW_MINUTES` (default 60), through the same or a new link, do not use another one, so retries, resumed and failed downloads are free. Refused requests (expired or used-up link, other account, revoked or expired access, missing file) never use one. The limit is applied in one conditional update and can never be exceeded.
+   - **Errors are distinct:** `download_link_expired` and `download_link_used_up` (410: press Download again), `download_limit_reached` (403: the allowance is used), `download_file_unavailable` (503: nothing was used). A browser that navigated to a refused link gets a short HTML page instead of JSON.
+   - **What the server cannot confirm.** With `X-Accel-Redirect`, Nginx sends the file after the application has answered, and even when Flask streams it the server cannot know that the browser saved every byte. Accounting is therefore based on what the server can verify (authorised request, file present); the retry window covers failures it cannot see.
+   - **Recommended limit for paid eBooks:** leave the store-wide limit empty (no limit; access stays tied to the buyer's account, guest link and access period) or use at least 3–5. A limit of 1 now means "one download period", not "one request".
 4. Responses carry a safe `Content-Disposition: attachment` header, `no-store` and `X-Content-Type-Options: nosniff`.
 5. Flask streams the file, or hands it to Nginx with `X-Accel-Redirect` when `PRODUCT_FILES_ACCEL_REDIRECT_PREFIX` is set (see `docs/deployment.md`).
 6. Every authorisation, download and refusal is recorded (Download Entitlements → downloads audit).
@@ -135,6 +140,18 @@ Revoked or refunded entitlements are refused immediately.
 
 ## 5. Customer accounts
 
+**Age (Batch 13.2).** Accounts, purchases, courses and memberships are for people aged 18 or
+older; free articles are open to everyone. Registration and checkout (signed-in and guest)
+require `age_confirmed: true` (an "I confirm that I am 18 or older." checkbox) and the
+server rejects requests without it. Courses and memberships need an account, so they are
+covered by registration. No date of birth is asked for or stored.
+
+**Purchases before payments are connected.** While no payment provider is configured
+(`PAYSTACK_SECRET_KEY` unset, so the checkout mode is effectively "disabled"), the site
+payload reports `shop.purchases_open: false`: product and course pages show "Purchases
+aren't open yet" instead of buy buttons, and the checkout API refuses orders. Products,
+prices and free downloads keep working; buying opens by itself once checkout is set up.
+
 Customers are completely separate from administrators.
 
 - They have their own table, an opaque session cookie (`tpa_customer`, HttpOnly, SameSite=Lax, Secure in production) and a CSRF token cookie that must be echoed in the `X-Customer-CSRF` header.
@@ -145,7 +162,7 @@ Account features (refined in Batch 07.5):
 
 - **Registration** asks for a name, email, password and confirmation, plus acceptance of the terms. Password rules are shown up front and checked again on the server. Registering an existing address answers exactly like a new registration; the owner is emailed a reset link instead.
 - **Newsletter opt-in** at registration and in Settings is optional and never pre-ticked. It uses the normal double opt-in signup (source `account`) and only appears while newsletter sign-ups are open.
-- **Email verification** links (`/verify-email#token=…`) need a click to confirm. A new link can be requested while signed in, or from `/verify-email` by email with a generic answer. Unverified customers can sign in and see a reminder; they need a confirmed address to buy.
+- **Email verification** links (`/verify-email#token=…`) need a click to confirm. A new link can be requested while signed in, or from `/verify-email` by email with a generic answer. Unverified customers can sign in, see a reminder and **buy digital products**: the order belongs to the signed-in account, access is granted only after Paystack verifies the payment, and downloads need that account's session (no access link is emailed for an account order). A confirmed address is still needed to claim guest-checkout purchases made with that email, to join a membership and to use courses; a password reset also confirms the address and signs out every other session.
 - **Log in** has show/hide password and an opt-in **Keep me signed in** (persistent cookie for `CUSTOMER_SESSION_DAYS`). Without it the cookie ends with the browser and the session expires after `CUSTOMER_SHORT_SESSION_HOURS`. Failures are generic and rate-limited per IP and per address. An ended session is reported once (`session_expired`); its cookies are cleared and the customer is sent to log in with a notice.
 - **Password recovery** (`/forgot-password` → email → `/reset-password#token=…`) uses single-use, hashed tokens that expire after `CUSTOMER_RESET_TTL_MINUTES`. Requesting a new link invalidates older ones. Completing a reset signs the customer out everywhere.
 - **Redirects** after log in or registration only follow same-site paths: never `//host`, `/\host`, encoded variants, `/admin`, `/api` or another sign-in page.
@@ -194,6 +211,8 @@ There is one public way in, but **two separate authentication systems**: custome
 ### Guest checkout (Batch 07.6)
 
 Customers can buy without an account. At checkout, signed-out shoppers choose **Continue as guest** (email address, optional name) or **Log in** (or create an account). Signed-in customers check out as before.
+
+**Switch (Batch 16).** Site settings → Shop → **Allow guest checkout** (on by default). When it is off, signed-out shoppers are asked to log in or create an account, and `POST /api/v1/checkout/guest` answers `403 guest_checkout_disabled`. Orders already placed as a guest, their access links and downloads keep working.
 
 **Same payment path.** `POST /api/v1/checkout/guest` validates and normalises the email, then reuses the account checkout code. Prices and totals come from the server (`expected_total_minor` must match), the idempotency key resumes rather than duplicates, and orders become paid only through Paystack verification or a signed webhook (`payments.apply_verified`). Nothing is downloadable before that. Card data never reaches the site.
 

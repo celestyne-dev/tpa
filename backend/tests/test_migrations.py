@@ -256,7 +256,12 @@ def test_batch03_upgrade_preserves_content_and_adds_permissions(tmp_path):
         article = db.session.scalar(
             db.select(Article)
             .where(Article.slug == "kept")
-            .options(raiseload(Article.sponsorship), defer(Article.content_modified_at))
+            .options(
+                raiseload(Article.sponsorship),
+                defer(Article.content_modified_at),
+                # articles.content_type arrives with quote collections: don't select it.
+                defer(Article.content_type),
+            )
         )
         assert article.lock_version == 1 and article.pending_changes is None
         assert article.featured_image_id == media_id
@@ -1400,7 +1405,11 @@ def test_batch092_question_banks_preserve_attempts_and_downgrade_protects_data(t
         from app.models import CourseEnrollment
         from app.services.courses import learning
 
-        state = learning.progress(db.session.get(CourseEnrollment, 1))
+        # completion_snapshot is added by a later revision (c3e9a5f17b42).
+        enrollment = db.session.get(
+            CourseEnrollment, 1, options=[defer(CourseEnrollment.completion_snapshot)]
+        )
+        state = learning.progress(enrollment)
         assert state["required_assessments"] == 1 and state["completed_assessments"] == 1
         db.session.rollback()
 
@@ -1698,11 +1707,14 @@ def test_batch104_operations_upgrade_adds_grants_and_permissions(tmp_path):
         assert {"memberships.manage_subscriptions", "memberships.view_reports"} <= keys
         after = db.session.execute(text("SELECT COUNT(*) FROM permissions")).scalar_one()
         assert after == before + 2
+        db.session.remove()
+        upgrade(directory=MIGRATIONS)  # later migrations add the remaining catalogue entries
         assert set(sync_rbac().values()) == {0}
         db.session.rollback()
         db.session.remove()
         downgrade(directory=MIGRATIONS, revision="d4a2f7c9e815")
         assert "membership_grants" not in set(inspect(db.engine).get_table_names())
+
         assert db.session.execute(text("SELECT COUNT(*) FROM permissions")).scalar_one() == before
         db.session.remove()
         upgrade(directory=MIGRATIONS)
@@ -1760,3 +1772,210 @@ def test_running_migrations_keeps_application_logging_enabled(tmp_path):
     with app.app_context():
         upgrade(directory=MIGRATIONS)
     assert app.logger.disabled is False
+
+
+def test_collection_only_status_upgrade_keeps_subscribers_and_downgrades_safely(tmp_path):
+    """The ``collected`` status only widens a check constraint: existing subscribers,
+    their events and tags are untouched; downgrading turns collected rows into
+    quarantined ones (never mailed) and keeps their consent evidence."""
+    app = _app(tmp_path, "collection.db")
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="c4e6a8b0d235")
+        now = "2026-11-01 10:00:00"
+        db.session.execute(
+            text(
+                "INSERT INTO subscribers (id, public_id, email, first_name, status, source, "
+                "source_detail, consent_at, consent_text, consent_version, consent_ip_hash, "
+                "unsubscribe_reason, preferences, interests, import_batch, token_version, "
+                "created_at, updated_at) VALUES (1, 'p1', 'reader@example.com', 'Ada', "
+                "'subscribed', 'footer', '', :now, 'Yes', '2026-10', '', '', '[\"weekly\"]', "
+                "'[]', '', 1, :now, :now)"
+            ),
+            {"now": now},
+        )
+        db.session.execute(
+            text(
+                "INSERT INTO subscriber_events (subscriber_id, event, details, created_at) "
+                "VALUES (1, 'confirmed', '{}', :now)"
+            ),
+            {"now": now},
+        )
+        db.session.commit()
+        db.session.remove()
+        upgrade(directory=MIGRATIONS, revision="d7f1a3c5e908")
+        db.session.execute(
+            text(
+                "INSERT INTO subscribers (id, public_id, email, first_name, status, source, "
+                "source_detail, consent_at, consent_text, consent_version, consent_ip_hash, "
+                "unsubscribe_reason, preferences, interests, import_batch, token_version, "
+                "created_at, updated_at) VALUES (2, 'p2', 'new@example.com', '', 'collected', "
+                "'article', '', :now, 'Yes', '2026-11-collection', '', '', '[\"weekly\"]', "
+                "'[]', '', 1, :now, :now)"
+            ),
+            {"now": now},
+        )
+        db.session.commit()
+        rows = dict(db.session.execute(text("SELECT email, status FROM subscribers")).all())
+        assert rows == {"reader@example.com": "subscribed", "new@example.com": "collected"}
+        assert db.session.execute(text("SELECT COUNT(*) FROM subscriber_events")).scalar() == 1
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="c4e6a8b0d235")
+        rows = dict(db.session.execute(text("SELECT email, status FROM subscribers")).all())
+        assert rows == {"reader@example.com": "subscribed", "new@example.com": "quarantined"}
+        version = db.session.execute(
+            text("SELECT consent_version FROM subscribers WHERE id = 2")
+        ).scalar()
+        assert version == "2026-11-collection"
+        assert db.session.execute(text("SELECT COUNT(*) FROM subscriber_events")).scalar() == 1
+
+
+def test_social_publishing_upgrade_adds_tables_and_permissions(tmp_path):
+    app = _app(tmp_path, "social.db")
+    tables = {"social_accounts", "social_posts", "social_imports"}
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="e1a4c6b8d920")
+        before = db.session.execute(text("SELECT COUNT(*) FROM permissions")).scalar_one()
+        db.session.remove()
+        upgrade(directory=MIGRATIONS, revision="f2b6d8e0a314")
+        assert tables <= set(inspect(db.engine).get_table_names())
+        rows = dict(
+            db.session.execute(
+                text("SELECT key, is_sensitive FROM permissions WHERE key LIKE 'social.%'")
+            ).all()
+        )
+        assert set(rows) == {"social.view", "social.publish", "social.connect"}
+        assert bool(rows["social.connect"]) and not bool(rows["social.publish"])
+        after = db.session.execute(text("SELECT COUNT(*) FROM permissions")).scalar_one()
+        assert after == before + 3
+        db.session.remove()
+        upgrade(directory=MIGRATIONS)
+        assert set(sync_rbac().values()) == {0}
+        db.session.rollback()
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="e1a4c6b8d920")
+        assert not tables & set(inspect(db.engine).get_table_names())
+        left = db.session.execute(
+            text("SELECT COUNT(*) FROM permissions WHERE key LIKE 'social.%'")
+        ).scalar_one()
+        assert left == 0
+
+
+def test_certificate_completion_awards_upgrade_keeps_certificates_as_they_are(tmp_path):
+    """c3e9a5f17b42 is additive: existing completions and certificates are kept unchanged
+    and never emailed retroactively; one *valid* certificate per enrolment is enforced by
+    a partial unique index, so a revoked certificate and its replacement can coexist."""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    app = _app(tmp_path, "certificates.db")
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="f2b6d8e0a314")
+        now = "2026-11-01 09:00:00"
+        for sql in (
+            "INSERT INTO customers (id, public_id, email, display_name, password_hash, status, "
+            "is_test_account, support_notes, created_at, updated_at) VALUES "
+            "(1, 'c1', 'reader@example.com', 'Reader', 'x', 'active', 0, '', :n, :n)",
+            "INSERT INTO courses (id, public_id, slug, title, subtitle, summary, description, "
+            "outcomes, prerequisites, audience, level, access_type, availability, "
+            "enrollment_open, certificate_enabled, is_featured, featured_order, noindex, "
+            "status, lock_version, created_at, updated_at) VALUES (1, 'k1', 'kept', 'Kept', "
+            "'', '', '[]', '[]', '[]', '[]', 'all_levels', 'free', 'available', 1, 1, 0, 0, 0, "
+            "'published', 1, :n, :n)",
+            "INSERT INTO course_enrollments (id, customer_id, course_id, source, status, "
+            "enrolled_at, progress_percent, completed_at, revoked_reason) VALUES "
+            "(1, 1, 1, 'free', 'active', :n, 100, :n, '')",
+            "INSERT INTO course_certificates (id, code, enrollment_id, customer_id, course_id, "
+            "recipient_name, course_title, issued_at, revoked_reason, correction_note) VALUES "
+            "(1, 'TPA-AAAA-BBBB-CCCC', 1, 1, 1, 'Reader', 'Kept', :n, '', '')",
+        ):
+            db.session.execute(text(sql), {"n": now})
+        db.session.commit()
+        db.session.remove()
+
+        upgrade(directory=MIGRATIONS, revision="c3e9a5f17b42")
+        row = db.session.execute(
+            text(
+                "SELECT code, recipient_name, course_title, revoked_at, email_status, "
+                "email_attempts, signatory_name, replaces_id, completed_at, course_slug "
+                "FROM course_certificates WHERE id = 1"
+            )
+        ).one()
+        assert tuple(row) == (
+            "TPA-AAAA-BBBB-CCCC",
+            "Reader",
+            "Kept",
+            None,
+            None,
+            0,
+            "",
+            None,
+            None,
+            None,
+        )
+        snapshot, completed = db.session.execute(
+            text("SELECT completion_snapshot, completed_at FROM course_enrollments WHERE id = 1")
+        ).one()
+        assert snapshot is None and completed is not None
+        insert = (
+            "INSERT INTO course_certificates (code, enrollment_id, customer_id, course_id, "
+            "recipient_name, course_title, issued_at, revoked_at, revoked_reason, "
+            "correction_note) VALUES (:code, 1, 1, 1, 'Reader', 'Kept', :n, :revoked, '', '')"
+        )
+        with pytest.raises(IntegrityError):  # a second valid certificate
+            db.session.execute(
+                text(insert), {"code": "TPA-DDDD-EEEE-FFFF", "n": now, "revoked": None}
+            )
+        db.session.rollback()
+        db.session.execute(text(insert), {"code": "TPA-GGGG-HHHH-JJJJ", "n": now, "revoked": now})
+        db.session.commit()
+        db.session.execute(text("DELETE FROM course_certificates WHERE id <> 1"))
+        db.session.commit()
+        db.session.remove()
+
+        upgrade(directory=MIGRATIONS)
+        assert set(sync_rbac().values()) == {0}
+        db.session.rollback()
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="f2b6d8e0a314")
+        assert db.session.execute(text("SELECT code FROM course_certificates")).scalars().all() == [
+            "TPA-AAAA-BBBB-CCCC"
+        ]
+        columns = {c["name"] for c in inspect(db.engine).get_columns("course_certificates")}
+        assert "email_status" not in columns and "replaces_id" not in columns
+
+
+def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
+    """Phase 0 baseline: one base, one head, no branches; a database at main's previous head
+    (c4e6a8b0d235, as on main before the release line was merged) upgrades to the head,
+    downgrades back to exactly the same tables, and upgrades again."""
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory(MIGRATIONS)
+    assert script.get_heads() == ["c3e9a5f17b42"]
+    assert len(script.get_bases()) == 1
+    for rev in script.walk_revisions():
+        assert not rev.is_merge_point, f"{rev.revision} is a merge point"
+        assert len(rev.nextrev) <= 1, f"{rev.revision} branches"
+    release_line = ["d7f1a3c5e908", "e1a4c6b8d920", "f2b6d8e0a314", "c3e9a5f17b42"]
+    chain = [
+        r.revision
+        for r in script.iterate_revisions("heads", "c4e6a8b0d235")
+        if r.revision != "c4e6a8b0d235"
+    ]
+    assert list(reversed(chain)) == release_line
+
+    app = _app(tmp_path, "baseline.db")
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="c4e6a8b0d235")
+        old_tables = set(inspect(db.engine).get_table_names())
+        upgrade(directory=MIGRATIONS)
+        version = db.session.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        assert version == "c3e9a5f17b42"
+        assert old_tables <= set(inspect(db.engine).get_table_names())
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="c4e6a8b0d235")
+        db.session.remove()
+        assert set(inspect(db.engine).get_table_names()) == old_tables
+        upgrade(directory=MIGRATIONS)
+        version = db.session.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        assert version == "c3e9a5f17b42"

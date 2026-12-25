@@ -19,6 +19,7 @@ import {
   PARTNERSHIP_ROLES,
   createPartnershipAdminFake,
 } from "./partnershipFake";
+import { createSocialAdminFake } from "./socialFake";
 
 // Mirrors backend/app/auth/permissions.py (available permissions only, plus sensitive ones).
 const ARTICLES = ["articles.view", "articles.create", "articles.edit_own", "articles.edit_any"];
@@ -74,6 +75,9 @@ const ALL = [
   ...COMMERCE_PERMS,
   ...NEWSLETTER_PERMS,
   ...PARTNERSHIP_PERMS,
+  "social.view",
+  "social.publish",
+  "social.connect",
 ];
 
 export const ROLE_PERMS = {
@@ -187,6 +191,7 @@ export const ROLE_PERMS = {
         "payments.configure",
         "refunds.issue",
         "finance.export",
+        "social.connect",
       ].includes(p),
   ),
   product_manager: [
@@ -254,6 +259,8 @@ export const ROLE_PERMS = {
     "publishing.view",
   ],
   marketing_manager: [
+    "social.view",
+    "social.publish",
     "dashboard.view",
     "analytics.view",
     "homepage.view",
@@ -535,6 +542,7 @@ export function createFakeAdminApi({ role = "super_admin", article = makeArticle
       error: "The build command failed (exit code 1).",
       log_tail: "vite build failed",
       release: null,
+      details: { failure: { category: "permission", retry: false } },
     },
     {
       id: 1,
@@ -607,6 +615,20 @@ export function createFakeAdminApi({ role = "super_admin", article = makeArticle
               { value: "evergreen", label: "Evergreen: deeper greens" },
               { value: "golden_hour", label: "Golden hour: warmer gold accents" },
             ],
+          },
+        ],
+      },
+      {
+        name: "Announcements",
+        settings: [
+          {
+            key: "announcements.label",
+            label: "Announcement label",
+            type: "string",
+            max_length: 24,
+            help: "Optional short label shown before every announcement.",
+            value: "",
+            is_default: true,
           },
         ],
       },
@@ -1086,6 +1108,7 @@ export function createFakeAdminApi({ role = "super_admin", article = makeArticle
         ok(jobs, {
           pagination: { page: 1, page_size: 20, total: jobs.length, total_pages: 1 },
           summary: {
+            state: jobs[0]?.status === "failed" ? "failed" : "published",
             running: null,
             pending: null,
             last_success: jobs.find((j) => j.status === "succeeded") ?? null,
@@ -1474,6 +1497,7 @@ export function createFakeAdminApi({ role = "super_admin", article = makeArticle
     ...createMembershipAdminFake(),
     ...createNewsletterAdminFake(() => user),
     ...createPartnershipAdminFake(),
+    ...createSocialAdminFake(),
   };
 }
 
