@@ -114,6 +114,10 @@ describe("Publishing Studio", () => {
       "/admin/studio/import?kind=quotes&mode=file",
     );
     expect(screen.getByRole("link", { name: /Import affirmations/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Import newsletter/ })).toHaveAttribute(
+      "href",
+      "/admin/studio/import?kind=newsletter",
+    );
   });
 
   it("only offers what a content writer may do", async () => {

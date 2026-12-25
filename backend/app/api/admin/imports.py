@@ -31,6 +31,7 @@ def _signed_in():
         P.ARTICLES_CREATE,
         P.COURSES_CREATE,
         P.PRODUCTS_CREATE,
+        P.NEWSLETTERS_CREATE,
         P.ARTICLES_VIEW,
         P.COURSES_VIEW,
         P.PRODUCTS_VIEW,

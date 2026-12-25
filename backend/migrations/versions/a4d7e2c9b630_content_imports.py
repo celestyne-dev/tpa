@@ -26,7 +26,7 @@ down_revision = "c3e9a5f17b42"
 branch_labels = None
 depends_on = None
 
-KINDS = "('article', 'programme', 'product', 'quotes')"
+KINDS = "('article', 'programme', 'product', 'quotes', 'newsletter')"
 STATUSES = "('previewed', 'committed', 'cancelled', 'undone', 'failed', 'expired')"
 
 

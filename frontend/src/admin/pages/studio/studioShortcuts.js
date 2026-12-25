@@ -9,6 +9,7 @@ import {
   History,
   ImageUp,
   Mail,
+  MailPlus,
   Package,
   PackageOpen,
   PenSquare,
@@ -39,7 +40,7 @@ export const STUDIO_GROUPS = [
         description: "Start a newsletter edition. Sending stays a separate step.",
         to: "/admin/newsletters",
         icon: Mail,
-        permission: "newsletters.view",
+        permission: "newsletters.create",
       },
     ],
   },
@@ -81,6 +82,14 @@ export const STUDIO_GROUPS = [
         to: "/admin/studio/import?kind=quotes&mode=file",
         icon: Heart,
         permission: "articles.create",
+      },
+      {
+        label: "Import newsletter",
+        description:
+          "A Markdown edition becomes a draft newsletter. It is never sent by an import.",
+        to: "/admin/studio/import?kind=newsletter",
+        icon: MailPlus,
+        permission: "newsletters.create",
       },
       {
         label: "Import digital product",
@@ -158,7 +167,7 @@ export const STUDIO_GROUPS = [
         description: "Every import: preview, saved drafts, cancellations and undo.",
         to: "/admin/studio/imports",
         icon: History,
-        anyOf: ["articles.create", "courses.create", "products.create"],
+        anyOf: ["articles.create", "courses.create", "products.create", "newsletters.create"],
       },
       {
         label: "Publishing history",

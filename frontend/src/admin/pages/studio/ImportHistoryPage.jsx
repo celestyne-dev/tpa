@@ -25,6 +25,7 @@ const KIND_LABELS = {
   programme: "Programme",
   product: "Product",
   quotes: "Quotes",
+  newsletter: "Newsletter",
 };
 
 /** Every import: what was previewed, saved, cancelled or undone, and by whom. */

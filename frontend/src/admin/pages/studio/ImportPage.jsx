@@ -18,6 +18,8 @@ const KIND_HELP = {
     "programme.yaml (everything in one file) or a ZIP with module folders, lesson files, assessments and images.",
   product:
     "A ZIP with product.yaml, its description, cover and mockup images and the private files.",
+  newsletter:
+    "One edition as Markdown with front matter (subject, preview text, featured articles, products, quotes, buttons). Saved as a draft; it is never approved, scheduled or sent by an import.",
   quotes:
     "A CSV or JSON of quotes or affirmations (or a ZIP with images). Each collection is a draft with indexing off; unverified attributions are flagged.",
 };
@@ -25,6 +27,7 @@ const RECORD_LINKS = {
   article: (r) => `/admin/articles/${r.id}/edit`,
   course: (r) => `/admin/courses/${r.id}/content`,
   product: (r) => `/admin/products/${r.id}`,
+  newsletter: (r) => `/admin/newsletters/${r.id}`,
 };
 const RECORD_LABELS = {
   article: "Article",
@@ -136,6 +139,20 @@ function ItemSummary({ item }) {
             )}
           </details>
         )}
+      </div>
+    );
+  }
+  if (item.type === "newsletter") {
+    return (
+      <div className="text-sm text-muted">
+        <p>
+          Subject: <span className="text-ink">{s.subject || "(none yet)"}</span>
+        </p>
+        {s.preheader && <p>Preview text: {s.preheader}</p>}
+        <p>
+          {s.blocks ?? 0} blocks · {s.featured_articles ?? 0} featured articles · {s.products ?? 0}{" "}
+          products · draft, never sent by an import
+        </p>
       </div>
     );
   }

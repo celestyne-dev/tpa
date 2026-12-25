@@ -40,7 +40,12 @@ export const ANALYTICS_ACCESS = [
 ];
 
 /** Publishing Studio: anyone who can create or import some kind of content. */
-export const IMPORT_ACCESS = ["articles.create", "courses.create", "products.create"];
+export const IMPORT_ACCESS = [
+  "articles.create",
+  "courses.create",
+  "products.create",
+  "newsletters.create",
+];
 export const STUDIO_ACCESS = [
   ...IMPORT_ACCESS,
   "articles.view",
