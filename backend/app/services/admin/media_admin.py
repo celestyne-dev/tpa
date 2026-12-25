@@ -453,12 +453,20 @@ class Written:
 
     def __init__(self):
         self.keys: list[tuple[str, bool]] = []
+        # Other storage to undo on failure (e.g. private product files written by an import).
+        self.callbacks: list = []
 
     def save(self, key: str, data: bytes, public: bool) -> None:
         get_storage().save(key, data, public=public)
         self.keys.append((key, public))
 
     def cleanup(self) -> None:
+        for callback in reversed(self.callbacks):
+            try:
+                callback()
+            except Exception:  # pragma: no cover - best effort
+                current_app.logger.warning("Could not undo a file written by a failed request")
+        self.callbacks.clear()
         storage = get_storage()
         for key, public in reversed(self.keys):
             try:

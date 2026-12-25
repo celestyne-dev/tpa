@@ -103,7 +103,7 @@ def register(importer: Importer) -> Importer:
 
 def importers() -> dict[str, Importer]:
     if not _REGISTRY:  # import side effects register the built-in importers
-        from . import articles, programmes  # noqa: F401
+        from . import articles, products, programmes  # noqa: F401
     return _REGISTRY
 
 
@@ -433,7 +433,13 @@ def undo(job_id: int, actor: User) -> ContentImport:
     except Exception:
         db.session.rollback()
         raise
-    remove_files(keys)
+    # Storage removals run after the commit: (key, public) for media, callables for others.
+    remove_files([k for k in keys if not callable(k)])
+    for remove in (k for k in keys if callable(k)):
+        try:
+            remove()
+        except Exception:  # pragma: no cover - best effort, the records are already gone
+            current_app.logger.warning("Could not remove a file after undoing import %s", job.id)
     return job
 
 
