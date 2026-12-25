@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # =========================================================================================
-# TPA Publishing Studio — PRODUCTION deployment (run as root on the VPS). Not run by Claude.
+# TPA Publishing Studio phase 2 (learning paths + content templates) — PRODUCTION
+# deployment (run as root on the VPS). Not run by Claude.
+#
+# Baseline: production runs dfd52b8 (PR #24) from /var/www/tpa-production-studio-dfd52b8
+# through the drop-in zzzz-90-publishing-studio.conf, database a4d7e2c9b630. This release
+# adds drop-in zzzz-91-learning-paths.conf (sorts after it); rollback removes only that
+# file, returning the services to dfd52b8 exactly as they run today.
 #
 #   APPROVED_SHA=<merged main commit> CONFIRM=yes bash production-deploy.sh
 #
@@ -17,23 +23,25 @@ set -Eeuo pipefail
 umask 022
 export LC_ALL=C
 
-# ---- Verified production facts (from the owner, 2026-12-25) -----------------------------
+# ---- Verified production facts (live after the PR #24 deployment, 2026-12-25) ----------
 TARGET=production
 API_UNIT=tpa-production-api.service
 WORKER_UNIT=tpa-publish-worker.service
 OTHER_API_UNIT=tpa-staging-api.service
-EXPECTED_OLD=/var/www/tpa-production-seo-c4a4387
-EXPECTED_OLD_COMMIT=c4a43874cb5dbb1bf2fdeecdfb6349d8b0d023cf
+EXPECTED_OLD=/var/www/tpa-production-studio-dfd52b8
+EXPECTED_OLD_COMMIT=dfd52b8710e70794a6328067236cbe1dbcbcfba3
 EXPECTED_DB=tpa_production
 EXPECTED_SVC_USER=tpa-staging
 PORT=8101
 PRERENDER_API=http://127.0.0.1:8101/api/v1
 SITE_DIR=/var/www/tpa-production-site
 NEW_PARENT=/var/www
-OLD_REVISION=c3e9a5f17b42
-NEW_REVISION=a4d7e2c9b630
-PROD_FIX_SHA256=7759c8d5e7e06d3820298cda356402517884bb88f58f20b103e27ff3e34f01ec
-DROPIN_NAME=zzzz-90-publishing-studio.conf      # sorts after any existing override
+OLD_REVISION=a4d7e2c9b630
+NEW_REVISION=c5e1f7a2b948
+MIGRATION_FILE=c5e1f7a2b948_learning_paths_and_templates.py
+PREVIOUS_DROPIN=zzzz-90-publishing-studio.conf    # the PR #24 deployment (kept)
+DROPIN_NAME=zzzz-91-learning-paths.conf          # sorts after every existing override
+NEW_PREFIX=tpa-production-paths
 APPROVED_SHA=${APPROVED_SHA:-}
 STATE_DIR=${STATE_DIR:-/etc/tpa-studio}
 BACKUP_PARENT=${BACKUP_PARENT:-/var/backups}
@@ -58,16 +66,27 @@ done
 # Git refuses repositories owned by another user ("dubious ownership"). Trust exactly the
 # checkouts involved, per command — never a global safe.directory setting.
 gitc() { local d=$1; shift; git -c safe.directory="$d" -c safe.directory="$d/.git" -C "$d" "$@"; }
+# The repository root above a directory, found on disk (no git call, so safe.directory is
+# always given the root, never a subdirectory such as backend/).
+repo_root() {
+  local d; d=$(realpath -m "$1")
+  while [ "$d" != "/" ]; do
+    [ -e "$d/.git" ] && { echo "$d"; return 0; }
+    d=$(dirname "$d")
+  done
+  return 1
+}
 unit_prop() { systemctl show -p "$2" --value "$1" 2>/dev/null || true; }
 unit_user() { local u; u=$(unit_prop "$1" User); echo "${u:-root}"; }
 unit_group() { local g; g=$(unit_prop "$1" Group); [ -n "$g" ] && echo "$g" || id -gn "$(unit_user "$1")"; }
 exec_line() { systemctl cat "$1" 2>/dev/null | grep -E '^ExecStart=.' | tail -1 | cut -d= -f2- || true; }
 # Effective EnvironmentFiles in systemd's order (after every drop-in and reset), one per line.
 env_files() { unit_prop "$1" EnvironmentFiles | grep -oE '[^ ]+ \(ignore_errors=(yes|no)\)' | awk '{print $1}' | sed 's/^-//' || true; }
-env_value() { # KEY FILE -> last value in the file (quotes removed)
+env_value() { # KEY FILE -> last value: quoted values kept verbatim (quotes removed),
+  # unquoted values trimmed of surrounding whitespace (as systemd and python-dotenv do)
   [ -f "$2" ] || return 0
   { grep -E "^[[:space:]]*(export[[:space:]]+)?$1=" "$2" || true; } | tail -1 | cut -d= -f2- \
-    | sed -E "s/^[\"'](.*)[\"']$/\1/"
+    | sed -E -e 's/^[[:space:]]+//' -e 's/[[:space:]]+$//' -e "s/^\"(.*)\"$/\1/" -e "s/^'(.*)'$/\1/"
 }
 # Effective value of KEY for a unit: systemd files (later wins), else backend/.env (wsgi.py
 # loads it without overriding), else the application default inside that checkout.
@@ -135,10 +154,10 @@ release_asset() { grep -oE '/assets/[A-Za-z0-9_.-]+\.js' "$1/index.html" | head 
 step "1. Verifying the production environment"
 systemctl cat "$API_UNIT" >/dev/null 2>&1 || die "$API_UNIT not found."
 systemctl cat "$WORKER_UNIT" >/dev/null 2>&1 || die "$WORKER_UNIT not found."
-OLD=$(gitc "$(unit_prop "$API_UNIT" WorkingDirectory)" rev-parse --show-toplevel 2>/dev/null) \
+OLD=$(repo_root "$(unit_prop "$API_UNIT" WorkingDirectory)") \
   || die "$API_UNIT's WorkingDirectory is not inside a git checkout."
 [ "$OLD" = "$EXPECTED_OLD" ] || die "$API_UNIT runs from $OLD, expected $EXPECTED_OLD."
-WOLD=$(gitc "$(unit_prop "$WORKER_UNIT" WorkingDirectory)" rev-parse --show-toplevel 2>/dev/null || true)
+WOLD=$(repo_root "$(unit_prop "$WORKER_UNIT" WorkingDirectory)" || true)
 [ "$WOLD" = "$OLD" ] || die "$WORKER_UNIT runs from '$WOLD', not $OLD."
 [ "$(gitc "$OLD" rev-parse HEAD)" = "$EXPECTED_OLD_COMMIT" ] || die "$OLD is not at $EXPECTED_OLD_COMMIT."
 SVC_USER=$(unit_user "$API_UNIT"); SVC_GROUP=$(unit_group "$API_UNIT")
@@ -151,8 +170,11 @@ OLD_BIN=$(awk '{print $1}' <<< "$API_EXEC" | sed -E 's/^[-@:+!]+//')
 OLD_VENV=$(dirname "$(dirname "$OLD_BIN")")
 [ -x "$OLD_VENV/bin/python" ] || die "Could not find the virtualenv of $API_UNIT."
 [ "$(curl -fsS -o /dev/null -w '%{http_code}' "$PRERENDER_API/health" || true)" = 200 ] || die "Production API is not healthy now."
-actual=$(sha256sum "$OLD/backend/app/services/site_builder.py" | awk '{print $1}')
-[ "$actual" = "$PROD_FIX_SHA256" ] || confirm "WARNING: site_builder.py hash is $actual, not the verified fix."
+gitc "$OLD" diff --quiet HEAD -- backend frontend deploy \
+  || confirm "WARNING: tracked files in $OLD differ from $EXPECTED_OLD_COMMIT (saved to the backup)."
+for unit in "$API_UNIT" "$WORKER_UNIT"; do
+  [ -e "$UNIT_DIR/$unit.d/$PREVIOUS_DROPIN" ] || die "$unit has no $PREVIOUS_DROPIN: production is not the PR #24 layout."
+done
 
 # Every tpa-* service that runs from this checkout moves with it.
 UNITS=()
@@ -164,7 +186,7 @@ done < <(systemctl list-unit-files --type=service --no-legend 'tpa-*')
 [[ " ${UNITS[*]} " == *" $API_UNIT "* && " ${UNITS[*]} " == *" $WORKER_UNIT "* ]] || die "Unit discovery failed (${UNITS[*]})."
 
 # Isolation from staging: database server identity, storage and release paths.
-OTHER=$(gitc "$(unit_prop "$OTHER_API_UNIT" WorkingDirectory)" rev-parse --show-toplevel 2>/dev/null || true)
+OTHER=$(repo_root "$(unit_prop "$OTHER_API_UNIT" WorkingDirectory)" || true)
 [ -n "$OTHER" ] && [ "$OTHER" != "$OLD" ] || die "Cannot locate a separate staging checkout."
 MY_DBURL=$(unit_value DATABASE_URL "$API_UNIT" "$OLD")
 [ "$(unit_value DATABASE_URL "$WORKER_UNIT" "$OLD")" = "$MY_DBURL" ] || die "API and worker use different databases."
@@ -218,12 +240,13 @@ runuser -u "$OWNER" -- git -C "$OLD" fetch --quiet origin main 2>/dev/null \
 gitc "$OLD" cat-file -e "$APPROVED_SHA^{commit}" 2>/dev/null || die "$APPROVED_SHA is not in the repository."
 gitc "$OLD" merge-base --is-ancestor "$APPROVED_SHA" origin/main || die "$APPROVED_SHA is not on origin/main."
 gitc "$OLD" merge-base --is-ancestor "$EXPECTED_OLD_COMMIT" "$APPROVED_SHA" || die "$APPROVED_SHA does not contain the production commit."
-gitc "$OLD" cat-file -e "$APPROVED_SHA:backend/migrations/versions/${NEW_REVISION}_content_imports.py" || die "Migration missing."
+gitc "$OLD" cat-file -e "$APPROVED_SHA:backend/migrations/versions/$MIGRATION_FILE" || die "Migration missing."
 gitc "$OLD" cat-file -e "$APPROVED_SHA:frontend/src/admin/pages/studio/StudioPage.jsx" || die "Publishing Studio missing."
+gitc "$OLD" cat-file -e "$APPROVED_SHA:frontend/src/pages/LearningPathsPage.jsx" || die "Learning paths missing."
 grep -q normalise_release_permissions < <(gitc "$OLD" show "$APPROVED_SHA:backend/app/services/site_builder.py") \
   || die "The commit lacks normalise_release_permissions (the committed permission fix)."
 SHA=$APPROVED_SHA
-NEW="$NEW_PARENT/tpa-production-studio-${SHA:0:7}"
+NEW="$NEW_PARENT/$NEW_PREFIX-${SHA:0:7}"
 [ ! -e "$NEW" ] || die "$NEW already exists. Remove it (it is not live) and run again."
 echo "  $(gitc "$OLD" log -1 --format='%h %s' "$SHA")"
 confirm "Deploy $SHA to PRODUCTION ($SITE_URL)?"
@@ -250,7 +273,10 @@ echo "  environment files, unit definitions, uncommitted diff and live release p
 
 # ---- 4. New checkout, dependencies, compile -----------------------------------------------
 step "4. New checkout $NEW (old checkout and live release are not modified)"
-git -c safe.directory="$OLD" -c safe.directory="$OLD/.git" -c advice.detachedHead=false clone --quiet --no-hardlinks "$OLD" "$NEW"
+# Local clone as the checkout's owner: git's upload-pack child process refuses another
+# user's repository whatever the command line says, and no git config is changed.
+mkdir "$NEW" && chown "$OWNER" "$NEW"
+runuser -u "$OWNER" -- git -c advice.detachedHead=false clone --quiet --no-hardlinks "$OLD" "$NEW"
 gitc "$NEW" checkout --quiet --detach "$SHA"
 [ "$(gitc "$NEW" rev-parse HEAD)" = "$SHA" ] || die "Checkout mismatch."
 # Untracked settings files (API .env, worker .worker.env, frontend .env*) are copied with
@@ -283,6 +309,7 @@ for unit in "${UNITS[@]}"; do
   list=()
   while read -r f; do
     [ -n "$f" ] || continue
+    case "$(basename "$f")" in .deploy-*.env) continue ;; esac  # replaced by this release's own
     if [[ "$f" == "$OLD"/* ]]; then
       nf="$NEW/${f#"$OLD"/}"; [ -f "$nf" ] || cp -a "$f" "$nf"; list+=("$nf")
     else list+=("$f"); fi
@@ -335,7 +362,7 @@ run_flask() { # USER ARGS…: new code, the worker's new environment, as the ser
 }
 
 # ---- 5. Migration (additive) --------------------------------------------------------------
-step "5. Migration $OLD_REVISION → $NEW_REVISION (adds content_imports, product_samples, courses.format)"
+step "5. Migration $OLD_REVISION → $NEW_REVISION (adds learning path and content template tables)"
 run_flask "$SVC_USER" db upgrade
 [ "$(db_sql "$MY_DBURL" 'SELECT version_num FROM alembic_version')" = "$NEW_REVISION" ] || die "Migration did not reach $NEW_REVISION; the old code is still live and compatible."
 echo "  database at $NEW_REVISION"
@@ -343,6 +370,8 @@ echo "  database at $NEW_REVISION"
 # ---- 6. Switch services (automatic restore from here on) -------------------------------
 step "6. Switching ${UNITS[*]} to $NEW"
 mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
+# Keep the PR #24 deployment record (its rollback information) instead of overwriting it.
+[ ! -f "$STATE_DIR/production.state" ] || cp -a "$STATE_DIR/production.state" "$STATE_DIR/production-before-${SHA:0:7}.state"
 cat > "$STATE_DIR/production.state" <<STATE
 TARGET=production
 OLD=$OLD
@@ -397,9 +426,12 @@ done
 for unit in "$API_UNIT" "$WORKER_UNIT"; do sleep "$CHECK_SLEEP"; systemctl is-active --quiet "$unit" || revert "$unit is not running"; done
 ok=0; for _ in $(seq 1 30); do [ "$(http_code "$PRERENDER_API/health")" = 200 ] && { ok=1; break; }; sleep "$CHECK_SLEEP"; done
 [ "$ok" -eq 1 ] || revert "the new API did not become healthy"
-code=$(http_code "$PRERENDER_API/admin/imports/kinds")
-[[ "$code" == 401 || "$code" == 403 ]] || revert "Publishing Studio API missing (HTTP $code)"
-echo "  API healthy on the new code; Studio endpoint present (anonymous: $code)"
+for probe in admin/imports/kinds admin/learning-paths admin/templates; do
+  code=$(http_code "$PRERENDER_API/$probe")
+  [[ "$code" == 401 || "$code" == 403 ]] || revert "new API endpoint /$probe missing or open (HTTP $code)"
+done
+[ "$(http_code "$PRERENDER_API/learning-paths")" = 200 ] || revert "public learning paths API not answering"
+echo "  API healthy on the new code; Studio, learning path and template endpoints present"
 
 # ---- 7. Frontend: build + prerender against the production API, atomic release ---------
 step "7. Building and releasing the frontend (production API $PRERENDER_API)"
@@ -424,12 +456,17 @@ bad=$(find "$NEW_RELEASE" \( -type d ! -perm 755 \) -o \( -type f ! -perm 644 \)
 [ -z "$bad" ] || revert "release permissions are not 755/644 ($bad)"
 NEW_ASSET=$(release_asset "$NEW_RELEASE"); [ -n "$NEW_ASSET" ] || revert "new release has no script"
 grep -rqs "Publishing Studio" "$NEW_RELEASE/assets" || revert "new release lacks the Publishing Studio"
+grep -rqs "Learning paths" "$NEW_RELEASE/assets" || revert "new release lacks learning paths"
+[ -f "$NEW_RELEASE/learning-paths/index.html" ] || revert "the /learning-paths page was not prerendered"
 check_public "$SITE_URL" "$NEW_ASSET" || revert "$PROBLEM"
-code=$(http_code "$SITE_URL/api/v1/admin/imports/kinds")
-printf '  %-28s %s (anonymous: must be 401/403)\n' /api/v1/admin/imports/kinds "$code"
-[[ "$code" == 401 || "$code" == 403 ]] || revert "public Studio API answered HTTP $code to an anonymous visitor"
+[ "$(http_code -L "$SITE_URL/learning-paths")" = 200 ] || revert "/learning-paths is not served"
+for probe in /api/v1/admin/imports/kinds /api/v1/admin/learning-paths /api/v1/admin/templates /api/v1/account/learning-paths; do
+  code=$(http_code "$SITE_URL$probe")
+  printf '  %-36s %s (anonymous: must be 401/403)\n' "$probe" "$code"
+  [[ "$code" == 401 || "$code" == 403 ]] || revert "$probe answered HTTP $code to an anonymous visitor"
+done
 trap - ERR
 for unit in "${UNITS[@]}"; do printf '  %-32s %s\n' "$unit" "$(systemctl is-active "$unit")"; done
 step "SUCCESS: production runs $SHA from $NEW and serves $NEW_RELEASE"
 echo "Previous backend kept: $OLD. Previous release kept: $CURRENT_RELEASE. Backups: $B"
-echo "Rollback (code + release only): see the PR #24 comment."
+echo "Rollback (code + release only): TARGET=production bash rollback-publishing-studio.sh"

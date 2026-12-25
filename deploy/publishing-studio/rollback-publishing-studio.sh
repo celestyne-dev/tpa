@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # =========================================================================================
-# TPA Publishing Studio — ROLLBACK of code and frontend release (run as root). Not run by
+# TPA Publishing Studio — ROLLBACK of the latest code and frontend release (run as root).
+# For phase 2 it removes zzzz-91-learning-paths.conf, so the services run dfd52b8 again
+# (zzzz-90-publishing-studio.conf, from PR #24, stays). Not run by
 # Claude.   TARGET=production bash rollback-publishing-studio.sh
 #
 # Reads $STATE_DIR/$TARGET.state written by the deployment script, then:
@@ -26,6 +28,7 @@ val() { grep -E "^$1=" "$STATE" | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1
 OLD=$(val OLD); NEW=$(val NEW); B=$(val BACKUP); PORT=$(val PORT); SITE_DIR=$(val SITE_DIR)
 SITE_URL=$(val SITE_URL); PREV=$(val PREVIOUS_RELEASE); DROPIN_NAME=$(val DROPIN_NAME)
 read -r -a UNITS <<< "$(val UNITS)"
+[ -n "$DROPIN_NAME" ] || die "The deployment record has no drop-in name; remove the override by hand."
 [ -d "$OLD" ] || die "The old checkout $OLD is missing."
 [ -n "$PREV" ] && [ -f "$PREV/index.html" ] || die "The previous release $PREV is missing."
 http_code() { local c; c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" || true); echo "${c:-000}"; }
@@ -37,7 +40,7 @@ fi
 
 # ---- 1. Backend -------------------------------------------------------------------------
 for unit in "${UNITS[@]}"; do
-  rm -f "$UNIT_DIR/$unit.d/${DROPIN_NAME:-zzzz-90-publishing-studio.conf}" "$UNIT_DIR/$unit.d/50-publishing-studio.conf"
+  rm -f "$UNIT_DIR/$unit.d/$DROPIN_NAME"  # only this release's override; earlier ones stay
 done
 systemctl daemon-reload
 for unit in "${UNITS[@]}"; do
