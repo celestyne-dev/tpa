@@ -218,7 +218,7 @@ export function QuoteCard({
   return (
     <figure
       className={cn(
-        "group flex h-full flex-col rounded-[var(--radius-card)] border border-charcoal/10 bg-white/80",
+        "group flex flex-col rounded-[var(--radius-card)] border border-charcoal/10 bg-white/80",
         variant === "feature" ? "bg-ivory p-7 sm:p-10" : "p-6",
         className,
       )}
@@ -289,7 +289,7 @@ export function QuoteGrid({ quotes, layout = "grid", collection, className }) {
     );
   }
   return (
-    <ul className={cn("grid gap-5 sm:grid-cols-2 lg:grid-cols-3", className)}>
+    <ul className={cn("grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3", className)}>
       {quotes.map((q) => (
         <li key={q.id}>
           <QuoteCard quote={q} collection={collection} />

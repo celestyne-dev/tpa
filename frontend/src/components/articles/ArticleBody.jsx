@@ -78,7 +78,7 @@ function CopyLine({ text }) {
 function StructuredQuotes({ block }) {
   const start = block.start ?? 1;
   return (
-    <ol start={start} className="not-prose my-8 space-y-5">
+    <ol start={start} className="not-prose my-8 list-none space-y-5 p-0">
       {block.items.map((quote, i) => (
         <li
           key={quote.id}
@@ -97,7 +97,7 @@ function StructuredQuotes({ block }) {
           >
             {start + i}.
           </span>
-          <blockquote>
+          <blockquote className="m-0 border-0 p-0 not-italic">
             <p className="font-serif text-xl leading-relaxed text-charcoal">{quote.text}</p>
           </blockquote>
           <p className="mt-1 text-sm font-medium text-sage-800">

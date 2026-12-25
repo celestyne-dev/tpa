@@ -959,14 +959,23 @@ def test_sample_templates_preview_cleanly(editor, kind, name):
     assert res.status_code == 200
     job = editor.upload(f"{IMPORTS}/preview", res.data, name, kind=kind).get_json()["data"]
     assert not job["preview"]["errors"], job["preview"]["errors"]
-    assert job["preview"]["counts"]["with_errors"] == 0, [i["errors"] for i in job["preview"]["items"] if i["errors"]]
+    assert job["preview"]["counts"]["with_errors"] == 0, [
+        i["errors"] for i in job["preview"]["items"] if i["errors"]
+    ]
 
 
 def test_sample_schedules_and_image_template(editor, app):
-    job = editor.upload(f"{IMPORTS}/preview", editor.get(f"{IMPORTS}/templates/quote-library-quotes.json").data, "q.json", kind="quote_library").get_json()["data"]
+    job = editor.upload(
+        f"{IMPORTS}/preview",
+        editor.get(f"{IMPORTS}/templates/quote-library-quotes.json").data,
+        "q.json",
+        kind="quote_library",
+    ).get_json()["data"]
     _commit(editor, job["id"])
     csv_bytes = editor.get(f"{IMPORTS}/templates/daily-quote-schedule-2027-01.csv").data
-    sched = editor.upload(f"{IMPORTS}/preview", csv_bytes, "jan.csv", kind="daily_schedule").get_json()["data"]
+    sched = editor.upload(
+        f"{IMPORTS}/preview", csv_bytes, "jan.csv", kind="daily_schedule"
+    ).get_json()["data"]
     # Only quotes that exist resolve; the rest are reported, never invented.
     assert sched["preview"]["counts"]["ready"] >= 1
     tpl = json.loads(editor.get(f"{IMPORTS}/templates/quote-image-template.json").data)
