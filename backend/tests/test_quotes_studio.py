@@ -810,7 +810,7 @@ def test_design_validation_rejects_unknown_and_unsafe_values():
 
 
 def test_preview_templates_and_batch_job_with_retry_zip(editor, app):
-    q1 = _published(editor, text="Make room for joy.")
+    q1 = _published(editor, text="Make room for joy.", allow_downloads=True)
     q2 = _create(editor, text="Tiny wins matter.")
     prev = editor.post(
         f"{QS}/images/preview",
@@ -852,13 +852,22 @@ def test_preview_templates_and_batch_job_with_retry_zip(editor, app):
     names = zipfile.ZipFile(io.BytesIO(zdata)).namelist()
     assert len([n for n in names if n.endswith(".jpg")]) == 4 and "manifest.csv" in names
     with app.app_context():
-        assert db.session.query(QuoteImage).count() == 4
+        # Only the approved quote's graphics reach the Media Library; the draft's stay in
+        # the private job with a warning.
+        assert db.session.query(QuoteImage).count() == 2
+        assert {i.quote_id for i in db.session.query(QuoteImage)} == {q1["id"]}
+        assert db.session.get(Quote, q2["id"]).image_id is None
         quote = db.session.get(Quote, q1["id"])
         assert quote.image_id is not None and quote.image_alt
         from app.services.admin.media_admin import usages_for
 
         asset = db.session.get(MediaAsset, quote.image_id)
         assert usages_for(asset)  # never reported as unused
+    draft_items = [i for i in detail["items"] if i.get("quote_id") == q2["id"]]
+    assert draft_items and all(
+        any("Not saved to the Media Library" in w for w in i.get("warnings") or [])
+        for i in draft_items
+    )
     retry = editor.post(f"{QS}/image-jobs/{job['id']}/retry", {}).get_json()["data"]
     assert retry["done"] == 4
     assert editor.delete(f"{QS}/image-jobs/{job['id']}").status_code == 200

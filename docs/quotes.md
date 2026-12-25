@@ -1,5 +1,9 @@
 # Quote collections (Admin › Quotes)
 
+> Since the Quotes & Daily Inspiration Studio, quotes are library records referenced by the
+> *Library quotes* block, and numbered lists still work for older collections. See
+> [quotes-studio/ADMIN-GUIDE.md](quotes-studio/ADMIN-GUIDE.md).
+
 Quote collections live at `/quotes/<slug>` and are listed on `/quotes`. They are stored
 with articles (`articles.content_type = 'quotes'`) so they reuse the article editor,
 autosave, revisions, review, previews, scheduling, SEO fields and publishing (every

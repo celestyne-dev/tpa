@@ -2038,6 +2038,320 @@
     }
   },
   {
+    "type": "daily_inspiration",
+    "label": "Quote / Affirmation of the Day",
+    "category": "Inspiration",
+    "description": "Today's Quote of the Day and/or Affirmation of the Day from Quotes Studio (changes automatically at midnight in the publication timezone). Shown once per page even if added twice; hidden when nothing is scheduled or eligible.",
+    "reusable_only": false,
+    "single_use": false,
+    "sidebar": true,
+    "sidebar_only": false,
+    "variants": [
+      {
+        "value": "card",
+        "label": "Card"
+      },
+      {
+        "value": "banner",
+        "label": "Wide banner"
+      },
+      {
+        "value": "compact",
+        "label": "Compact"
+      }
+    ],
+    "fields": [
+      {
+        "name": "heading",
+        "type": "text",
+        "label": "Heading",
+        "max": 80,
+        "help": "Optional; defaults to Quote of the Day."
+      },
+      {
+        "name": "show",
+        "type": "select",
+        "label": "Show",
+        "choices": [
+          {
+            "value": "quote",
+            "label": "Quote of the Day"
+          },
+          {
+            "value": "affirmation",
+            "label": "Affirmation of the Day"
+          },
+          {
+            "value": "both",
+            "label": "Both"
+          }
+        ],
+        "default": "quote"
+      },
+      {
+        "name": "cta",
+        "type": "cta",
+        "label": "Link button"
+      }
+    ],
+    "design": [
+      {
+        "name": "background",
+        "label": "Background",
+        "choices": [
+          {
+            "value": "ivory",
+            "label": "Ivory"
+          },
+          {
+            "value": "cream",
+            "label": "Cream"
+          },
+          {
+            "value": "beige",
+            "label": "Warm beige"
+          },
+          {
+            "value": "sage",
+            "label": "Soft sage"
+          },
+          {
+            "value": "sage_dark",
+            "label": "Deep sage"
+          },
+          {
+            "value": "charcoal",
+            "label": "Charcoal"
+          }
+        ]
+      },
+      {
+        "name": "spacing",
+        "label": "Section spacing",
+        "choices": [
+          {
+            "value": "sm",
+            "label": "Compact"
+          },
+          {
+            "value": "md",
+            "label": "Comfortable"
+          },
+          {
+            "value": "lg",
+            "label": "Spacious"
+          }
+        ]
+      },
+      {
+        "name": "align",
+        "label": "Text alignment",
+        "choices": [
+          {
+            "value": "left",
+            "label": "Left"
+          },
+          {
+            "value": "center",
+            "label": "Centred"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "variant": "card",
+      "content": {
+        "heading": "",
+        "show": "quote",
+        "cta": {
+          "label": "More quotes",
+          "url": "/quotes",
+          "style": "secondary",
+          "cta_id": null
+        }
+      },
+      "design": {
+        "background": "ivory",
+        "spacing": "md",
+        "align": "center"
+      },
+      "visibility": {
+        "devices": "all",
+        "starts_at": null,
+        "ends_at": null
+      }
+    }
+  },
+  {
+    "type": "quote_cards",
+    "label": "Quote cards",
+    "category": "Inspiration",
+    "description": "Individual quotes from Quotes Studio: featured, latest, or from one category. Hidden until there is a published quote to show.",
+    "reusable_only": false,
+    "single_use": false,
+    "sidebar": false,
+    "sidebar_only": false,
+    "variants": [
+      {
+        "value": "grid_3",
+        "label": "Three-column cards"
+      },
+      {
+        "value": "carousel",
+        "label": "Horizontal scrolling row"
+      }
+    ],
+    "fields": [
+      {
+        "name": "eyebrow",
+        "type": "text",
+        "label": "Small label above the heading",
+        "max": 80,
+        "help": "Optional, e.g. “From the journal”."
+      },
+      {
+        "name": "heading",
+        "type": "text",
+        "label": "Heading",
+        "max": 120,
+        "required": true
+      },
+      {
+        "name": "mode",
+        "type": "select",
+        "label": "Which quotes",
+        "choices": [
+          {
+            "value": "featured",
+            "label": "Featured quotes"
+          },
+          {
+            "value": "latest",
+            "label": "Latest quotes"
+          },
+          {
+            "value": "affirmations",
+            "label": "Latest affirmations"
+          },
+          {
+            "value": "category",
+            "label": "From one category (slug below)"
+          }
+        ],
+        "default": "featured"
+      },
+      {
+        "name": "category",
+        "type": "text",
+        "label": "Category slug",
+        "max": 120,
+        "show_for_mode": "category"
+      },
+      {
+        "name": "count",
+        "type": "number",
+        "label": "Number of quotes",
+        "min": 1,
+        "max": 12,
+        "default": 3
+      },
+      {
+        "name": "cta",
+        "type": "cta",
+        "label": "Link button"
+      }
+    ],
+    "design": [
+      {
+        "name": "background",
+        "label": "Background",
+        "choices": [
+          {
+            "value": "ivory",
+            "label": "Ivory"
+          },
+          {
+            "value": "cream",
+            "label": "Cream"
+          },
+          {
+            "value": "beige",
+            "label": "Warm beige"
+          },
+          {
+            "value": "sage",
+            "label": "Soft sage"
+          },
+          {
+            "value": "sage_dark",
+            "label": "Deep sage"
+          },
+          {
+            "value": "charcoal",
+            "label": "Charcoal"
+          }
+        ]
+      },
+      {
+        "name": "spacing",
+        "label": "Section spacing",
+        "choices": [
+          {
+            "value": "sm",
+            "label": "Compact"
+          },
+          {
+            "value": "md",
+            "label": "Comfortable"
+          },
+          {
+            "value": "lg",
+            "label": "Spacious"
+          }
+        ]
+      },
+      {
+        "name": "align",
+        "label": "Text alignment",
+        "choices": [
+          {
+            "value": "left",
+            "label": "Left"
+          },
+          {
+            "value": "center",
+            "label": "Centred"
+          }
+        ]
+      }
+    ],
+    "defaults": {
+      "variant": "grid_3",
+      "content": {
+        "eyebrow": "",
+        "heading": "Words for today",
+        "mode": "featured",
+        "category": "",
+        "count": 3,
+        "cta": {
+          "label": "",
+          "url": "",
+          "style": "",
+          "cta_id": null
+        }
+      },
+      "design": {
+        "background": "cream",
+        "spacing": "md"
+      },
+      "visibility": {
+        "devices": "all",
+        "starts_at": null,
+        "ends_at": null
+      }
+    }
+  },
+  {
     "type": "inspirational_message",
     "label": "Inspirational message",
     "category": "Inspiration",

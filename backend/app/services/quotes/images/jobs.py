@@ -396,7 +396,13 @@ def _process_item(job: QuoteImageJob, item: QuoteImageJobItem, actor: User | Non
     if quote is None:
         item.status, item.error = "skipped", "The quote was deleted."
         return
-    usage_ok = True  # generating is allowed for review; public downloads follow the rights
+    # Rendering is always allowed (for review, in this private job). Saving to the Media
+    # Library makes a graphic public, so it needs rights that allow downloads or social use
+    # and an approved review.
+    from ..library import usage_permissions
+
+    allowed = usage_permissions(quote)
+    usage_ok = allowed["downloads"] or allowed["social"]
     text, attribution = _quote_text(quote)
     try:
         result = render.render(
@@ -464,6 +470,12 @@ def _process_item(job: QuoteImageJob, item: QuoteImageJobItem, actor: User | Non
             quote.image_id = asset.id
             if not quote.image_alt:
                 quote.image_alt = f"Quote graphic in the “{job.template_name}” design"
+    if job.options.get("save_to_library") and not usage_ok:
+        item.warnings = [
+            *item.warnings,
+            "Not saved to the Media Library: the quote's rights and review don't allow "
+            "downloads or social use yet.",
+        ][:5]
     item.status, item.error = "done", ""
 
 
