@@ -125,6 +125,18 @@ def readiness(course: Course) -> dict[str, Any]:
             blockers = [b for b in state["blockers"] if "linked course" not in b]
             if blockers and course.availability == "available":
                 warnings.append("The course product can't be bought yet: " + " ".join(blockers[:3]))
+    from ..content_templates import placeholder_issue
+
+    if issue := placeholder_issue(
+        course.title,
+        course.subtitle,
+        course.summary,
+        course.description,
+        course.outcomes,
+        course.audience,
+        [(lesson.title, lesson.body) for lesson in lessons],
+    ):
+        issues.append(issue)
     if not course.outcomes:
         warnings.append("List what learners will be able to do (learning outcomes).")
     drafts = sum(1 for m in course.modules for l in m.lessons if l.status != "published")  # noqa: E741

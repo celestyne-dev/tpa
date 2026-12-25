@@ -218,7 +218,9 @@ class LearningPathImporter:
                 }
             )
         if not programmes and not item.errors:
-            item.errors.append("List at least one programme.")
+            item.warnings.append(
+                "No programmes yet: add them in the curriculum builder before publishing."
+            )
         data["items"] = programmes
         # Dry run through the real service (rolled back), so every rule applies.
         if not [e for e in item.errors if not e.startswith("Slug")]:

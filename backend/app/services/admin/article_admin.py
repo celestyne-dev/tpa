@@ -676,6 +676,17 @@ def publish_readiness(article: Article) -> dict[str, list[str]]:
     sponsorship_problems = publish_problems(article)
     if sponsorship_problems:
         problems["sponsorship"] = sponsorship_problems
+    from ..content_templates import placeholder_issue
+
+    if issue := placeholder_issue(
+        article.title,
+        article.subtitle,
+        article.excerpt,
+        article.body,
+        article.seo_title,
+        article.meta_description,
+    ):
+        problems["placeholders"] = [issue]
     return problems
 
 

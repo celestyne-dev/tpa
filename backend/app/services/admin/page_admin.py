@@ -838,6 +838,10 @@ def _validate_for_publish(page: Page, doc: dict[str, Any]) -> None:
     _clean_sections([], items, errors, allowed_types(page))
     if not any(s.get("is_visible", True) for s in doc["sections"]):
         errors["sections"] = ["Add at least one visible section before publishing."]
+    from ..content_templates import placeholder_issue
+
+    if issue := placeholder_issue(page.title, doc.get("sections"), doc.get("page")):
+        errors["placeholders"] = [issue]
     if not (doc["page"].get("title") or "").strip():
         errors["page.title"] = ["A title is required."]
     if not is_layout(page):

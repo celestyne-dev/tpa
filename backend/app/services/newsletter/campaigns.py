@@ -317,6 +317,12 @@ def approve(campaign: Campaign, actor) -> Campaign:
     if campaign.status != "draft":
         raise ConflictError("Only drafts can be approved.")
     problems = _problems(campaign)
+    from ..content_templates import placeholder_issue
+
+    if issue := placeholder_issue(
+        campaign.subject, campaign.preheader, campaign.blocks, campaign.ctas
+    ):
+        problems = [*problems, issue]
     if problems:
         raise ValidationError(
             "This campaign isn't ready to approve.", details={"campaign": problems}

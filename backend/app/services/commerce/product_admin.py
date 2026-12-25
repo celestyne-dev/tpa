@@ -870,7 +870,19 @@ def _preview_readiness(product: Product, clean: dict[str, Any]) -> list[str]:
 
 
 def _publish_problems(product: Product) -> list[str]:
+    from ..content_templates import placeholder_issue
+
     problems = []
+    if issue := placeholder_issue(
+        product.title,
+        product.subtitle,
+        product.short_description,
+        product.description,
+        product.edition,
+        product.benefits,
+        product.audience,
+    ):
+        problems.append(issue)
     if not product.short_description:
         problems.append("Add a short description.")
     ptype = PRODUCT_TYPES.get(product.product_type)
