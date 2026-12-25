@@ -7,6 +7,7 @@ from . import (
     commerce,
     content,
     courses,
+    imports,
     media,
     memberships,
     newsletter,
@@ -159,6 +160,7 @@ ADMIN_ROUTES = [
     *assignments.ASSIGNMENT_ADMIN_ROUTES,
     *question_banks.QUESTION_BANK_ROUTES,
     *memberships.MEMBERSHIP_ADMIN_ROUTES,
+    *imports.IMPORT_ROUTES,
 ]
 
 # Endpoints reachable without an access token (they authenticate in other ways).

@@ -140,6 +140,7 @@ from .partnerships import (
     RateCard,
     SponsorshipCampaign,
 )
+from .imports import ContentImport
 from .publishing import PublishJob, Redirect
 from .question_banks import BankQuestion, QuestionBank
 from .social import SocialAccount, SocialImport, SocialPost
@@ -262,6 +263,7 @@ __all__ = [
     "ArticleRevision",
     "MediaVariant",
     "PublishJob",
+    "ContentImport",
     "Redirect",
     "SocialAccount",
     "SocialImport",

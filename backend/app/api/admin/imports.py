@@ -1,0 +1,190 @@
+"""Publishing Studio imports (/api/v1/admin/imports) and article export/duplicate."""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from pathlib import Path
+
+from flask import Response, request
+from flask_jwt_extended import current_user
+from flask_restful import Resource
+from marshmallow import Schema, fields, validate
+
+from ...auth.decorators import require_any_permission, require_permission
+from ...auth.permissions import Permission as P
+from ...extensions import db
+from ...services import audit_service
+from ...services.admin import article_admin
+from ...services.imports import engine
+from ...services.imports.package import MAX_PACKAGE_BYTES, MAX_TEXT_BYTES
+from ...utils.errors import NotFoundError, ValidationError
+from ...utils.responses import success
+from .._validation import load_body
+
+TEMPLATES = Path(__file__).resolve().parents[2] / "data" / "import_templates"
+
+
+def _signed_in():
+    """Any signed-in CMS user; each import kind checks its own permissions."""
+    return require_any_permission(
+        P.ARTICLES_CREATE,
+        P.COURSES_CREATE,
+        P.PRODUCTS_CREATE,
+        P.ARTICLES_VIEW,
+        P.COURSES_VIEW,
+        P.PRODUCTS_VIEW,
+    )
+
+
+class _ItemOverride(Schema):
+    index = fields.Integer(required=True, validate=validate.Range(min=0, max=10000))
+    slug = fields.String(validate=validate.Length(max=200))
+    skip = fields.Boolean(load_default=False)
+
+
+class CommitSchema(Schema):
+    items = fields.List(fields.Nested(_ItemOverride), load_default=list)
+    allow_duplicate = fields.Boolean(load_default=False)
+
+
+class ImportKindsResource(Resource):
+    @_signed_in()
+    def get(self):
+        return success(engine.available_kinds(current_user))
+
+
+class ImportListResource(Resource):
+    @_signed_in()
+    def get(self):
+        page = max(1, min(request.args.get("page", 1, type=int) or 1, 1000))
+        return success(engine.list_jobs(current_user, page=page))
+
+
+class ImportPreviewResource(Resource):
+    """Upload (multipart ``file``) or paste (JSON ``text``) a package and preview it."""
+
+    @_signed_in()
+    def post(self):
+        if request.content_length and request.content_length > MAX_PACKAGE_BYTES + 64 * 1024:
+            raise ValidationError("The package is larger than 25 MB.")
+        if request.mimetype == "multipart/form-data":
+            kind = request.form.get("kind", "")
+            upload = request.files.get("file")
+            if upload is None:
+                raise ValidationError("Choose a file to import.", details={"file": ["Required."]})
+            data = upload.read(MAX_PACKAGE_BYTES + 1)
+            job = engine.preview(kind, current_user, data=data, filename=upload.filename or "")
+        else:
+            body = request.get_json(silent=True) or {}
+            text = body.get("text")
+            if not isinstance(text, str) or not text.strip():
+                raise ValidationError(
+                    "Paste the content to import.", details={"text": ["Required."]}
+                )
+            if len(text) > MAX_TEXT_BYTES:
+                raise ValidationError("Pasted text is larger than 1 MB.")
+            name = str(body.get("filename") or "pasted.md")[:200]
+            job = engine.preview(str(body.get("kind", "")), current_user, text=text, filename=name)
+        db.session.commit()
+        return success(engine.job_dict(job, current_user), status=201)
+
+
+class ImportResource(Resource):
+    @_signed_in()
+    def get(self, import_id: int):
+        return success(engine.job_dict(engine.get_job(import_id, current_user), current_user))
+
+
+class ImportCommitResource(Resource):
+    @_signed_in()
+    def post(self, import_id: int):
+        job = engine.commit(import_id, current_user, load_body(CommitSchema()))
+        return success(engine.job_dict(job, current_user))
+
+
+class ImportCancelResource(Resource):
+    @_signed_in()
+    def post(self, import_id: int):
+        return success(engine.job_dict(engine.cancel(import_id, current_user), current_user))
+
+
+class ImportUndoResource(Resource):
+    @_signed_in()
+    def post(self, import_id: int):
+        return success(engine.job_dict(engine.undo(import_id, current_user), current_user))
+
+
+def _template_bytes(name: str) -> tuple[bytes, str]:
+    if "/" in name or "\\" in name or name.startswith("."):
+        raise NotFoundError("Template not found.")
+    path = TEMPLATES / name
+    if path.is_file():
+        mime = {
+            ".md": "text/markdown; charset=utf-8",
+            ".json": "application/json",
+            ".yaml": "application/yaml",
+            ".csv": "text/csv; charset=utf-8",
+        }.get(path.suffix, "application/octet-stream")
+        return path.read_bytes(), mime
+    if name.endswith(".zip") and (folder := TEMPLATES / name[:-4]).is_dir():
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for file in sorted(folder.rglob("*")):
+                if file.is_file():
+                    archive.write(file, f"{name[:-4]}/{file.relative_to(folder).as_posix()}")
+        return buffer.getvalue(), "application/zip"
+    raise NotFoundError("Template not found.")
+
+
+class ImportTemplateResource(Resource):
+    @_signed_in()
+    def get(self, name: str):
+        data, mime = _template_bytes(name)
+        response = Response(data, mimetype=mime)
+        response.headers["Content-Disposition"] = f'attachment; filename="{name}"'
+        return response
+
+
+class ArticleExportResource(Resource):
+    @require_any_permission(P.ARTICLES_VIEW, P.ARTICLES_EDIT_OWN, P.ARTICLES_EDIT_ANY)
+    def get(self, article_id: int):
+        from ...services.imports.articles import article_export
+
+        article = article_admin.get_article_for(article_id, current_user)
+        fmt = request.args.get("format", "markdown")
+        if fmt not in ("markdown", "json"):
+            raise ValidationError("format must be markdown or json.")
+        filename, mime, content = article_export(article, fmt)
+        audit_service.record(
+            "article.exported", "article", article.id, actor=current_user, details={"format": fmt}
+        )
+        db.session.commit()
+        response = Response(content, mimetype=mime)
+        response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
+
+
+class ArticleDuplicateResource(Resource):
+    @require_permission(P.ARTICLES_CREATE)
+    def post(self, article_id: int):
+        from ...services.imports.articles import duplicate_article
+
+        article = article_admin.get_article_for(article_id, current_user)
+        copy = duplicate_article(article, current_user)
+        db.session.commit()
+        return success(article_admin.admin_detail(copy, current_user), status=201)
+
+
+IMPORT_ROUTES = [
+    (ImportKindsResource, "/admin/imports/kinds"),
+    (ImportListResource, "/admin/imports"),
+    (ImportPreviewResource, "/admin/imports/preview"),
+    (ImportTemplateResource, "/admin/imports/templates/<string:name>"),
+    (ImportResource, "/admin/imports/<int:import_id>"),
+    (ImportCommitResource, "/admin/imports/<int:import_id>/commit"),
+    (ImportCancelResource, "/admin/imports/<int:import_id>/cancel"),
+    (ImportUndoResource, "/admin/imports/<int:import_id>/undo"),
+    (ArticleExportResource, "/admin/articles/<int:article_id>/export"),
+    (ArticleDuplicateResource, "/admin/articles/<int:article_id>/duplicate"),
+]
