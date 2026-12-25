@@ -26,91 +26,72 @@ verifies its SHA-256 and runs it with `APPROVED_SHA=<merged commit> CONFIRM=yes`
 | Frontend | `npm ci` in the new checkout (axios 1.22.0, vite 8.3.8 from Phase 0.1) |
 | Config | Optional: if the environment file sets `RESOURCE_FILE_FORMATS` explicitly, add `,mp3,m4a` to allow audio lessons. Large audio uploads also need nginx `client_max_body_size` ≥ `PRODUCT_FILE_MAX_MB`. |
 
-## How the scripts work
+## How the production script works
 
-Order: checks → backups → new checkout → migrate → switch backend → health → build and
-prerender with the new code against this environment's new API → atomic frontend release
-→ public verification. The old backend never has to render the new frontend, and the new
-frontend is never prerendered against the old schema or the other environment.
+Verified facts are built in and checked (checkout `/var/www/tpa-production-seo-c4a4387` at
+`c4a43874cb5d…`, database `tpa_production` at `c3e9a5f17b42`, `tpa-production-api.service`
+on 8101 and `tpa-publish-worker.service` active as `tpa-staging`, live release under
+`/var/www/tpa-production-site/releases/`, the `site_builder.py` fix hash); any mismatch stops
+before anything changes.
 
-1. **Discover and prove isolation.** Checkout, environment file, virtualenv, service users
-   and every `tpa-*` unit running from the checkout (API, publish worker, timer services)
-   are read from systemd; the API must bind its own port (8100 staging, 8101 production).
-   Isolation is proven, not assumed: databases are compared by **server identity** (the
-   PostgreSQL instance's start time and port, plus the database name, so `localhost`,
-   `127.0.0.1` and a socket all resolve the same), and the effective media, product-file,
-   upload, release and `current` paths of both environments must not overlap. `current`
-   must be `<site>/current` pointing into `<site>/releases`; product files must not sit under
-   a public directory or any nginx `root`; the build user must be able to write releases.
-2. **Back up** database (`pg_dump`, verified), environment file (+ checksum), old commit,
-   uncommitted diff, `site_builder.py` hash, media and product-file archives, unit files and
-   the live release path.
-3. **New checkout** `/var/www/tpa-<env>-studio-<sha7>`; the old directory (with production's
-   server-only fix) is untouched. Untracked frontend setting files (`frontend/.env*`, e.g.
-   `VITE_SITE_URL`, indexing) are carried over so each environment keeps its own public
-   settings. New virtualenv; `npm ci` and a compile check (client + SSR, no prerender).
-4. **New environment file** `/etc/tpa-studio/<env>-<sha7>.env` (600): the live one with
-   `FRONTEND_DIR` → new checkout, data paths pinned to where they are today, and
-   **`PUBLISH_API_URL` set explicitly**: staging `http://127.0.0.1:8100/api/v1`, production
-   `http://127.0.0.1:8101/api/v1` (the build passes it to the prerenderer as
-   `PRERENDER_API_URL`).
-5. **Migrate** (additive; the old code keeps working on the new schema).
-6. **Switch the backend** with systemd drop-ins (working directory, environment file,
-   `ExecStart`; `User=` and permissions unchanged), then require API health and the Studio
-   endpoint (401/403 when signed out).
-7. **Release the frontend** through the existing publishing pipeline: a build job runs as
-   the worker's user with the new code — build, prerender against the new API, copy to
-   `<site>/releases/<release>`, `normalise_release_permissions()` (755/644), atomic rename of
-   `current`.
-8. **Verify** release permissions; the release contains the Studio; the public home page
-   references the new release's script (proves nginx serves it); `/`, `/articles`,
-   `/courses`, `/shop`, `/sitemap.xml`, `/robots.txt`, `/api/v1/health` answer 200;
-   `/redirects.json`, `/prerender-manifest.json`, `/.env`, `/backend/.env`, `/frontend/.env`,
-   `/.git/HEAD` are not readable; the Studio API refuses anonymous visitors.
-   **Any failure after the switch reverts automatically**: drop-ins removed, units
-   restarted on the old code, `current` pointed back at the previous release.
+1. **Commit**: `APPROVED_SHA` is a full SHA on `origin/main` containing the production commit,
+   the migration, the Studio and `normalise_release_permissions()`. Git's ownership check is
+   satisfied per command with `safe.directory` for that checkout only (nothing global).
+2. **Environment and isolation**: effective systemd `EnvironmentFiles` (after all drop-ins and
+   resets) of API and worker separately; effective values = systemd files → `backend/.env`
+   (loaded by `wsgi.py`) → defaults. Database vs staging by PostgreSQL server identity + name;
+   media, product-file, upload, release and `current` paths identical for API and worker and
+   disjoint from staging; product files outside public dirs and nginx roots; the service user
+   can write releases; ≥ 4 GB free. **Pre-check**: the live site must already pass every
+   public check below (the staging lesson), before anything changes.
+3. **Backups** in `/var/backups/tpa-studio-production-<time>/`: verified `pg_dump`, verified
+   media and product-file archives, every environment file (with checksums), unit
+   definitions, uncommitted diff, live release path.
+4. **New checkout** `/var/www/tpa-production-studio-<sha7>`; old checkout and live release
+   untouched. Untracked `backend/.env`, `backend/.worker.env`, other `.env` files and
+   `frontend/.env*` copied with owner and mode (every variable and secret preserved). New
+   virtualenv; owned by `tpa-staging:tpa-staging`; `npm ci` + compile as the service user;
+   `backend/instance` writable.
+5. **Per-unit environment**: the drop-in resets `EnvironmentFile=`, lists the unit's own files
+   in the same order (API `.env`; worker `.env`, `.worker.env` — kept separate), then
+   `.deploy-<unit>.env` holding only paths: new `FRONTEND_DIR`/manifest,
+   `PUBLISH_API_URL=http://127.0.0.1:8101/api/v1`, and today's data paths.
+6. **Migration** `a4d7e2c9b630` (additive), new code, as the service user.
+7. **Switch**: drop-in `zzzz-90-publishing-studio.conf` sorts after every existing override
+   (checked); effective working directory, `ExecStart` and environment of every unit are
+   verified afterwards; then API health and the Studio endpoint.
+8. **Frontend**: the restarted worker builds with the new code and production API →
+   prerender → `releases/<release>` → `normalise_release_permissions()` → atomic `current`.
+9. **Verify**: 755/644; release contains the Studio; home page serves the new release; `/`,
+   `/articles`, `/quotes`, `/courses`, `/shop`, `/sitemap.xml`, `/robots.txt`,
+   `/api/v1/health` = 200; `/redirects.json`, `/prerender-manifest.json`, `.env` files and
+   `/.git/HEAD` unreadable; anonymous `/api/v1/admin/{articles,users,imports/kinds}` = 401/403.
 
-Secrets are never printed: database credentials reach `psql`/`pg_dump` through libpq
-environment variables, not command lines or output.
+**Automatic restore**: after the switch, any failed check or unexpected error removes the
+drop-ins, restarts the units on the old checkout with their original environment files and
+points `current` back at the previous release. **The database is never downgraded or
+restored automatically** (additive migration; the old code works with it; no data loss).
+Secrets are never printed; database settings reach libpq through environment variables.
 
-## Test on staging before approving PR #24
+## After deploying: CMS checks
 
-In the staging CMS (**Content › Publishing Studio**):
-
-1. Imports: article (Markdown template), programme package, product package (draft,
-   *coming soon*, private PDF + free sample), quotes CSV, newsletter, page. Each stays a
-   draft; **Import history › Undo** removes it.
-2. Exports: an article (Markdown/JSON), a quote collection (CSV), a course (**Export
-   package**), a product (**Export package**); re-import one export.
-3. **Bulk publishing**: select two drafts, **Check**, then publish or schedule with the
-   confirmation; per-item results; audit log entry `content.bulk_published`.
-4. **Publishing calendar** and **Media tools** (bulk alt text/credit, duplicate and unused
-   report — nothing is deleted).
-5. Learning: set a course format (Masterclass/Challenge…) and see the label on the course
-   card and page; upload an MP3 to the course's product, add an **Audio** block to a lesson,
-   and play it as an enrolled learner (it must not play when signed out).
-6. Products: add a free sample on **Files**; it appears as "Try a free sample" only while
-   the product is published; the paid file is still only in the buyer's library.
-7. Existing content: articles, lessons, certificates, a premium download, redirects and the
-   sitemap behave as before. Request a site build and check it succeeds.
+1. Sign in; **Content › Publishing Studio** opens with your shortcuts.
+2. Import the *Article (Markdown)* template → preview → save as draft → **Import history ›
+   Undo** removes it.
+3. Export an existing article (Markdown) and a course package; nothing changes on the site.
+4. **Publishing calendar** and **Media tools** open (the media report changes nothing).
+5. Public site: an article, a course page (format label), a product page, a premium download
+   from an account and an old redirect behave as before.
+6. Optional: on a draft course with a linked product, add an MP3 **Audio** block and play it
+   as an enrolled test learner; add a free sample to a draft product.
 
 ## Rollback
 
-```bash
-sudo -i
-TARGET=staging        # or production
-bash /root/tpa-rollback-<sha7>.sh     # or paste deploy/publishing-studio/rollback-publishing-studio.sh
-```
-
-It removes the drop-ins and restarts the units on the old checkout, so the **previous
-backend configuration** (unit files and the original environment file, verified against
-its backup checksum) is in force again; points `<site>/current` back at the **previous
-release** recorded before deploying (atomic rename) and checks the public site serves it;
-then asks whether to downgrade the database to `c3e9a5f17b42` (drops `content_imports`,
-`product_samples`, `courses.format`) or restore the pre-deployment dump. The old code works
-with the migrated schema, so the database step is optional. Media and product files are
-never moved.
+Use the rollback block from the final PR #24 comment (`TARGET=production CONFIRM=yes`): it
+removes the deployment drop-ins, restarts both services on the old checkout with the
+original environment files (checksums compared with the backup), points `current` back at
+the previous release and checks the public site serves it. It never touches the database;
+the pre-deployment dump stays in the backup folder for a deliberate manual decision only.
 
 Roll back if: API health fails, public pages, redirects or the sitemap regress, learners
-can't open lessons, premium downloads fail, a site build fails, or a release has wrong
-permissions.
+can't open lessons, premium downloads fail, or a site build fails.
