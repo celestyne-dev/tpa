@@ -3,10 +3,13 @@
 # TPA Publishing Studio phase 2 (learning paths + content templates) — PRODUCTION
 # deployment (run as root on the VPS). Not run by Claude.
 #
-# Baseline: production runs dfd52b8 (PR #24) from /var/www/tpa-production-studio-dfd52b8
-# through the drop-in zzzz-90-publishing-studio.conf, database a4d7e2c9b630. This release
-# adds drop-in zzzz-91-learning-paths.conf (sorts after it); rollback removes only that
-# file, returning the services to dfd52b8 exactly as they run today.
+# Baseline: production runs dfd52b8 (PR #24) from /var/www/tpa-production-studio-dfd52b8,
+# database a4d7e2c9b630, switched by the Phase 1 override recorded in
+# /etc/tpa-studio/production.state (on the VPS: "z" x 64 + "-publishing-studio.conf").
+# The Phase 1 override is read from that record and confirmed in systemd, never assumed.
+# This release adds one override whose name sorts after every existing one (computed);
+# rollback removes only that file, so the services run dfd52b8 exactly as they do today.
+# The new checkout is cloned from the GitHub remote and pinned to APPROVED_SHA.
 #
 #   APPROVED_SHA=<merged main commit> CONFIRM=yes bash production-deploy.sh
 #
@@ -39,8 +42,7 @@ NEW_PARENT=/var/www
 OLD_REVISION=a4d7e2c9b630
 NEW_REVISION=c5e1f7a2b948
 MIGRATION_FILE=c5e1f7a2b948_learning_paths_and_templates.py
-PREVIOUS_DROPIN=zzzz-90-publishing-studio.conf    # the PR #24 deployment (kept)
-DROPIN_NAME=zzzz-91-learning-paths.conf          # sorts after every existing override
+DROPIN_SUFFIX=-learning-paths.conf               # name prefix is computed (see step 1)
 NEW_PREFIX=tpa-production-paths
 APPROVED_SHA=${APPROVED_SHA:-}
 STATE_DIR=${STATE_DIR:-/etc/tpa-studio}
@@ -172,9 +174,30 @@ OLD_VENV=$(dirname "$(dirname "$OLD_BIN")")
 [ "$(curl -fsS -o /dev/null -w '%{http_code}' "$PRERENDER_API/health" || true)" = 200 ] || die "Production API is not healthy now."
 gitc "$OLD" diff --quiet HEAD -- backend frontend deploy \
   || confirm "WARNING: tracked files in $OLD differ from $EXPECTED_OLD_COMMIT (saved to the backup)."
+
+# The Phase 1 override: named by the Phase 1 deployment record, confirmed in systemd.
+PHASE1_STATE="$STATE_DIR/production.state"
+[ -f "$PHASE1_STATE" ] || die "No Phase 1 deployment record at $PHASE1_STATE."
+state_val() { { grep -E "^$1=" "$PHASE1_STATE" || true; } | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
+PREVIOUS_DROPIN=$(state_val DROPIN_NAME)
+[ -n "$PREVIOUS_DROPIN" ] && [[ "$PREVIOUS_DROPIN" == *.conf && "$PREVIOUS_DROPIN" != */* ]] \
+  || die "The Phase 1 record names no valid override (DROPIN_NAME)."
+[ "$(state_val NEW)" = "$OLD" ] || die "The Phase 1 record says production runs from '$(state_val NEW)', systemd says $OLD."
+[ "$(state_val SHA)" = "$EXPECTED_OLD_COMMIT" ] || die "The Phase 1 record is for $(state_val SHA), not $EXPECTED_OLD_COMMIT."
+dropins() { # every drop-in file name of a unit, in systemd's order (C sort)
+  for dir in "$UNIT_DIR" /run/systemd/system /usr/lib/systemd/system /lib/systemd/system; do
+    for f in "$dir/$1.d"/*.conf; do [ -e "$f" ] && basename "$f"; done
+  done | sort -u
+}
 for unit in "$API_UNIT" "$WORKER_UNIT"; do
-  [ -e "$UNIT_DIR/$unit.d/$PREVIOUS_DROPIN" ] || die "$unit has no $PREVIOUS_DROPIN: production is not the PR #24 layout."
+  f="$UNIT_DIR/$unit.d/$PREVIOUS_DROPIN"
+  [ -f "$f" ] || die "$unit has no Phase 1 override $f."
+  grep -qxF "WorkingDirectory=$(unit_prop "$unit" WorkingDirectory)" "$f" \
+    || die "$unit: the effective WorkingDirectory does not come from $PREVIOUS_DROPIN."
+  [ "$(dropins "$unit" | tail -1)" = "$PREVIOUS_DROPIN" ] \
+    || die "$unit: override '$(dropins "$unit" | tail -1)' sorts after the Phase 1 override; unexpected layout."
 done
+echo "  Phase 1 override in effect: $PREVIOUS_DROPIN (${#PREVIOUS_DROPIN} characters)"
 
 # Every tpa-* service that runs from this checkout moves with it.
 UNITS=()
@@ -184,6 +207,20 @@ while read -r unit _; do
   if [[ "$wd" == "$OLD"* || "$ex" == *"$OLD"* ]]; then UNITS+=("$unit"); fi
 done < <(systemctl list-unit-files --type=service --no-legend 'tpa-*')
 [[ " ${UNITS[*]} " == *" $API_UNIT "* && " ${UNITS[*]} " == *" $WORKER_UNIT "* ]] || die "Unit discovery failed (${UNITS[*]})."
+# New override name: one more leading "z" than the longest run in any existing override of
+# these units, so it sorts after all of them (checked, C collation).
+longest=0
+while read -r name; do
+  run=${name%%[!z]*}; [ "${#run}" -le "$longest" ] || longest=${#run}
+done < <(for unit in "${UNITS[@]}"; do dropins "$unit"; done)
+DROPIN_NAME="$(printf 'z%.0s' $(seq 1 $((longest + 1))))$DROPIN_SUFFIX"
+[ "${#DROPIN_NAME}" -le 200 ] || die "Override names are too long to sort after."
+for unit in "${UNITS[@]}"; do
+  while read -r name; do
+    [[ "$name" < "$DROPIN_NAME" ]] || die "$unit: '$name' would not sort before '$DROPIN_NAME'."
+  done < <(dropins "$unit")
+done
+echo "  New override: $DROPIN_NAME (${#DROPIN_NAME} characters, sorts after every existing one)"
 
 # Isolation from staging: database server identity, storage and release paths.
 OTHER=$(repo_root "$(unit_prop "$OTHER_API_UNIT" WorkingDirectory)" || true)
@@ -233,22 +270,31 @@ printf '  %-22s %s\n' "Checkout:" "$OLD @ $EXPECTED_OLD_COMMIT" "Services:" "${U
 check_public "$SITE_URL" "$OLD_ASSET" || die "Pre-check of the live site failed: $PROBLEM (nothing was changed)."
 
 # ---- 2. Approved commit ---------------------------------------------------------------
-step "2. Verifying the approved commit $APPROVED_SHA"
-OWNER=$(stat -c %U "$OLD")
-runuser -u "$OWNER" -- git -C "$OLD" fetch --quiet origin main 2>/dev/null \
-  || gitc "$OLD" fetch --quiet origin main || die "git fetch failed in $OLD."
-gitc "$OLD" cat-file -e "$APPROVED_SHA^{commit}" 2>/dev/null || die "$APPROVED_SHA is not in the repository."
-gitc "$OLD" merge-base --is-ancestor "$APPROVED_SHA" origin/main || die "$APPROVED_SHA is not on origin/main."
-gitc "$OLD" merge-base --is-ancestor "$EXPECTED_OLD_COMMIT" "$APPROVED_SHA" || die "$APPROVED_SHA does not contain the production commit."
-gitc "$OLD" cat-file -e "$APPROVED_SHA:backend/migrations/versions/$MIGRATION_FILE" || die "Migration missing."
-gitc "$OLD" cat-file -e "$APPROVED_SHA:frontend/src/admin/pages/studio/StudioPage.jsx" || die "Publishing Studio missing."
-gitc "$OLD" cat-file -e "$APPROVED_SHA:frontend/src/pages/LearningPathsPage.jsx" || die "Learning paths missing."
-grep -q normalise_release_permissions < <(gitc "$OLD" show "$APPROVED_SHA:backend/app/services/site_builder.py") \
-  || die "The commit lacks normalise_release_permissions (the committed permission fix)."
+step "2. Cloning the GitHub remote and verifying the approved commit $APPROVED_SHA"
 SHA=$APPROVED_SHA
 NEW="$NEW_PARENT/$NEW_PREFIX-${SHA:0:7}"
 [ ! -e "$NEW" ] || die "$NEW already exists. Remove it (it is not live) and run again."
-echo "  $(gitc "$OLD" log -1 --format='%h %s' "$SHA")"
+OWNER=$(stat -c %U "$OLD")
+ORIGIN_URL=$(gitc "$OLD" remote get-url origin)  # read only: the old checkout is not changed
+[ -n "$ORIGIN_URL" ] || die "The production checkout has no origin remote."
+clone_failed() { rm -rf "$NEW"; die "$1 (the new checkout was removed; nothing else changed)"; }
+# As the checkout's owner first (its GitHub credentials), else as root.
+mkdir "$NEW" && chown "$OWNER" "$NEW"
+if ! runuser -u "$OWNER" -- git clone --quiet --no-checkout "$ORIGIN_URL" "$NEW" 2>/dev/null; then
+  rm -rf "$NEW" && mkdir "$NEW"
+  git clone --quiet --no-checkout "$ORIGIN_URL" "$NEW" || clone_failed "Cloning $ORIGIN_URL failed."
+fi
+gitc "$NEW" cat-file -e "$SHA^{commit}" 2>/dev/null || clone_failed "$SHA is not in the remote repository."
+gitc "$NEW" merge-base --is-ancestor "$SHA" origin/main || clone_failed "$SHA is not on origin/main."
+gitc "$NEW" merge-base --is-ancestor "$EXPECTED_OLD_COMMIT" "$SHA" || clone_failed "$SHA does not contain the production commit."
+gitc "$NEW" cat-file -e "$SHA:backend/migrations/versions/$MIGRATION_FILE" || clone_failed "Migration missing."
+gitc "$NEW" cat-file -e "$SHA:frontend/src/admin/pages/studio/StudioPage.jsx" || clone_failed "Publishing Studio missing."
+gitc "$NEW" cat-file -e "$SHA:frontend/src/pages/LearningPathsPage.jsx" || clone_failed "Learning paths missing."
+grep -q normalise_release_permissions < <(gitc "$NEW" show "$SHA:backend/app/services/site_builder.py") \
+  || clone_failed "The commit lacks normalise_release_permissions (the committed permission fix)."
+gitc "$NEW" -c advice.detachedHead=false checkout --quiet --detach "$SHA"
+[ "$(gitc "$NEW" rev-parse HEAD)" = "$SHA" ] && gitc "$NEW" diff --quiet HEAD || clone_failed "Checkout mismatch."
+echo "  $(gitc "$NEW" log -1 --format='%h %s' "$SHA") (cloned from the remote into $NEW)"
 confirm "Deploy $SHA to PRODUCTION ($SITE_URL)?"
 
 # ---- 3. Backups ---------------------------------------------------------------------------
@@ -272,13 +318,7 @@ done
 echo "  environment files, unit definitions, uncommitted diff and live release path saved (values not shown)"
 
 # ---- 4. New checkout, dependencies, compile -----------------------------------------------
-step "4. New checkout $NEW (old checkout and live release are not modified)"
-# Local clone as the checkout's owner: git's upload-pack child process refuses another
-# user's repository whatever the command line says, and no git config is changed.
-mkdir "$NEW" && chown "$OWNER" "$NEW"
-runuser -u "$OWNER" -- git -c advice.detachedHead=false clone --quiet --no-hardlinks "$OLD" "$NEW"
-gitc "$NEW" checkout --quiet --detach "$SHA"
-[ "$(gitc "$NEW" rev-parse HEAD)" = "$SHA" ] || die "Checkout mismatch."
+step "4. Preparing $NEW (old checkout and live release are not modified)"
 # Untracked settings files (API .env, worker .worker.env, frontend .env*) are copied with
 # their owner and mode, so every variable and secret is preserved exactly.
 for f in "$OLD"/backend/.env* "$OLD"/backend/.*.env "$OLD"/backend/.flaskenv "$OLD"/frontend/.env*; do
@@ -380,6 +420,8 @@ SHA=$SHA
 BACKUP=$B
 UNITS="${UNITS[*]}"
 DROPIN_NAME=$DROPIN_NAME
+PREVIOUS_DROPIN=$PREVIOUS_DROPIN
+PREVIOUS_SHA=$EXPECTED_OLD_COMMIT
 API_UNIT=$API_UNIT
 PORT=$PORT
 SITE_DIR=$SITE_DIR
@@ -408,7 +450,9 @@ revert() {
   fi
   for _ in $(seq 1 30); do [ "$(http_code "$PRERENDER_API/health")" = 200 ] && break; sleep "$CHECK_SLEEP"; done
   echo "  API health after restore: $(http_code "$PRERENDER_API/health"); current → $(readlink -f "$SITE_DIR/current")"
-  for unit in "${UNITS[@]}"; do echo "  $unit: $(systemctl is-active "$unit")"; done
+  for unit in "${UNITS[@]}"; do
+    echo "  $unit: $(systemctl is-active "$unit") from $(unit_prop "$unit" WorkingDirectory) (override $PREVIOUS_DROPIN kept)"
+  done
   echo "  The database stays at $NEW_REVISION (additive; the old code works with it; nothing is lost)."
   die "Deployment failed and was rolled back: $1. Backups: $B. New checkout kept: $NEW."
 }
