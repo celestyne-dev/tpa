@@ -20,6 +20,7 @@ const KIND_HELP = {
     "A ZIP with product.yaml, its description, cover and mockup images and the private files.",
   newsletter:
     "One edition as Markdown with front matter (subject, preview text, featured articles, products, quotes, buttons). Saved as a draft; it is never approved, scheduled or sent by an import.",
+  page: "One page as Markdown with front matter (title, slug, SEO, FAQ). Created as a new draft page; built-in, legal and existing pages are never replaced.",
   quotes:
     "A CSV or JSON of quotes or affirmations (or a ZIP with images). Each collection is a draft with indexing off; unverified attributions are flagged.",
 };
@@ -28,11 +29,14 @@ const RECORD_LINKS = {
   course: (r) => `/admin/courses/${r.id}/content`,
   product: (r) => `/admin/products/${r.id}`,
   newsletter: (r) => `/admin/newsletters/${r.id}`,
+  page: (r) => `/admin/pages/${r.id}`,
 };
 const RECORD_LABELS = {
   article: "Article",
   course: "Programme",
   product: "Product",
+  newsletter: "Newsletter",
+  page: "Page",
   media: "Image",
 };
 
@@ -140,6 +144,13 @@ function ItemSummary({ item }) {
           </details>
         )}
       </div>
+    );
+  }
+  if (item.type === "page") {
+    return (
+      <p className="text-sm text-muted">
+        Sections: {(s.sections ?? []).join(", ") || "none"} · {s.blocks ?? 0} blocks · draft
+      </p>
     );
   }
   if (item.type === "newsletter") {

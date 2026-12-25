@@ -118,6 +118,10 @@ describe("Publishing Studio", () => {
       "href",
       "/admin/studio/import?kind=newsletter",
     );
+    expect(screen.getByRole("link", { name: /Import page/ })).toHaveAttribute(
+      "href",
+      "/admin/studio/import?kind=page",
+    );
   });
 
   it("only offers what a content writer may do", async () => {

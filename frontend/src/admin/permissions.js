@@ -45,6 +45,7 @@ export const IMPORT_ACCESS = [
   "courses.create",
   "products.create",
   "newsletters.create",
+  "pages.create",
 ];
 export const STUDIO_ACCESS = [
   ...IMPORT_ACCESS,

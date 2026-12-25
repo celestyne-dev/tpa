@@ -8,6 +8,7 @@ import {
   Heart,
   History,
   ImageUp,
+  LayoutTemplate,
   Mail,
   MailPlus,
   Package,
@@ -92,6 +93,13 @@ export const STUDIO_GROUPS = [
         permission: "newsletters.create",
       },
       {
+        label: "Import page",
+        description: "A landing, resource or FAQ page from Markdown, as a new draft page.",
+        to: "/admin/studio/import?kind=page",
+        icon: LayoutTemplate,
+        all: ["pages.create", "pages.edit"],
+      },
+      {
         label: "Import digital product",
         description: "An ebook, workbook or planner with its cover, mockup and private files.",
         to: "/admin/studio/import?kind=product&mode=file",
@@ -167,7 +175,13 @@ export const STUDIO_GROUPS = [
         description: "Every import: preview, saved drafts, cancellations and undo.",
         to: "/admin/studio/imports",
         icon: History,
-        anyOf: ["articles.create", "courses.create", "products.create", "newsletters.create"],
+        anyOf: [
+          "articles.create",
+          "courses.create",
+          "products.create",
+          "newsletters.create",
+          "pages.create",
+        ],
       },
       {
         label: "Publishing history",
