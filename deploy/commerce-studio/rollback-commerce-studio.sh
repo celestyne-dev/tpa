@@ -34,7 +34,10 @@ read -r -a UNITS <<< "$(val UNITS)"
 [ "$DROPIN_NAME" != "$PREVIOUS_DROPIN" ] || die "The record's override equals the previous one; refusing."
 if [ -n "$PREVIOUS_DROPIN" ]; then
   for unit in "${UNITS[@]}"; do
-    [ ! -d "$UNIT_DIR/$unit.d" ] || [ -f "$UNIT_DIR/$unit.d/$PREVIOUS_DROPIN" ] \
+    # Units switched by the Quotes Studio override (API, publishing worker) must still have
+    # it. The image worker is a unit file that itself runs the old checkout.
+    if [ -f "$UNIT_DIR/$unit" ] && grep -q "^WorkingDirectory=$OLD" "$UNIT_DIR/$unit"; then continue; fi
+    [ -f "$UNIT_DIR/$unit.d/$PREVIOUS_DROPIN" ] \
       || die "$unit: the previous override $PREVIOUS_DROPIN is missing; nothing would run the old code."
   done
 fi

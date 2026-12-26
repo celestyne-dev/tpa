@@ -261,8 +261,10 @@ PREVIOUS_DROPIN=$(state_val DROPIN_NAME)
 [ "$(state_val NEW)" = "$OLD" ] || die "The previous deployment record says production runs from '$(state_val NEW)', systemd says $OLD."
 [ "$(state_val SHA)" = "$EXPECTED_OLD_COMMIT" ] || die "The previous deployment record is for $(state_val SHA), not $EXPECTED_OLD_COMMIT."
 dropins() { # every drop-in file name of a unit, in systemd's order (C sort)
+  # Always succeeds: with pipefail, a directory without drop-ins must not end the listing
+  # (a failed listing inside "< <(…)" would silently stop at the first unit).
   for dir in "$UNIT_DIR" /run/systemd/system /usr/lib/systemd/system /lib/systemd/system; do
-    for f in "$dir/$1.d"/*.conf; do [ -e "$f" ] && basename "$f"; done
+    for f in "$dir/$1.d"/*.conf; do if [ -e "$f" ]; then basename "$f"; fi; done
   done | sort -u
 }
 # The frontend-only override (PR #28) on the publishing worker, from its own record.
