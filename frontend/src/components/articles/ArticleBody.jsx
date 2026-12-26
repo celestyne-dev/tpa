@@ -22,25 +22,41 @@ const calloutStyles = {
  */
 const BodyOptionsContext = createContext({ quotes: false, pinPage: null });
 
+// One quote in a collection (legacy line or quote record): a warm, bordered card with its
+// number, the full wording (never clipped: no fixed heights) and its attribution.
+const QUOTE_FRAME =
+  "relative scroll-mt-28 rounded-2xl border py-4 pr-4 pl-14 sm:py-5 sm:pr-5 sm:pl-16";
+const QUOTE_NUMBER =
+  "absolute top-[1.15rem] left-4 font-serif text-2xl leading-none text-sage-700 tabular-nums sm:top-[1.4rem] sm:left-5";
+const QUOTE_TEXT =
+  "font-serif text-[1.3rem] leading-[1.6] text-charcoal break-words sm:text-[1.45rem]";
+const QUOTE_ATTRIBUTION = "font-sans text-sm font-semibold text-sage-800 not-italic";
+
 // A quote's attribution at the end of its line: "… — Marcus Aurelius".
 const ATTRIBUTION = /\s[—–]\s*([^—–]{1,160})$/;
 
-function QuoteItem({ text, block }) {
+function QuoteItem({ text, block, number }) {
   const match = ATTRIBUTION.exec(text);
-  const body = !match ? (
-    <InlineText text={text} block={block} />
-  ) : (
-    <>
-      <InlineText text={text.slice(0, match.index)} block={block} />
-      <span className="mt-1 block font-sans text-sm font-medium text-sage-800 not-italic">
-        — <InlineText text={match[1].trim()} block={block} />
-      </span>
-    </>
-  );
   return (
     <>
-      {body}
-      <CopyLine text={plainLine(text)} />
+      <span aria-hidden className={QUOTE_NUMBER}>
+        {number}
+      </span>
+      <span className={cn("block", QUOTE_TEXT)}>
+        <InlineText text={match ? text.slice(0, match.index) : text} block={block} />
+      </span>
+      <span className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        {match ? (
+          <span className={cn("min-w-0", QUOTE_ATTRIBUTION)}>
+            — <InlineText text={match[1].trim()} block={block} />
+          </span>
+        ) : (
+          <span />
+        )}
+        <span className="-mr-2">
+          <CopyLine text={plainLine(text)} />
+        </span>
+      </span>
     </>
   );
 }
@@ -58,7 +74,7 @@ function CopyLine({ text }) {
   return (
     <button
       type="button"
-      className="ml-2 inline-flex min-h-8 items-center gap-1 rounded-full px-2 align-middle font-sans text-xs font-medium text-muted hover:bg-sage-50 hover:text-sage-800"
+      className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 align-middle font-sans text-sm font-medium text-muted hover:bg-sage-50 hover:text-sage-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-700"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
@@ -79,35 +95,42 @@ function CopyLine({ text }) {
 function StructuredQuotes({ block }) {
   const start = block.start ?? 1;
   return (
-    <ol start={start} className="not-prose my-8 list-none space-y-5 p-0">
+    <ol start={start} className="not-prose my-8 list-none space-y-4 p-0">
       {block.items.map((quote, i) => (
         <li
           key={quote.id}
           id={`quote-${start + i}`}
+          data-quote="record"
           className={cn(
-            "relative scroll-mt-24 rounded-2xl pl-12",
-            quote.highlight && "border border-gold-300 bg-ivory py-5 pr-4",
+            QUOTE_FRAME,
+            quote.highlight ? "border-gold-300 bg-gold-100/40" : "border-charcoal/10 bg-white/70",
           )}
         >
-          <span
-            aria-hidden
-            className={cn(
-              "absolute left-0 font-serif text-2xl text-sage-700",
-              quote.highlight ? "top-5 left-3" : "top-0",
-            )}
-          >
-            {start + i}.
+          <span aria-hidden className={QUOTE_NUMBER}>
+            {start + i}
           </span>
           <blockquote className="m-0 border-0 p-0 not-italic">
-            <p className="font-serif text-xl leading-relaxed text-charcoal">{quote.text}</p>
+            <p className={QUOTE_TEXT}>{quote.text}</p>
           </blockquote>
-          <p className="mt-1 text-sm font-medium text-sage-800">
-            — {quote.attribution}
-            {quote.source?.title && (
-              <span className="font-normal text-muted">, {quote.source.title}</span>
+          {quote.attribution && (
+            <p className={cn("mt-3", QUOTE_ATTRIBUTION)}>
+              — {quote.attribution}
+              {quote.source?.title && (
+                <span className="font-normal text-muted">, {quote.source.title}</span>
+              )}
+            </p>
+          )}
+          <div className="mt-2 -ml-2 flex flex-wrap items-center gap-x-1 gap-y-1">
+            <QuoteActions quote={quote} />
+            {quote.path && (
+              <Link
+                to={quote.path}
+                className="inline-flex min-h-10 items-center rounded-full px-3 text-sm font-medium text-sage-700 no-underline hover:bg-sage-50 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-700"
+              >
+                Quote page<span className="sr-only">: “{quote.text.slice(0, 60)}”</span>
+              </Link>
             )}
-          </p>
-          <QuoteActions quote={quote} className="mt-1 -ml-2" />
+          </div>
         </li>
       ))}
     </ol>
@@ -371,15 +394,22 @@ function ArticleBlocks({ blocks }) {
                 start={block.ordered && block.start > 1 ? block.start : undefined}
                 data-block-uid={block.uid}
                 data-highlightable={block.uid ? "" : undefined}
-                className={quoteList ? "quote-list" : undefined}
+                className={quoteList ? "quote-list list-none space-y-4 pl-0" : undefined}
               >
                 {block.items.map((item, i) => (
                   <li
                     key={i}
-                    className={quoteList ? "font-serif text-xl leading-relaxed" : undefined}
+                    data-quote={quoteList ? "line" : undefined}
+                    className={
+                      quoteList ? cn(QUOTE_FRAME, "border-charcoal/10 bg-white/70") : undefined
+                    }
                   >
                     {quoteList ? (
-                      <QuoteItem text={item} block={block} />
+                      <QuoteItem
+                        text={item}
+                        block={block}
+                        number={(block.start > 1 ? block.start : 1) + i}
+                      />
                     ) : (
                       <InlineText text={item} block={block} />
                     )}

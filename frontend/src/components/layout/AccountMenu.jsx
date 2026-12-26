@@ -45,10 +45,13 @@ export function AccountMenu() {
     return (
       <Link
         to={signInHref(pathname + search)}
-        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2 text-[0.95rem] font-medium whitespace-nowrap text-charcoal transition-colors hover:bg-sage-100 sm:px-3"
+        className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-[0.95rem] font-medium whitespace-nowrap text-charcoal transition-colors hover:bg-sage-100 sm:px-3 xl:px-2"
       >
-        <UserRound aria-hidden className="hidden size-5 sm:block" />
-        Log in
+        {/* Below 360px the link shows only the account icon, keeping its "Log in" name, so the
+            search, log-in and menu buttons all stay on screen beside the logo. With the full
+            desktop menu it shows only the words, so the row fits the content width. */}
+        <UserRound aria-hidden className="hidden size-5 max-[359px]:block sm:block xl:hidden" />
+        <span className="max-[359px]:sr-only">Log in</span>
       </Link>
     );
   }

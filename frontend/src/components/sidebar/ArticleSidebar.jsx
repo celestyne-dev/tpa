@@ -316,6 +316,10 @@ function SidebarSection({ section }) {
     case "sponsored_banner":
     case "brand_spotlight":
       return <SidebarSponsored section={section} />;
+    case "element":
+      // A block a page builds itself (never from the CMS, whose data is JSON): for example
+      // a quote collection's contents. It manages its own visibility.
+      return section.element ?? null;
     default:
       return null; // types without a sidebar design are never shown here
   }

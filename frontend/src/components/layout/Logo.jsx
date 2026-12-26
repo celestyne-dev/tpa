@@ -20,7 +20,12 @@ export function LogoMark({ className }) {
 }
 
 /** Site logo: the CMS logo image (Branding) or the built-in mark, plus the wordmark. */
-export function Logo({ invert = false }) {
+/**
+ * `header` sizes the wordmark for the site header, which shares one row with the menu: a
+ * slightly smaller mark and name on phones, and a tighter strapline on phones and on desktops
+ * where the full menu is shown, so the row fits the content width without overflowing.
+ */
+export function Logo({ invert = false, header = false }) {
   const { data: site } = useSite();
   const branding = site?.branding ?? {};
   const name = site?.name ?? siteConfig.name;
@@ -30,7 +35,10 @@ export function Logo({ invert = false }) {
   return (
     <Link
       to="/"
-      className="group inline-flex items-center gap-3 rounded-md"
+      className={cn(
+        "group inline-flex items-center rounded-md",
+        header ? "gap-2.5 sm:gap-3" : "gap-3",
+      )}
       aria-label={`${name} — home`}
     >
       {image ? (
@@ -44,13 +52,16 @@ export function Logo({ invert = false }) {
           className={cn("h-10 w-auto", !showWordmark && "h-12")}
         />
       ) : (
-        <LogoMark />
+        <LogoMark className={header ? "size-8 sm:size-9" : undefined} />
       )}
       {showWordmark && (
         <span className="flex flex-col leading-none">
           <span
             className={cn(
-              "font-serif text-[1.2rem] font-medium tracking-tight sm:text-[1.3rem]",
+              "font-serif font-medium tracking-tight",
+              header
+                ? "text-[1.1rem] sm:text-[1.3rem] xl:text-[1.2rem]"
+                : "text-[1.2rem] sm:text-[1.3rem]",
               invert ? "text-ivory" : "text-charcoal",
             )}
           >
@@ -59,7 +70,10 @@ export function Logo({ invert = false }) {
           {subline && (
             <span
               className={cn(
-                "mt-1 text-[0.65rem] font-semibold tracking-[0.22em] uppercase",
+                "mt-1 text-[0.65rem] font-semibold uppercase",
+                header
+                  ? "tracking-[0.12em] sm:tracking-[0.22em] xl:text-[0.6rem] xl:tracking-[0.14em]"
+                  : "tracking-[0.22em]",
                 invert ? "text-gold-300" : "text-sage-700",
               )}
             >

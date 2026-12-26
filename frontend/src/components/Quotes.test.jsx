@@ -70,7 +70,13 @@ describe("quote collection pages", () => {
     expect(lists[0].hasAttribute("start")).toBe(false);
     expect(lists[1].getAttribute("start")).toBe("3"); // 1-2, image, then 3
     expect(within(lists[0]).getByText("Mary Daly").tagName).toBe("EM");
-    expect(lists[0].querySelector("li span")).toHaveTextContent("— Mary Daly");
+    const first = lists[0].querySelector("li");
+    // Its number (shown; the list itself carries the numbering for screen readers), the
+    // exact wording, and the attribution on its own line.
+    expect(first.querySelector("[aria-hidden]")).toHaveTextContent("1");
+    expect(
+      [...first.querySelectorAll("span")].find((el) => el.textContent.startsWith("—")),
+    ).toHaveTextContent("— Mary Daly");
     expect(container.querySelector("p strong")).toHaveTextContent("matter");
     const pin = screen.getByRole("link", { name: /Save to Pinterest/ });
     const href = new URL(pin.getAttribute("href"));

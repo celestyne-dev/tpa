@@ -5,6 +5,7 @@ import { QuoteActions, QuoteGrid } from "@/components/quotes/QuoteCard";
 import { ResourceCards } from "@/components/quotes/QuoteHub";
 import { Seo } from "@/components/seo/Seo";
 import { Container } from "@/components/ui/Container";
+import { cn } from "@/utils/format";
 import { ContentImage } from "@/components/ui/ContentImage";
 import { EditorialHeading } from "@/components/ui/EditorialHeading";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -49,7 +50,16 @@ export function QuotePermalinkPage() {
             <ArrowLeft aria-hidden className="size-4" /> {isAffirmation ? "Affirmations" : "Quotes"}
           </Link>
         </nav>
-        <article className="mx-auto mt-8 grid max-w-5xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <article
+          className={cn(
+            "mx-auto mt-8",
+            // Without a graphic the quote uses the same centred reading column as the
+            // reflection below, instead of leaving an empty second column on desktop.
+            quote.image?.src
+              ? "grid max-w-5xl items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]"
+              : "max-w-[46rem]",
+          )}
+        >
           <div>
             <p className="text-xs font-semibold tracking-[0.16em] text-sage-700 uppercase">
               {quote.type_label}
