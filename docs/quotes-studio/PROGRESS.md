@@ -87,7 +87,7 @@ Also found and fixed during the corrections:
 | Production build + prerender against a local API (365 extra fictional quotes) | 321 pages + 404; permalinks `noindex, nofollow`; the collection's portrait image is prerendered whole (`data-orientation="portrait"`) |
 | Deployment scripts: rehearsal, `shellcheck -S warning`, `systemd-analyze verify` on the generated unit | see [DEPLOYMENT.md](DEPLOYMENT.md#sandbox-rehearsal-2026-12-26-final-scripts) |
 | Visual check (collection with portrait image at 1440 and 390, hub, Image jobs with 600 images, quote list, editor with a proposal at 1440 and 390) | no horizontal overflow; portrait graphic shown whole with its text, illustrations and branding |
-| CI on PR #27 | CI_RESULT |
+| CI on PR #27 (commit 5f6d89a, the same code as the final commit, which changes only this table) | backend SQLite + lint, backend PostgreSQL 16, frontend, build + prerender, CodeQL: passed. Dependency check: fails only on the Pillow advisory below (not suppressed); npm audit and the secret scan pass |
 
 ## Measured batch run (real worker process next to the running API)
 
