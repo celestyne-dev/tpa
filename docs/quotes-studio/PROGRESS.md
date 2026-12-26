@@ -74,27 +74,53 @@ Also found and fixed during the corrections:
 7. **Security and tests:** see below and [ARCHITECTURE.md](ARCHITECTURE.md#security-and-privacy).
 8. **Documentation and deployment:** this folder, plus `deploy/quotes-studio/` with SHA256SUMS.
 
-## Test results (all run on 2026-12-25 in the development workspace)
+## Test results (final corrections, 2026-12-26, development workspace)
 
 | Check | Result |
 | --- | --- |
-| Backend, full suite (SQLite) | 1792 passed, 17 skipped, 0 failed (exit 0; counted from the progress output) |
-| Backend, Quotes Studio tests (`tests/test_quotes_studio.py`) | 41 passed |
-| Migration up / down / up on local PostgreSQL 16 | passed |
-| Frontend, full vitest suite | 809 passed (65 files) |
-| `ruff check` / `ruff format --check` | clean |
+| Backend, full suite (SQLite) | 1817 passed, 17 skipped, 1 failed: `test_env_example_documents_every_setting_the_config_reads` (the five new `QUOTE_IMAGE_*` settings were missing from `backend/.env.example`). Fixed, and that test module was rerun: 32 passed, 2 skipped. The CI run on the final commit covers the whole suite again |
+| Backend, Quotes Studio tests | `test_quotes_studio.py` 41 passed; `test_quotes_studio_lifecycle.py` 26 passed (the 365-row / 600-image test included) |
+| Migration up / down / up on local PostgreSQL 16 | passed: the new columns are present, no quote tables remain after the downgrade, and it upgrades again |
+| Frontend, full vitest suite | 813 passed (65 files) |
+| `ruff check`, `ruff format --check`, Prettier `--check` | clean |
 | ESLint | 0 errors (11 pre-existing warnings) |
-| Prettier `--check` | clean |
-| Production build + prerender against a local API with sample data | 120 pages + 404; permalink `noindex, nofollow`; og:image 1080×1350; sitemap includes approved term pages |
-| Deployment scripts: sandbox rehearsal and shellcheck | see [DEPLOYMENT.md](DEPLOYMENT.md#sandbox-rehearsal-2026-12-25) |
-| Visual check at 360, 390, 768, 1024 and 1440 px (public and admin) | no horizontal overflow. Fixed: double numbering and inherited blockquote styling in collection lists, and cards stretching to row height |
-| CI on PR #27 | SQLite + lint, frontend, build + prerender, CodeQL: passed. Dependency check: fails on `pillow 13.0.0` CVE-2026-137940 (ImageMath integer overflow, no fixed release yet; already failing on `main` since f239fc5; ImageMath is not used). Not suppressed. PostgreSQL 16 full suite: passed |
+| Production build + prerender against a local API (365 extra fictional quotes) | 321 pages + 404; permalinks `noindex, nofollow`; the collection's portrait image is prerendered whole (`data-orientation="portrait"`) |
+| Deployment scripts: rehearsal, `shellcheck -S warning`, `systemd-analyze verify` on the generated unit | see [DEPLOYMENT.md](DEPLOYMENT.md#sandbox-rehearsal-2026-12-26-final-scripts) |
+| Visual check (collection with portrait image at 1440 and 390, hub, Image jobs with 600 images, quote list, editor with a proposal at 1440 and 390) | no horizontal overflow; portrait graphic shown whole with its text, illustrations and branding |
+| CI on PR #27 | CI_RESULT |
+
+## Measured batch run (real worker process next to the running API)
+
+This was run in the development workspace (2 CPU cores, SQLite, the Flask development server) with fictional quotes only. The worker ran at `nice 10` without the production CPU cap.
+
+| | |
+| --- | --- |
+| Import of 365 rows (CSV): preview / commit | 0.43 s / 2.27 s. 365 drafts. The preview listed 200 rows and said that the other 165 have no problems |
+| Bulk approve + publish of 200 quotes | 2.32 s |
+| Job | 200 quotes × 3 sizes (1080×1350, 1080×1080, 1080×1920), PNG, saved to the Media Library: 600 images, 672 MB |
+| Interruptions | SIGTERM after 150 images (exit 0; nothing left "processing"); SIGKILL after ~400 (1 image left "processing", recovered automatically when its lease expired, rendered on its 2nd attempt) |
+| Result | completed: 600 done, 0 failed, none duplicated; total about 17 minutes (about 1.6 s per image) |
+| ZIP download | 601 files (600 images + manifest), integrity check passed, streamed from a temporary file |
+| Public API latency during rendering (1,780 samples) | median 48.7 ms, p95 83.6 ms, max 387 ms (without the worker: median 46.3 ms, p95 55.7 ms) |
+| Admin API latency during rendering | median 6.7 ms, p95 11.4 ms |
+
+In production the unit's `CPUQuota=50%` roughly halves the worker's speed. That keeps the API's share of the CPU, at the cost of a 600-image job taking about half an hour.
+
+## Pillow advisory (CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9)
+
+- **Status on 2026-12-26:** no fixed release. Pillow 13.0.0, which we pin, is the latest. The fix is merged upstream and planned for Pillow 13.1.0, expected around 2 January 2027. The dependency check in CI keeps failing on purpose: it is **not suppressed**.
+- **What it is:** an integer division or modulo in `PIL.ImageMath` on mode-"I" images (INT32_MIN ÷ −1) can crash the process. It is rated medium (CVSS 4.7, local).
+- **Our exposure:** the application never calls `ImageMath` (checked by searching the code). The Image Studio renders only from our own text and bundled fonts. Uploaded images go through the Media Library's existing validation and conversion, which doesn't use `ImageMath`.
+- **Worst case if it were reachable:** a crash of one worker process. systemd restarts it, and the image worker's lease puts the image back in the queue.
+- **To do:** when 13.1.0 is published, update `backend/requirements.txt`, run the suites and remove nothing else. The check will pass again by itself.
 
 ## Known limitations
 
-- Image jobs run in short steps while the Image jobs page is open, or with `flask quotes run-image-jobs`. They don't run in the publishing worker, because its write access to `MEDIA_ROOT` is not verified on the VPS.
+- Graphics that were withheld can still exist in visitors' browser caches. The media URLs are cached as immutable for a year, and an already downloaded file can't be recalled. New visitors get 404.
+- A graphic that unrelated content also uses is never withheld automatically. Editors see it in **Editorial quality** and replace it in that content first.
+- The image worker processes one image at a time per worker. More than one worker can run safely (leases), but the unit starts one.
 - Audio is a URL plus transcript; the Media Library stores images only.
 - "Share" counts clicks on a share button; a completed share can't be confirmed.
 - The link checker checks up to 25 links per run and never follows redirects.
 - Production starts with the reference taxonomy only. Quotes, affirmations and schedules must be written or imported, then reviewed. No demonstration content is seeded.
-- The CMS has 13 Quotes Studio sections plus the quote editor. Social drafts and recommendations live inside the editor, and daily settings live on the Daily content page, rather than in sections of their own.
+- The CMS has 13 Quotes Studio sections plus the quote editor. Social drafts and recommendations live inside the editor, and daily settings live on the Daily content page.
