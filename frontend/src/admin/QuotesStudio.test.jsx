@@ -91,9 +91,7 @@ describe("Quotes Studio", () => {
     adminApi.quotesStudio.jobs.mockImplementation(() =>
       Promise.resolve({
         data: {
-          jobs: [
-            { id: 7, template: "Classic", status: "paused", done: 1, total: 4, progress: 50 },
-          ],
+          jobs: [{ id: 7, template: "Classic", status: "paused", done: 1, total: 4, progress: 50 }],
           worker: { alive: false, state: "stopped", last_seen: null, queued_items: 2 },
         },
       }),
