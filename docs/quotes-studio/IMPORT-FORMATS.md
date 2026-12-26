@@ -2,6 +2,8 @@
 
 Imports go through **Publishing Studio › Import** (or **Quotes Studio › Import & export**). The flow is preview, then commit, then undo if needed.
 
+The preview lists the first 200 items and every later item with a warning or a problem, so nothing that needs attention is hidden in a large file. The save button counts all items, including those not listed.
+
 Every imported quote is created as a **draft**. Nothing is published, scheduled for a website page or posted by an import. A quote whose text matches an existing one (same fingerprint), or whose `external_id` is already known, reuses the existing record instead of creating a duplicate. The preview lists those matches and any near-duplicates.
 
 ## 1. Quote library: `tpa.quote-library/1` (kind `quote_library`)
@@ -72,7 +74,7 @@ CSV columns `date,kind,quote,note`, or JSON:
 ## 3. Image Studio
 
 - **Design template** (`tpa.quote-image-template/1`): a JSON design (preset, colours, fonts from the bundled list, layout numbers). It contains no code, and it can be exported and re-imported from Image Studio.
-- **Bulk graphics CSV** (`quote-images-bulk.csv`): a quote library import whose rows set `image_template` (a preset key) and `image_alt`. After the commit, an Image Studio job is created for each preset and runs from **Image jobs**. Downloads still follow each quote's rights.
+- **Bulk graphics CSV** (`quote-images-bulk.csv`): a quote library import whose rows set `image_template` (a preset key) and `image_alt`. After the commit, an Image Studio job is created for each preset, but only for quotes whose rights and approved review already allow graphics. New drafts don't qualify, so make their graphics in Image Studio after approval. The background worker renders the job.
 
 ## Sample templates (12)
 

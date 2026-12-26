@@ -5,7 +5,7 @@
 | Table | Purpose |
 | --- | --- |
 | `quote_terms` | Categories (35), emotional themes (20) and affirmation categories (15), all kept apart from editorial topics. `kind` is `category`, `emotion` or `affirmation`. Has SEO fields, an introduction, an image, a position, `index_approved` and `noindex`, plus links to editorial topics (`quote_term_topics`). |
-| `quotes` | One quote, affirmation or reminder per row. Holds the text and type (8 types), language, author and designation, attribution, source fields, verification, rights, review and approval, workflow status, flags (featured, daily-eligible, social, downloads, indexable), reflection, journal prompt, image and alt text, audio URL with transcript, social caption and hashtags. Also stores the duplicate fingerprint, normalised text and SimHash, and `lock_version` for edit conflicts. |
+| `quotes` | One quote, affirmation or reminder per row. Holds the text and type (8 types), language, author and designation, attribution, source fields, verification, rights, review and approval, workflow status, flags (featured, daily-eligible, social, downloads, indexable), reflection, journal prompt, image and alt text, audio URL with transcript, social caption and hashtags. Also stores the duplicate fingerprint, normalised text and SimHash, `lock_version` for edit conflicts, and `pending_changes` / `pending_by_id` / `pending_at`: proposed changes to a live quote that wait for approval. |
 | `quote_revisions` | Snapshot taken on every save, with restore. |
 | `quote_term_links`, `quote_tags` | Quote ↔ term and quote ↔ tag links. |
 | `collection_quotes` | Index of which collection (an article with `content_type = 'quotes'`) uses which quote. Source is `block` or `extracted`. |
@@ -13,8 +13,8 @@
 | `daily_quotes` | Scheduled Quote of the Day and Affirmation of the Day, one per kind and date. |
 | `quote_saves`, `quote_boards`, `quote_board_items` | A signed-in customer's saved quotes and private boards. |
 | `quote_image_templates` | Image Studio designs: a validated JSON design with no code. |
-| `quote_image_jobs`, `quote_image_job_items` | Bulk graphics jobs and their items (quote × size × format). |
-| `quote_images` | Graphics saved to the Media Library. Each one counts as a media usage. |
+| `quote_image_jobs`, `quote_image_job_items` | Bulk graphics jobs (statuses: queued, running, paused, completed, partial, failed, cancelled) and their items (quote × size). Items carry the worker lease (`lease_owner`, `lease_expires_at`), attempts, `next_attempt_at` for back-off, and the bytes written. |
+| `quote_images` | Graphics saved to the Media Library. Each one counts as a media usage. `withheld_at` / `withheld_reason` record when the Studio took a graphic out of public storage. |
 | `quote_events_daily` | Anonymous daily counters for copy, share, download, save and similar actions, per quote. |
 | `quote_social_drafts` | Social post drafts. Queuing one is an explicit admin action. |
 
@@ -47,11 +47,26 @@ Collections stay article bodies. The block `{"type": "quote_list", "items": [{"q
 
 ### Image jobs
 
-- Jobs run in short API steps (`POST …/image-jobs/<id>/run`, at most 4 seconds or 6 items per step) while the page is open, or with `flask quotes run-image-jobs`.
-- Items are claimed with a conditional update, so two runners never render the same item.
-- Output goes to private media storage under `quote-images/job-<id>/`. It is kept for `QUOTE_IMAGE_JOB_RETENTION_DAYS` days (default 14) within a quota of `QUOTE_IMAGE_STORAGE_MB` (default 1024).
-- Limits: 200 quotes, 5 sizes and 600 items per job, and 3 active jobs at a time.
-- Files are only ever returned to an authorised admin. Nothing is public until an admin saves an image to the Media Library.
+- A dedicated background worker renders jobs (`flask quotes image-worker`, the `tpa-production-quote-images` systemd unit). Claiming, leases, recovery, retries, limits and clean-up are described in [WORKER.md](WORKER.md). No API request renders batch images.
+- Output goes to private media storage under `quote-images/job-<id>/`. It is kept for `QUOTE_IMAGE_JOB_RETENTION_DAYS` days (default 14) within a quota of `QUOTE_IMAGE_STORAGE_MB` (default 1024). The quota and free disk space are checked before every file.
+- Limits: 200 quotes, 5 sizes and 600 items per job, and 3 open (queued, running or paused) jobs at a time.
+- A job can only include quotes whose rights and approved review allow downloads or social use. This is checked when the job is created, before each image is rendered and written, and before every download (single file or ZIP).
+
+### Editorial approval and public visibility
+
+- **One rule for the public.** `library.live_condition()` decides what may be public: status published, approval approved, publication time reached, and for third-party quotes a reviewed attribution with rights recorded. Every public query uses it: the quote API, search, term pages, hub sections, collections (`quote_list` expansion), Quote/Affirmation of the Day, saved quotes and boards, interaction counters, slugs for prerendering, and the sitemap. A row that is "published" but not approved is therefore never shown, whatever produced it.
+- **Proposed changes.** When someone without approval rights edits a published or scheduled quote, the live columns keep the last approved version. The edit is stored in `pending_changes` (text, attribution, source, rights, terms, links and the rest). The public keeps seeing the approved version until an approver uses **Approve and apply**, or discards the proposal. Changes that only narrow use (switching off downloads, social or daily use) and internal notes apply at once.
+- **Approvers' own edits** to a live quote apply directly and count as its new approval. If such an edit breaks a publishing rule (for example, the attribution is marked unverified), the quote is withdrawn to draft at once.
+- **Withdrawing approval** ("Request changes" on a live quote without a proposal) unpublishes it at once.
+- **Scheduled quotes** are checked again when they become due: `publish_due` publishes only quotes that still pass every publishing rule, and it publishes the approved version, not a pending proposal.
+
+### Graphics lifecycle (`images/rights.py`)
+
+- A generated graphic in the Media Library is public only while its quote is live **and** its rights allow distribution: downloads or social use, an approved review, and not a disputed attribution.
+- When that stops being true (rights revoked, approval withdrawn, attribution disputed, the quote unpublished or archived), the Studio moves the graphic's files from public to private storage and marks the asset private. Its direct `/media/…` URL then returns 404, and job downloads and ZIPs leave it out (the ZIP manifest lists it as withheld).
+- When the quote qualifies again, graphics the Studio withheld are moved back.
+- **Shared assets are never touched.** If a graphic is also used by unrelated content (an article, a page, another quote), it stays public and appears in the quality report as "Graphics still public only because other content uses them". Nothing deletes a Media Library asset automatically.
+- Every workflow action calls this sync. The worker also reconciles all graphics hourly (`reconcile()`), so a change made any other way is caught too.
 
 ## Admin API (`/api/v1/admin/quotes-studio/…`, existing article permissions)
 
@@ -64,7 +79,9 @@ daily · daily/entry · daily/move · daily/fill · daily/settings
 home/<page> · export/<what>
 images/options · images/preview · images/templates · images/templates/import
 images/templates/<ref>/export · images/templates/<id> · images/templates/<id>/<action>
-image-jobs · image-jobs/<id> · image-jobs/<id>/download.zip · image-jobs/<id>/items/<item>/file · image-jobs/<id>/<action>
+image-jobs (list + worker status) · image-jobs/<id> · image-jobs/<id>/download.zip · image-jobs/<id>/items/<item>/file
+image-jobs/<id>/<retry|cancel|resume>
+quotes/<id>/<submit|approve|request-changes|publish|unpublish|archive|restore|duplicate|apply-changes|discard-changes>
 social-drafts · social-drafts/<id> · social-drafts/<id>/<action>
 ```
 

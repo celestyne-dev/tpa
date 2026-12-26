@@ -10,7 +10,7 @@ import base64
 import json
 from datetime import date, timedelta
 
-from flask import Response, request
+from flask import Response, request, send_file
 from flask_jwt_extended import current_user
 from flask_restful import Resource
 
@@ -706,7 +706,17 @@ class QSImageJobZipResource(Resource):
     @require_permission(VIEW)
     def get(self, job_id: int):
         job = jobs.get_job(job_id)
-        return _file(jobs.zip_job(job), "application/zip", f"quote-images-job-{job.id}.zip")
+        handle = jobs.zip_job_file(job)
+        response = send_file(
+            handle,
+            mimetype="application/zip",
+            as_attachment=True,
+            download_name=f"quote-images-job-{job.id}.zip",
+            max_age=0,
+        )
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class QSImageJobItemFileResource(Resource):

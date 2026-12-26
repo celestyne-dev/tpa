@@ -19,6 +19,9 @@
 # (d8f3a6b1c274: quote library tables and the default categories, themes and affirmation
 # categories; no demonstration content) → switch API + publishing worker (drop-in that
 # sorts after every older override, plus TPA_RELEASE so /health reports this commit) →
+# NEW background image worker unit (tpa-production-quote-images.service: its own process
+# with CPU, memory and I/O limits, write access to MEDIA_ROOT only; checked for media
+# write access before the switch and for a heartbeat after it) →
 # build + prerender with the NEW code against the production API → atomic release →
 # public verification. ANY failure after the switch restores the previous backend and
 # frontend release automatically. The database is never downgraded or restored by this
@@ -33,6 +36,8 @@ export LC_ALL=C
 TARGET=production
 API_UNIT=tpa-production-api.service
 WORKER_UNIT=tpa-publish-worker.service
+IMG_UNIT=tpa-production-quote-images.service   # NEW in this release (created, never edited)
+IMG_MARK="# Quotes Studio image worker: written by production-deploy.sh"
 OTHER_API_UNIT=tpa-staging-api.service
 EXPECTED_OLD=/var/www/tpa-production-paths-f239fc5
 EXPECTED_OLD_COMMIT=f239fc57d3cac91798e64521160380b626f88725
@@ -169,6 +174,11 @@ SVC_USER=$(unit_user "$API_UNIT"); SVC_GROUP=$(unit_group "$API_UNIT")
 [ "$SVC_USER" = "$EXPECTED_SVC_USER" ] && [ "$(unit_user "$WORKER_UNIT")" = "$EXPECTED_SVC_USER" ] \
   || die "Services do not run as $EXPECTED_SVC_USER."
 for u in "$API_UNIT" "$WORKER_UNIT"; do systemctl is-active --quiet "$u" || die "$u is not active."; done
+if [ -e "$UNIT_DIR/$IMG_UNIT" ] || systemctl cat "$IMG_UNIT" >/dev/null 2>&1; then
+  # Only a leftover of an earlier attempt of THIS script may be replaced, and only if stopped.
+  grep -qsF "$IMG_MARK" "$UNIT_DIR/$IMG_UNIT" || die "$IMG_UNIT already exists and was not written by this script."
+  ! systemctl is-active --quiet "$IMG_UNIT" || die "$IMG_UNIT exists and is running; roll back first."
+fi
 API_EXEC=$(exec_line "$API_UNIT")
 [[ "$API_EXEC" == *":$PORT"* ]] || die "$API_UNIT does not bind port $PORT."
 OLD_BIN=$(awk '{print $1}' <<< "$API_EXEC" | sed -E 's/^[-@:+!]+//')
@@ -250,6 +260,10 @@ done
 [ "${PATHS[PUBLISH_RELEASES_DIR]}" = "$(realpath -m "$SITE_DIR/releases")" ] || die "PUBLISH_RELEASES_DIR is not $SITE_DIR/releases."
 CURRENT_RELEASE=$(readlink -f "$SITE_DIR/current" || true)
 [[ "$CURRENT_RELEASE" == "$(realpath -m "$SITE_DIR/releases")"/* && -f "$CURRENT_RELEASE/index.html" ]] || die "$SITE_DIR/current is not a release."
+# Optional pin: EXPECTED_RELEASE=<release dir> stops the deployment if the site was rebuilt
+# since you checked (any publish makes a new release, so this is not required by default).
+[ -z "${EXPECTED_RELEASE:-}" ] || [ "$CURRENT_RELEASE" = "$(realpath -m "$EXPECTED_RELEASE")" ] \
+  || die "The live release is $CURRENT_RELEASE, not EXPECTED_RELEASE=$EXPECTED_RELEASE."
 for key in MEDIA_ROOT PRODUCT_FILES_ROOT; do [ -d "${PATHS[$key]}" ] || die "$key ${PATHS[$key]} is missing."; done
 [[ "${PATHS[PRODUCT_FILES_ROOT]}/" != "$(realpath -m "$SITE_DIR")/"* && "${PATHS[PRODUCT_FILES_ROOT]}/" != "${PATHS[MEDIA_ROOT]}/public/"* ]] \
   || die "Product files are inside a public directory."
@@ -411,6 +425,53 @@ run_flask() { # USER ARGS…: new code, the worker's new environment, as the ser
     cd "$NEW/backend" && runuser -u "$user" -- "${FLASK:-$NEW_VENV/bin/flask}" --app wsgi "$@" )
 }
 
+# The image worker writes graphics into MEDIA_ROOT (private job files, and the public Media
+# Library files of saved graphics): check that the service user can, with the new code.
+run_flask "$SVC_USER" quotes image-worker --check >/dev/null \
+  || die "$SVC_USER cannot write media storage under ${PATHS[MEDIA_ROOT]} (nothing was switched)."
+echo "  media storage writable by $SVC_USER: ${PATHS[MEDIA_ROOT]}"
+IMG_UMASK=$(unit_prop "$API_UNIT" UMask); IMG_UMASK=${IMG_UMASK:-0022}
+IMG_BODY="$IMG_MARK for $SHA
+# Renders Quotes Studio image jobs in the background (see docs/quotes-studio/WORKER.md).
+[Unit]
+Description=Think Positive Always: Quotes Studio image worker (production)
+After=network.target postgresql.service $API_UNIT
+Wants=$API_UNIT
+
+[Service]
+Type=simple
+User=$SVC_USER
+Group=$SVC_GROUP
+WorkingDirectory=$NEW/backend
+Environment=FLASK_CONFIG=production"
+while read -r f; do [ -n "$f" ] && IMG_BODY+=$'\n'"EnvironmentFile=$f"; done <<< "${ENVLIST[$WORKER_UNIT]}"
+IMG_BODY+="
+ExecStart=$NEW_VENV/bin/flask --app wsgi quotes image-worker --interval 5
+Restart=on-failure
+RestartSec=15
+# 78 = media storage not writable: a configuration problem, so don't restart in a loop.
+RestartPreventExitStatus=78
+TimeoutStopSec=90
+# Lower priority than the API and the publishing worker; hard caps on CPU and memory.
+Nice=10
+CPUWeight=20
+CPUQuota=50%
+MemoryHigh=640M
+MemoryMax=768M
+TasksMax=32
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=$IMG_UMASK
+ProtectSystem=strict
+ReadWritePaths=${PATHS[MEDIA_ROOT]}
+ReadWritePaths=-$NEW/backend/instance"
+case "${PATHS[MEDIA_ROOT]}" in /home/* | /root/*) ;; *) IMG_BODY+=$'\n'"ProtectHome=true" ;; esac
+IMG_BODY+="
+
+[Install]
+WantedBy=multi-user.target"
+
 # ---- 5. Migration (additive) --------------------------------------------------------------
 step "5. Migration $OLD_REVISION → $NEW_REVISION (adds the quote library tables and default terms)"
 run_flask "$SVC_USER" db upgrade
@@ -438,6 +499,7 @@ PORT=$PORT
 SITE_DIR=$SITE_DIR
 SITE_URL=$SITE_URL
 PREVIOUS_RELEASE=$CURRENT_RELEASE
+IMG_UNIT=$IMG_UNIT
 STATE
 chmod 600 "$STATE_DIR/production.state"
 restart_units() {
@@ -454,6 +516,8 @@ revert() {
   REVERTING=1; trap - ERR; set +e
   echo; echo "!!! $1"
   echo "!!! Restoring the previous backend ($OLD) and frontend release ($CURRENT_RELEASE)."
+  systemctl disable --now "$IMG_UNIT" >/dev/null 2>&1
+  rm -f "$UNIT_DIR/$IMG_UNIT"
   for unit in "${UNITS[@]}"; do rm -f "$UNIT_DIR/$unit.d/$DROPIN_NAME"; done
   restart_units
   if [ "$(readlink -f "$SITE_DIR/current")" != "$CURRENT_RELEASE" ]; then
@@ -464,6 +528,7 @@ revert() {
   for unit in "${UNITS[@]}"; do
     echo "  $unit: $(systemctl is-active "$unit") from $(unit_prop "$unit" WorkingDirectory) (override $PREVIOUS_DROPIN kept)"
   done
+  echo "  $IMG_UNIT: removed (queued image jobs stay in the database and resume after a redeploy)."
   echo "  The database stays at $NEW_REVISION (additive; the old code works with it; nothing is lost)."
   if [ -f "$STATE_DIR/production-before-${SHA:0:7}.state" ]; then  # the record matches what runs
     mv "$STATE_DIR/production.state" "$STATE_DIR/production-failed-${SHA:0:7}.state"
@@ -495,6 +560,20 @@ done
 [ "$(http_code "$PRERENDER_API/quote-library/home/quotes")" = 200 ] || revert "public quote library API not answering"
 [ "$(http_code "$PRERENDER_API/quote-library/daily")" = 200 ] || revert "daily inspiration API not answering"
 echo "  API healthy on the new code (release ${SHA:0:12}); Quotes Studio endpoints present"
+printf '%s\n' "$IMG_BODY" > "$UNIT_DIR/$IMG_UNIT"; chmod 644 "$UNIT_DIR/$IMG_UNIT"
+systemctl daemon-reload
+systemctl enable --now "$IMG_UNIT" >/dev/null 2>&1 || revert "$IMG_UNIT did not start"
+alive=0
+for _ in $(seq 1 30); do
+  systemctl is-active --quiet "$IMG_UNIT" || revert "$IMG_UNIT stopped (see: journalctl -u $IMG_UNIT)"
+  # Alive, and it is THIS release's worker (not a stale heartbeat).
+  run_flask "$SVC_USER" quotes image-worker-status 2>/dev/null | tail -1 | python3 -c \
+    'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["alive"] and d["release"] == sys.argv[1] else 1)' \
+    "${SHA:0:12}" && { alive=1; break; }
+  sleep "$CHECK_SLEEP"
+done
+[ "$alive" -eq 1 ] || revert "$IMG_UNIT runs but never reported a heartbeat"
+echo "  $IMG_UNIT running (heartbeat seen; CPU ≤50%, memory ≤768M, idle I/O priority)"
 
 # ---- 7. Frontend: build + prerender against the production API, atomic release ---------
 step "7. Building and releasing the frontend (production API $PRERENDER_API)"
@@ -532,7 +611,8 @@ for probe in /api/v1/admin/imports/kinds /api/v1/admin/quotes-studio/overview /a
   [[ "$code" == 401 || "$code" == 403 ]] || revert "$probe answered HTTP $code to an anonymous visitor"
 done
 trap - ERR
-for unit in "${UNITS[@]}"; do printf '  %-32s %s\n' "$unit" "$(systemctl is-active "$unit")"; done
+for unit in "${UNITS[@]}" "$IMG_UNIT"; do printf '  %-36s %s\n' "$unit" "$(systemctl is-active "$unit")"; done
+systemctl is-active --quiet "$IMG_UNIT" || revert "$IMG_UNIT stopped during the deployment"
 step "SUCCESS: production runs $SHA from $NEW and serves $NEW_RELEASE"
 echo "Previous backend kept: $OLD. Previous release kept: $CURRENT_RELEASE. Backups: $B"
 echo "Rollback (code + release only): TARGET=production bash rollback-quotes-studio.sh"

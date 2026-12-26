@@ -875,7 +875,8 @@ def quotes_seed_terms():
 @click.option("--interval", default=5.0, show_default=True, help="Seconds between polls.")
 @click.option("--once", is_flag=True, help="Process what is queued, then exit.")
 @click.option("--max-items", type=int, default=None, help="Exit after this many items.")
-def quotes_image_worker(interval: float, once: bool, max_items: int | None):
+@click.option("--check", is_flag=True, help="Only check that media storage is writable.")
+def quotes_image_worker(interval: float, once: bool, max_items: int | None, check: bool):
     """Background Image Studio worker (run by the quote-images systemd service)."""
     from .services.quotes.images.jobs import check_writable, run_worker
 
@@ -884,6 +885,9 @@ def quotes_image_worker(interval: float, once: bool, max_items: int | None):
         for problem in problems:
             click.echo(f"Image worker cannot start: {problem}", err=True)
         raise SystemExit(78)  # EX_CONFIG: systemd shows the unit as failed
+    if check:
+        click.echo("Media storage (public and private) is writable.")
+        return
     result = run_worker(
         interval=interval, once=once, max_items=max_items, log=lambda m: click.echo(m)
     )

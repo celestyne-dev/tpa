@@ -69,7 +69,6 @@ MAX_SIZES = 5
 MAX_ITEMS = 600
 MAX_ACTIVE_JOBS = 3
 MAX_ATTEMPTS = 3
-LEASE = timedelta(minutes=3)
 BACKOFF_SECONDS = 30
 WORKER_KEY = "quotes.image_worker"
 WORKER_STALE = timedelta(minutes=2)
@@ -438,6 +437,13 @@ def _key(job: QuoteImageJob, item: QuoteImageJobItem, ext: str) -> str:
 EXT = {"png": "png", "jpeg": "jpg", "webp": "webp"}
 
 
+def lease_length() -> timedelta:
+    """How long a claim lasts: longer than the per-item time limit, so a live worker never
+    loses an item it is still rendering."""
+    seconds = max(_cfg("QUOTE_IMAGE_LEASE_SECONDS", 180), _cfg("QUOTE_IMAGE_ITEM_SECONDS", 60) + 30)
+    return timedelta(seconds=seconds)
+
+
 def worker_name() -> str:
     return f"{socket.gethostname()[:50]}:{os.getpid()}"
 
@@ -561,7 +567,7 @@ def claim(worker: str, now: datetime | None = None) -> QuoteImageJobItem | None:
             .values(
                 status="processing",
                 lease_owner=worker,
-                lease_expires_at=now + LEASE,
+                lease_expires_at=now + lease_length(),
                 attempts=QuoteImageJobItem.attempts + 1,
             )
             .execution_options(synchronize_session=False)
@@ -847,13 +853,26 @@ def item_file(job: QuoteImageJob, item_id: int) -> tuple[bytes, str, str]:
 
 
 def zip_job(job: QuoteImageJob) -> bytes:
-    """Finished images whose quotes still allow distribution, plus a manifest. Images
-    withheld since they were made are listed in the manifest, not included."""
+    """The job's ZIP as bytes (small jobs and tests; downloads use ``zip_job_file``)."""
+    handle = zip_job_file(job)
+    try:
+        return handle.read()
+    finally:
+        handle.close()
+
+
+def zip_job_file(job: QuoteImageJob):
+    """Finished images whose quotes still allow distribution, plus a manifest, written to
+    a temporary file (a 600-image job is hundreds of MB: it is never held in memory) and
+    returned rewound for streaming. Images withheld since they were made are listed in the
+    manifest, not included."""
+    import tempfile
+
     from ..exports import csv_cell
 
     fmt = job.options.get("format", "png")
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
+    buf = tempfile.SpooledTemporaryFile(max_size=16 * 1024 * 1024)  # noqa: SIM115 - returned
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED, allowZip64=True) as zf:
         names: set[str] = set()
         manifest = ["file,quote_id,size,status,quote_text"]
         for item in db.session.scalars(
@@ -889,7 +908,8 @@ def zip_job(job: QuoteImageJob) -> bytes:
                 )
             )
         zf.writestr("manifest.csv", "\n".join(manifest) + "\n")
-    return buf.getvalue()
+    buf.seek(0)
+    return buf
 
 
 def delete_job(job: QuoteImageJob, actor: User) -> None:
@@ -948,7 +968,7 @@ def beat(worker: str, state: str = "running", **extra: Any) -> None:
         "worker": worker,
         "state": state,
         "at": iso(_now()),
-        "release": current_app.config.get("RELEASE") or os.environ.get("TPA_RELEASE", ""),
+        "release": current_app.config.get("RELEASE_ID") or "",
         **extra,
     }
     db.session.commit()
@@ -1016,11 +1036,16 @@ def run_worker(
         signal.signal(signal.SIGTERM, _request_stop)
         signal.signal(signal.SIGINT, _request_stop)
     processed = 0
-    last_beat = last_prune = 0.0
+    last_beat = last_prune = last_recover = 0.0
     recover_expired()
     beat(worker)
     while not stop.requested:
         now = time.monotonic()
+        if now - last_recover > 30:
+            # Images claimed by a worker that died are queued again once their lease ends.
+            with contextlib.suppress(Exception):
+                recover_expired()
+            last_recover = now
         if now - last_prune > 3600:
             with contextlib.suppress(Exception):
                 from .rights import reconcile

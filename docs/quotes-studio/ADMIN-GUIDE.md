@@ -14,6 +14,14 @@ Find it under **Admin › Content › Quotes Studio** (`/admin/quotes-studio`). 
 5. **Submit for review**. An approver approves it or asks for changes.
 6. **Publish** now or at a date and time. Third-party quotes can't be published before their review.
 
+## Changing a quote that is already live
+
+- **Without approval rights**, your changes to a published or scheduled quote are saved as a **proposal** (the button reads *Propose changes*). The site keeps showing the approved version. The quote's page shows *Proposed changes waiting for approval*, with each change, and **Editorial quality** lists all of them.
+- **An approver** reviews the proposal and chooses **Approve and apply** (it goes live) or **Discard proposal**. *Request changes* keeps the proposal and the live version as they are.
+- Switching off downloads, social sharing or daily use, and internal notes, apply straight away.
+- **Withdraw approval** takes a live quote off the site at once (back to draft). Unpublishing and archiving do the same.
+- When a quote leaves the site, or its rights stop allowing distribution, its generated graphics stop being public too. A graphic that other content also uses is never changed or deleted: **Editorial quality** lists it so you can replace it there first.
+
 Each quote's page (`/quotes/q/…`) is hidden from search engines by default. Tick *Index this quote's page* only for quotes with real editorial value (a reflection, context or a source note).
 
 ## Collections
@@ -45,7 +53,9 @@ The **Quote Studio panel** on a collection's SEO tab does three things:
 5. **Generate graphics**:
    - Sizes: 1080×1350, 1080×1080, 1000×1500, 1080×1920 and 1200×630, plus a custom size from 320 to 3000 px.
    - Formats: PNG, JPEG or WebP.
-   - Jobs run under **Image jobs**. Keep the page open, or run `flask quotes run-image-jobs` on the server.
+   - Jobs run on the server in the background: you can close the page or log out. **Image jobs** shows progress, whether the background worker is running, and each image (filter by failed, waiting or done).
+   - A job pauses if the storage quota or disk space runs out. Delete old jobs, then **Resume**. **Cancel** stops it; **Retry failed** tries failed images again.
+   - Only quotes whose rights and approved review allow downloads or social use can be made into graphics. Others are refused with the reason.
    - Retry failed items, download single files or a ZIP with a manifest, or **save to the Media Library**. Saving is what makes an image public and counts it as a media usage.
    - Job files are deleted after 14 days.
 

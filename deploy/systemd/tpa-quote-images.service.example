@@ -1,0 +1,42 @@
+# /etc/systemd/system/tpa-quote-images.service  (example)
+#
+# Quotes Studio background image worker: renders queued Image Studio jobs one image at a
+# time, with leases (a stopped or crashed worker's image is picked up again), retries,
+# a per-image time limit and storage checks before every file. Production installs this
+# unit through deploy/quotes-studio/production-deploy.sh (as tpa-production-quote-images).
+[Unit]
+Description=Think Positive Always: Quotes Studio image worker
+After=network.target postgresql.service tpa-api.service
+Wants=tpa-api.service
+
+[Service]
+Type=simple
+User=tpa
+Group=www-data
+WorkingDirectory=/var/www/tpa/backend
+Environment=FLASK_CONFIG=production
+EnvironmentFile=/var/www/tpa/backend/.env
+ExecStart=/var/www/tpa/backend/.venv/bin/flask --app wsgi quotes image-worker --interval 5
+Restart=on-failure
+RestartSec=15
+# 78 = media storage not writable (configuration problem): don't restart in a loop.
+RestartPreventExitStatus=78
+TimeoutStopSec=90
+# Never competes with the API or the publishing worker.
+Nice=10
+CPUWeight=20
+CPUQuota=50%
+MemoryHigh=640M
+MemoryMax=768M
+TasksMax=32
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0022
+ProtectSystem=strict
+ProtectHome=true
+# Only the media storage (job files, saved graphics) and instance data are writable.
+ReadWritePaths=/var/lib/tpa/media -/var/www/tpa/backend/instance
+
+[Install]
+WantedBy=multi-user.target

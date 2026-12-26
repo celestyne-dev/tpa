@@ -604,6 +604,7 @@ def test_quota_and_disk_space_are_checked_before_each_write_and_job_resumes(
     res = editor.post(f"{QS}/image-jobs/{job['id']}/resume", {})
     assert res.status_code == 400  # still full
     monkeypatch.setattr(jobs, "quota_bytes", lambda: 1024 * 1024 * 1024)
+    app.config["QUOTE_IMAGE_MIN_FREE_MB"] = 1
     monkeypatch.setattr(jobs, "_free_bytes", lambda: 10)  # now the disk is nearly full
     assert editor.post(f"{QS}/image-jobs/{job['id']}/resume", {}).status_code == 400
     monkeypatch.setattr(jobs, "_free_bytes", lambda: 50 * 1024**3)

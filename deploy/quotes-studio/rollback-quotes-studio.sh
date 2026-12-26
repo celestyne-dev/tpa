@@ -6,6 +6,8 @@
 # Not run by Claude.   TARGET=production bash rollback-quotes-studio.sh
 #
 # Reads $STATE_DIR/$TARGET.state written by the deployment script, then:
+#   0. stops, disables and removes the image worker unit this release created
+#      (tpa-production-quote-images.service) — queued jobs stay in the database;
 #   1. removes the deployment's systemd drop-ins, so every unit runs the OLD checkout with
 #      its ORIGINAL environment files again (they were never edited), and restarts them;
 #   2. points <site>/current back at the release that was live before the deployment
@@ -27,7 +29,8 @@ STATE="$STATE_DIR/$TARGET.state"
 val() { grep -E "^$1=" "$STATE" | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/'; }
 OLD=$(val OLD); NEW=$(val NEW); B=$(val BACKUP); PORT=$(val PORT); SITE_DIR=$(val SITE_DIR)
 SITE_URL=$(val SITE_URL); PREV=$(val PREVIOUS_RELEASE); DROPIN_NAME=$(val DROPIN_NAME)
-PREVIOUS_DROPIN=$(val PREVIOUS_DROPIN)
+PREVIOUS_DROPIN=$(val PREVIOUS_DROPIN); IMG_UNIT=$(val IMG_UNIT)
+IMG_MARK="# Quotes Studio image worker: written by production-deploy.sh"
 read -r -a UNITS <<< "$(val UNITS)"
 [ -n "$DROPIN_NAME" ] || die "The deployment record has no drop-in name; remove the override by hand."
 [ "$DROPIN_NAME" != "$PREVIOUS_DROPIN" ] || die "The record's override equals the previous one; refusing."
@@ -44,6 +47,19 @@ echo "Rolling back $TARGET: $NEW → $OLD; release → $PREV (backups: $B)"
 if [ "${CONFIRM:-}" != "yes" ]; then
   read -r -p "Type YES to roll back the code and frontend release: " a </dev/tty
   [ "$a" = "YES" ] || die "Cancelled."
+fi
+
+# ---- 0. Background image worker (new in this release) ----------------------------------
+if [ -n "$IMG_UNIT" ]; then
+  if [ -f "$UNIT_DIR/$IMG_UNIT" ] && ! grep -qsF "$IMG_MARK" "$UNIT_DIR/$IMG_UNIT"; then
+    die "$UNIT_DIR/$IMG_UNIT was not written by the deployment script; refusing to remove it."
+  fi
+  systemctl disable --now "$IMG_UNIT" >/dev/null 2>&1 || true
+  rm -f "$UNIT_DIR/$IMG_UNIT"
+  systemctl daemon-reload
+  systemctl reset-failed "$IMG_UNIT" >/dev/null 2>&1 || true
+  if systemctl is-active --quiet "$IMG_UNIT"; then die "$IMG_UNIT is still running."; fi
+  echo "  $IMG_UNIT stopped and removed (image jobs wait in the database)"
 fi
 
 # ---- 1. Backend -------------------------------------------------------------------------

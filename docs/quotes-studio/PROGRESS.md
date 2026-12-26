@@ -22,6 +22,25 @@
 | 13 | `/api/v1/health` showed an outdated release: deployments never set `TPA_RELEASE` | The deployment writes `TPA_RELEASE=<sha12>` into the per-unit override and checks `/health` |
 | 14 | Found while building: graphics of quotes whose rights weren't approved could be saved to the public Media Library | Media Library saves require rights that allow downloads or social use and an approved review. Otherwise the file stays in the private job with a warning |
 
+## Final corrections before merge (2026-12-26)
+
+Requested after the PR #27 review:
+
+| # | Correction | Result |
+| --- | --- | --- |
+| 1 | Background image generation | A dedicated worker service (`tpa-production-quote-images`) replaces page-driven steps; the `/run` endpoint is gone. It provides leases (no duplicate renders), crash and restart recovery, a per-image time limit, back-off retries, cancellation mid-render, and pause and resume on the quota or disk floor (checked before every file). Hourly clean-up and rights reconciliation run in the worker. systemd caps CPU, memory and I/O. The deployment creates the unit and the rollback removes it. See [WORKER.md](WORKER.md). |
+| 2 | Portrait images cropped | Images keep their shape. Portrait and square collection images are shown whole at a readable size. Cards and galleries use `object-cover` only when the image is close to the frame's shape, and `object-contain` otherwise. There is no universal landscape crop. |
+| 3 | Edits to a published quote reset approval while the quote stayed public | Confirmed. Fixed with **proposed changes**: the live version stays the last approved one until an approver applies the change. There is also one live condition (published, approved, due, and for third-party quotes reviewed with rights) for every public surface. Withdrawing approval or breaking a publishing rule takes a quote off the site. Scheduled quotes are checked again when due. |
+| 4 | Image rights lifecycle | Graphics are withheld from public storage when rights are revoked, approval is withdrawn, the attribution is disputed, or the quote is unpublished or archived. They are reinstated when the quote qualifies again. Direct URLs then return 404. Job files and ZIPs re-check rights. Restricted content can't be rendered. Shared assets are never changed or deleted, and the quality report lists them. |
+| 5 | Large batches | A test imports 365 fictional originals (with in-file and library duplicates), bulk-publishes 200 and renders a 600-image multi-size job. A measured run used the real worker process next to the running API (below). Import previews now list every row with a warning, and the save button counts every row, even in large files. |
+| 6 | Full verification and Pillow | See the test results below. Pillow has no fixed release yet; see "Pillow advisory". |
+| 7 | Deployment readiness | The scripts handle the worker unit. `TPA_RELEASE` is verified through `/health` and the worker's heartbeat. The rehearsal was rerun, including worker failure scenarios ([DEPLOYMENT.md](DEPLOYMENT.md)). |
+
+Also found and fixed during the corrections:
+- The `QUOTE_IMAGE_*` settings were never read from the environment, so they always used their defaults. They are now wired into the configuration.
+- A worker killed mid-render was recovered only at start-up or hourly. Leases are now recovered every 30 seconds.
+- Import previews hid rows beyond the first 200, including their warnings, and the save button counted only the rows listed.
+
 ## What was built (all 8 phases)
 
 1. **Library:**
