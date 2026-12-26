@@ -192,6 +192,18 @@ def test_invalid_products_are_reported_and_nothing_is_created(app, manager, chan
     assert _count(app, Product) == 0 and _private_files(app) == []
 
 
+def test_usd_first_price_shorthand(app, manager):
+    """``price: "19.99"`` without a currency is in the primary currency (USD); a KES amount
+    must say so. Nothing is converted."""
+    data = _rezip(_template(manager), lambda d: d.update(price="19.99", edition="2027 Edition"))
+    item = _preview(manager, data).get_json()["data"]["preview"]["items"][0]
+    assert item["errors"] == [], item["errors"]
+    assert item["summary"]["prices"] == [{"currency": "USD", "amount_minor": 1999}]
+    data = _rezip(_template(manager), lambda d: d.update(price="2500", currency="KES"))
+    item = _preview(manager, data).get_json()["data"]["preview"]["items"][0]
+    assert item["summary"]["prices"] == [{"currency": "KES", "amount_minor": 250000}]
+
+
 def test_status_and_sales_fields_are_ignored(app, manager):
     data = _rezip(
         _template(manager), lambda d: d.update(status="published", sales_status="on_sale")

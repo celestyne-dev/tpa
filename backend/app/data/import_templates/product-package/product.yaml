@@ -32,9 +32,12 @@ files:                       # always protected: private storage, delivered afte
 samples:                     # optional, up to 3 FREE public samples (PDF, EPUB, MP3, M4A); shown on
   - file: samples/first-pages.pdf  # the product page once published. Never put paid content here.
     title: "First pages (free sample)"
-# prices:                    # optional; added only if you may manage prices. The product stays a
-#   - { currency: USD, amount: 12.00 }   # draft and not on sale until you publish it.
-#   - { currency: KES, amount: 1500 }
+# price: "19.99"             # optional, in US dollars (the primary shop currency) unless you
+# currency: USD              # set currency. Added only if you may manage prices; the product
+#                            # stays a draft and not on sale until you publish it.
+# prices:                    # or several currencies (each typed, never converted):
+#   - { currency: USD, amount: 19.99 }
+#   - { currency: KES, amount: 2500 }
 seo:
   title: "The Confidence Workbook (2027 Edition)"
   meta_description: "A printable confidence workbook: 30 prompts and weekly check-ins."

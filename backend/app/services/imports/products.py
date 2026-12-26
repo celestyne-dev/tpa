@@ -425,6 +425,15 @@ class ProductImporter:
 
     def _prices(self, root, item, perms) -> list[dict[str, Any]]:
         raw = as_list(root.get("prices") or root.get("pricing"))
+        if not raw and root.get("price") not in (None, ""):
+            # Shorthand (USD-first): ``price: "19.99"`` with an optional ``currency``. Without
+            # one, the price is in the shop's primary currency (USD by default). Nothing is
+            # converted: a KES amount must say ``currency: KES``.
+            from ...commerce.currency_policy import primary_currency
+
+            raw = [
+                {"currency": root.get("currency") or primary_currency(), "amount": root["price"]}
+            ]
         if not raw:
             return []
         if P.PRODUCTS_MANAGE_PRICES.value not in perms:
