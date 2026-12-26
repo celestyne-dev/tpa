@@ -89,6 +89,10 @@ export const PAGE_LOADERS = {
   "questionBanks/QuestionBanksPage": () => import("./pages/questionBanks/QuestionBanksPage"),
   ResourcesPage: () => import("./pages/ResourcesPage"),
   RevenueReportPage: () => import("./pages/RevenueReportPage"),
+  "commerceStudio/CommerceOverviewPage": () =>
+    import("./pages/commerceStudio/CommerceOverviewPage"),
+  "commerceStudio/PromotionsPage": () => import("./pages/commerceStudio/PromotionsPage"),
+  "commerceStudio/CurrencyPage": () => import("./pages/commerceStudio/CurrencyPage"),
   StoragePage: () => import("./pages/StoragePage"),
 };
 

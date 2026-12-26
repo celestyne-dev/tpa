@@ -135,6 +135,9 @@ const QuestionBankPage = screen("questionBanks/QuestionBankPage", "QuestionBankP
 const QuestionBanksPage = screen("questionBanks/QuestionBanksPage", "QuestionBanksPage");
 const ResourcesPage = screen("ResourcesPage", "ResourcesPage");
 const RevenueReportPage = screen("RevenueReportPage", "RevenueReportPage");
+const CommerceOverviewPage = screen("commerceStudio/CommerceOverviewPage", "CommerceOverviewPage");
+const PromotionsPage = screen("commerceStudio/PromotionsPage", "PromotionsPage");
+const CurrencyPage = screen("commerceStudio/CurrencyPage", "CurrencyPage");
 const StoragePage = screen("StoragePage", "StoragePage");
 
 const SUBSCRIBER_READ = ["memberships.manage_subscriptions", "memberships.view"];
@@ -277,6 +280,18 @@ export default function AdminApp() {
             element={guarded(["entitlements.view", "downloads.audit"], <EntitlementsPage />)}
           />
           <Route path="reports/revenue" element={guarded("finance.view", <RevenueReportPage />)} />
+          <Route
+            path="commerce"
+            element={guarded(
+              ["products.view", "orders.view", "finance.view"],
+              <CommerceOverviewPage />,
+            )}
+          />
+          <Route
+            path="commerce/promotions"
+            element={guarded("products.view", <PromotionsPage />)}
+          />
+          <Route path="commerce/currency" element={guarded("products.view", <CurrencyPage />)} />
           <Route
             path="payments"
             element={guarded(

@@ -16,6 +16,7 @@ import {
   Search,
   Settings,
   ShoppingBag,
+  Store,
   Tags,
   UserRound,
   Users,
@@ -153,6 +154,12 @@ export const adminSections = [
   {
     title: "Commerce",
     items: [
+      {
+        label: "Commerce Studio",
+        to: "/admin/commerce",
+        icon: Store,
+        anyOf: ["products.view", "orders.view", "finance.view"],
+      },
       { label: "Products", to: "/admin/products", icon: Package, permission: "products.view" },
       {
         label: "Premium Resources",

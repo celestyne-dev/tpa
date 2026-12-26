@@ -913,6 +913,26 @@ function storageReport() {
 }
 
 export function createCommerceAdminFake(getUser) {
+  let usdConfirmed = false;
+  let promotions = [
+    {
+      id: "p1",
+      name: "Welcome",
+      code: "WELCOME10",
+      automatic: false,
+      kind: "percentage",
+      percent: "10",
+      amount: null,
+      currency: null,
+      scope: "all",
+      scope_values: [],
+      status: "active",
+      live: true,
+      redemption_count: 3,
+      max_redemptions: 100,
+      lock_version: 2,
+    },
+  ];
   const ok = (data, meta) => Promise.resolve({ data, meta });
   const perms = () => getUser()?.permissions ?? [];
   const has = (p) => perms().includes(p);
@@ -1263,6 +1283,105 @@ export function createCommerceAdminFake(getUser) {
       ),
       revenueExportUrl: () => "/api/v1/admin/reports/revenue/export",
     },
+    promotions: {
+      list: vi.fn(() => ok(promotions)),
+      get: vi.fn((id) => ok(promotions.find((p) => p.id === id))),
+      create: vi.fn((body) => {
+        if (!has("products.manage_prices")) return forbidden();
+        if (!body.code && !body.automatic)
+          return Promise.reject(
+            Object.assign(new Error("The promotion needs attention."), {
+              details: { code: ["Enter a code, or make the promotion automatic."] },
+            }),
+          );
+        const created = {
+          id: `p${promotions.length + 1}`,
+          name: body.name,
+          code: body.code,
+          automatic: body.automatic,
+          kind: body.kind,
+          percent: body.percent ?? null,
+          amount: body.amount ? money(Math.round(Number(body.amount) * 100), body.currency) : null,
+          currency: body.currency,
+          scope: body.scope,
+          scope_values: body.scope_values,
+          status: body.status,
+          live: body.status === "active",
+          redemption_count: 0,
+          max_redemptions: body.max_redemptions,
+          lock_version: 1,
+        };
+        promotions = [created, ...promotions];
+        return ok(created, 201);
+      }),
+      update: vi.fn((id, body) => ok({ ...promotions.find((p) => p.id === id), ...body })),
+      duplicate: vi.fn((id) => {
+        const source = promotions.find((p) => p.id === id);
+        const copy = { ...source, id: `${id}-copy`, code: `${source.code}-2`, status: "draft" };
+        promotions = [copy, ...promotions];
+        return ok(copy, 201);
+      }),
+      report: vi.fn(() =>
+        ok([
+          {
+            promotion: "p1",
+            name: "Welcome",
+            code: "WELCOME10",
+            currency: "USD",
+            orders: 3,
+            discount: money(450),
+            order_revenue: money(4050),
+          },
+        ]),
+      ),
+    },
+    currencyMigration: {
+      overview: vi.fn((params = {}) =>
+        ok({
+          source: "KES",
+          target: "USD",
+          rate: params.rate ?? null,
+          products: [
+            {
+              kind: "product",
+              id: "a1a1a1a1a1a1a1a1",
+              title: "Calm Mornings Workbook",
+              type: "workbook",
+              status: "published",
+              source: money(195000, "KES"),
+              target: null,
+              suggested: params.rate ? money(1506) : null,
+              open_orders: 1,
+            },
+          ],
+          plans: [],
+          missing_target: 1,
+          open_orders: 1,
+          can_edit_products: true,
+          can_edit_plans: true,
+          notice:
+            "Orders, receipts, refunds and subscription records keep their original amount and currency. Open checkouts keep the price they were created with.",
+        }),
+      ),
+      preview: vi.fn((body) =>
+        ok({
+          source: "KES",
+          target: "USD",
+          deactivate_source: body.deactivate_source,
+          preview_token: "tok123",
+          rows: body.rows.map((r) => ({
+            kind: r.kind,
+            id: r.id,
+            title: "Calm Mornings Workbook",
+            source: money(195000, "KES"),
+            before: null,
+            after: money(Math.round(Number(r.amount) * 100)),
+            warning: "",
+          })),
+        }),
+      ),
+      apply: vi.fn((body) => ok({ applied: body.rows.length, rows: [] })),
+    },
     payments: {
       settings: vi.fn(() =>
         has("payments.configure")
@@ -1316,10 +1435,28 @@ export function createCommerceAdminFake(getUser) {
               },
               attestations: { merchant_verified: "The Paystack business is fully activated." },
               checkout_currencies: [],
+              currency_status: [
+                {
+                  currency: "USD",
+                  primary: true,
+                  shown: true,
+                  provider_supported: true,
+                  enabled: false,
+                  needs_confirmation: true,
+                  confirmed: usdConfirmed,
+                  confirmation_text:
+                    "Paystack has enabled US dollar payments for this business (international payments approved and a USD settlement account verified in the Paystack dashboard).",
+                  payable_now: false,
+                },
+              ],
             })
           : forbidden(),
       ),
       update: vi.fn(() => ok({ changed: ["payments.checkout_mode"] })),
+      confirmCurrency: vi.fn((currency, confirmed) => {
+        usdConfirmed = confirmed;
+        return ok({ [currency]: confirmed ? { confirmed_at: "2027-01-01T00:00:00Z" } : undefined });
+      }),
       attest: vi.fn(() => ok({})),
       events: vi.fn(() => ok([])),
       reprocess: vi.fn(() => ok({})),

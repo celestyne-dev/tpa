@@ -552,6 +552,18 @@ def revenue_report(args: dict[str, Any]) -> dict[str, Any]:
         )
         .group_by(PaymentTransaction.currency)
     ).all()
+    # Discounts given on paid orders (Commerce Studio promotions), per currency. Gross is
+    # what was actually charged, so it is already after these discounts.
+    discounts = db.session.execute(
+        select(Order.currency, func.count(Order.id), func.sum(Order.discount_minor))
+        .where(
+            Order.mode == mode,
+            Order.discount_minor > 0,
+            Order.status.in_(("paid", "partially_refunded", "refunded")),
+            *window(Order.paid_at),
+        )
+        .group_by(Order.currency)
+    ).all()
     currencies: dict[str, dict[str, Any]] = {}
 
     def bucket(code):
@@ -566,6 +578,8 @@ def revenue_report(args: dict[str, Any]) -> dict[str, Any]:
                 "refunds_minor": 0,
                 "refund_count": 0,
                 "charge_count": 0,
+                "discounts_minor": 0,
+                "discounted_orders": 0,
             },
         )
 
@@ -582,9 +596,12 @@ def revenue_report(args: dict[str, Any]) -> dict[str, Any]:
     for code, count, total in refunds:
         b = bucket(code)
         b["refund_count"], b["refunds_minor"] = count, int(total or 0)
+    for code, count, total in discounts:
+        b = bucket(code)
+        b["discounted_orders"], b["discounts_minor"] = count, int(total or 0)
     for b in currencies.values():
         b["net_minor"] = b["gross_minor"] - b["refunds_minor"]
-        for key in ("gross", "refunds", "net"):
+        for key in ("gross", "refunds", "net", "discounts"):
             b[key] = money(b[f"{key}_minor"], b["currency"])
     failed_attempts = db.session.scalar(
         select(func.count(PaymentAttempt.id)).where(
