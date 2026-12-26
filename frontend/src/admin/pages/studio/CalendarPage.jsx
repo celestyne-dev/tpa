@@ -9,7 +9,11 @@ import { useAdminQuery } from "../../hooks/useAdminQuery";
 
 const TYPE_LABEL = {
   article: "Article",
-  quotes: "Quotes",
+  quotes: "Quote collection",
+  quote: "Quote",
+  daily_quote: "Quote of the Day",
+  daily_affirmation: "Affirmation of the Day",
+  social_draft: "Social draft",
   course: "Course",
   page: "Page",
   newsletter: "Newsletter",

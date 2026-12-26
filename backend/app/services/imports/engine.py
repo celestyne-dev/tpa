@@ -38,6 +38,7 @@ from .package import Package, PackageError, read_upload
 
 PREVIEW_TTL = timedelta(hours=24)
 MAX_PREVIEW_ITEMS = 200
+MAX_PROBLEM_ITEMS = 2000
 
 
 @dataclass
@@ -110,6 +111,7 @@ def importers() -> dict[str, Importer]:
             pages,
             products,
             programmes,
+            quote_library,
             quotes,
         )
     return _REGISTRY
@@ -205,9 +207,16 @@ def _apply_overrides(importer: Importer, parsed: Parsed, overrides: dict[str, An
 
 
 def _summary(parsed: Parsed, duplicate_of: int | None) -> dict[str, Any]:
-    items = [item.public() for item in parsed.items[:MAX_PREVIEW_ITEMS]]
+    # The first MAX_PREVIEW_ITEMS items, plus every later item that has an error or a
+    # warning (so nothing that needs attention is hidden in a large file).
+    shown = parsed.items[:MAX_PREVIEW_ITEMS]
+    shown += [i for i in parsed.items[MAX_PREVIEW_ITEMS:] if i.errors or i.warnings][
+        :MAX_PROBLEM_ITEMS
+    ]
+    items = [item.public() for item in shown]
     return {
         "items": items,
+        "hidden": len(parsed.items) - len(items),
         "errors": parsed.errors,
         "warnings": parsed.warnings,
         "duplicate_of": duplicate_of,

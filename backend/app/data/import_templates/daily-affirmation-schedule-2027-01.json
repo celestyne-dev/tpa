@@ -1,0 +1,161 @@
+{
+  "schema": "tpa.daily-schedule/1",
+  "replace": false,
+  "entries": [
+    {
+      "date": "2027-01-01",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a001"
+    },
+    {
+      "date": "2027-01-02",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a002"
+    },
+    {
+      "date": "2027-01-03",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a003"
+    },
+    {
+      "date": "2027-01-04",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a010"
+    },
+    {
+      "date": "2027-01-05",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a011"
+    },
+    {
+      "date": "2027-01-06",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a012"
+    },
+    {
+      "date": "2027-01-07",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a001"
+    },
+    {
+      "date": "2027-01-08",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a002"
+    },
+    {
+      "date": "2027-01-09",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a003"
+    },
+    {
+      "date": "2027-01-10",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a010"
+    },
+    {
+      "date": "2027-01-11",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a011"
+    },
+    {
+      "date": "2027-01-12",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a012"
+    },
+    {
+      "date": "2027-01-13",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a001"
+    },
+    {
+      "date": "2027-01-14",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a002"
+    },
+    {
+      "date": "2027-01-15",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a003"
+    },
+    {
+      "date": "2027-01-16",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a010"
+    },
+    {
+      "date": "2027-01-17",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a011"
+    },
+    {
+      "date": "2027-01-18",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a012"
+    },
+    {
+      "date": "2027-01-19",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a001"
+    },
+    {
+      "date": "2027-01-20",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a002"
+    },
+    {
+      "date": "2027-01-21",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a003"
+    },
+    {
+      "date": "2027-01-22",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a010"
+    },
+    {
+      "date": "2027-01-23",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a011"
+    },
+    {
+      "date": "2027-01-24",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a012"
+    },
+    {
+      "date": "2027-01-25",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a001"
+    },
+    {
+      "date": "2027-01-26",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a002"
+    },
+    {
+      "date": "2027-01-27",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a003"
+    },
+    {
+      "date": "2027-01-28",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a010"
+    },
+    {
+      "date": "2027-01-29",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a011"
+    },
+    {
+      "date": "2027-01-30",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a012"
+    },
+    {
+      "date": "2027-01-31",
+      "kind": "affirmation",
+      "quote": "ext:tpa-2027-a001"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "schema": "tpa.quote-library/1",
+  "kind": "quotes",
+  "on_duplicate": "reuse",
+  "defaults": {
+    "language": "en"
+  },
+  "items": [
+    {
+      "external_id": "tpa-2027-q010",
+      "text": "Your pace is still progress.",
+      "content_type": "tpa_original",
+      "categories": [
+        "patience",
+        "personal-growth"
+      ],
+      "emotional_themes": [
+        "celebrating-progress"
+      ],
+      "daily_eligible": true,
+      "allow_social": true,
+      "allow_downloads": true
+    },
+    {
+      "external_id": "tpa-2027-q011",
+      "text": "A hard day is a day, not a verdict.",
+      "content_type": "tpa_original",
+      "categories": [
+        "resilience",
+        "hope"
+      ],
+      "emotional_themes": [
+        "feeling-discouraged",
+        "feeling-overwhelmed"
+      ],
+      "reflection": "Tomorrow doesn't need today's mood. Let the day end where it ends."
+    },
+    {
+      "external_id": "tpa-2027-q012",
+      "text": "Kindness you give yourself is never wasted.",
+      "content_type": "encouragement",
+      "categories": [
+        "kindness",
+        "self-love"
+      ]
+    },
+    {
+      "external_id": "tpa-2027-q013",
+      "text": "What would you try if you trusted yourself a little more today?",
+      "content_type": "journal_prompt",
+      "categories": [
+        "confidence"
+      ],
+      "emotional_themes": [
+        "struggling-with-self-doubt"
+      ]
+    }
+  ]
+}

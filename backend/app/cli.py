@@ -858,8 +858,69 @@ def legacy_check_links(cleanup_csv: str, legacy_host: tuple[str, ...]):
         sys.exit(1)
 
 
+quotes_cli = AppGroup("quotes", help="Quotes & Daily Inspiration Studio.")
+
+
+@quotes_cli.command("seed-terms")
+def quotes_seed_terms():
+    """Add any missing initial quote categories/themes (never changes edited ones)."""
+    from .services.quotes.terms import ensure_defaults
+
+    added = ensure_defaults()
+    db.session.commit()
+    click.echo(f"Added {added} quote categories/themes.")
+
+
+@quotes_cli.command("image-worker")
+@click.option("--interval", default=5.0, show_default=True, help="Seconds between polls.")
+@click.option("--once", is_flag=True, help="Process what is queued, then exit.")
+@click.option("--max-items", type=int, default=None, help="Exit after this many items.")
+@click.option("--check", is_flag=True, help="Only check that media storage is writable.")
+def quotes_image_worker(interval: float, once: bool, max_items: int | None, check: bool):
+    """Background Image Studio worker (run by the quote-images systemd service)."""
+    from .services.quotes.images.jobs import check_writable, run_worker
+
+    problems = check_writable()
+    if problems:
+        for problem in problems:
+            click.echo(f"Image worker cannot start: {problem}", err=True)
+        raise SystemExit(78)  # EX_CONFIG: systemd shows the unit as failed
+    if check:
+        click.echo("Media storage (public and private) is writable.")
+        return
+    result = run_worker(
+        interval=interval, once=once, max_items=max_items, log=lambda m: click.echo(m)
+    )
+    click.echo(f"Image worker stopped after {result['processed']} item(s).")
+
+
+@quotes_cli.command("image-worker-status")
+def quotes_image_worker_status():
+    """Show whether the background image worker is alive (exit 1 if not)."""
+    import json
+
+    from .services.quotes.images.jobs import worker_status
+
+    status = worker_status()
+    click.echo(json.dumps(status))
+    raise SystemExit(0 if status["alive"] else 1)
+
+
+@quotes_cli.command("prune")
+def quotes_prune():
+    """Delete expired Image Studio job files and anonymous counters past retention."""
+    from .services.quotes.events import prune as prune_events
+    from .services.quotes.images.jobs import prune as prune_jobs
+
+    jobs_removed = prune_jobs()
+    events_removed = prune_events()
+    db.session.commit()
+    click.echo(f"Removed {jobs_removed} expired image job(s), {events_removed} old counter row(s).")
+
+
 def register_cli(app: Flask) -> None:
     for group in (
+        quotes_cli,
         admin_cli,
         seed_cli,
         cms_cli,

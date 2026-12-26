@@ -149,6 +149,23 @@ from .partnerships import (
 )
 from .publishing import PublishJob, Redirect
 from .question_banks import BankQuestion, QuestionBank
+from .quotes import (
+    CollectionQuote,
+    DailyQuote,
+    Quote,
+    QuoteBoard,
+    QuoteBoardItem,
+    QuoteEventDaily,
+    QuoteImage,
+    QuoteImageJob,
+    QuoteImageJobItem,
+    QuoteImageTemplate,
+    QuoteLink,
+    QuoteRevision,
+    QuoteSave,
+    QuoteSocialDraft,
+    QuoteTerm,
+)
 from .social import SocialAccount, SocialImport, SocialPost
 from .user import (
     AccountToken,
@@ -274,6 +291,21 @@ __all__ = [
     "LearningPath",
     "LearningPathEnrollment",
     "LearningPathItem",
+    "CollectionQuote",
+    "DailyQuote",
+    "Quote",
+    "QuoteBoard",
+    "QuoteBoardItem",
+    "QuoteEventDaily",
+    "QuoteImage",
+    "QuoteImageJob",
+    "QuoteImageJobItem",
+    "QuoteImageTemplate",
+    "QuoteLink",
+    "QuoteRevision",
+    "QuoteSave",
+    "QuoteSocialDraft",
+    "QuoteTerm",
     "ProductSample",
     "Redirect",
     "SocialAccount",

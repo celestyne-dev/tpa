@@ -400,6 +400,11 @@
             "Local storage, until you remove them or clear your browser's storage"
           ],
           [
+            "tpa:saved-quotes",
+            "Remembers the quotes you saved while not signed in (moved to your account when you sign in).",
+            "Local storage, until you remove them, sign in or clear your browser's storage"
+          ],
+          [
             "tpa:currency",
             "Remembers the display currency you chose for prices.",
             "Local storage, until you change it or clear your browser's storage"

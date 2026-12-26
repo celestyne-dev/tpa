@@ -78,6 +78,12 @@ from .learning_paths import PUBLIC_LEARNING_PATH_ROUTES  # noqa: E402
 for resource, path in PUBLIC_LEARNING_PATH_ROUTES:
     api.add_resource(resource, path, endpoint=f"learning_path_{resource.__name__.lower()}")
 
+# ---- Quotes & Daily Inspiration Studio: public library, saved quotes, counters -----
+from .quote_library import PUBLIC_QUOTE_LIBRARY_ROUTES  # noqa: E402
+
+for resource, path in PUBLIC_QUOTE_LIBRARY_ROUTES:
+    api.add_resource(resource, path, endpoint=f"quote_library_{resource.__name__.lower()}")
+
 # ---- Membership plans (Batch 10.1: published plans; no billing yet) ------------------
 from .memberships import PUBLIC_MEMBERSHIP_ROUTES  # noqa: E402
 

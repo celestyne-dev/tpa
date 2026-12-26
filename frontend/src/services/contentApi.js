@@ -25,6 +25,16 @@ export function createContentApi(client = createApiClient()) {
     getCourse: (slug) => get(`/courses/${encodeURIComponent(slug)}`),
     getLearningPaths: (params) => get("/learning-paths", params),
     getLearningPath: (slug) => get(`/learning-paths/${encodeURIComponent(slug)}`),
+    // Quotes & Daily Inspiration Studio (published content only).
+    quoteHome: (page) => get(`/quote-library/home/${page}`),
+    quoteTerms: (kind) => get(`/quote-library/terms/${kind}`),
+    quoteTerm: (kind, slug, params) =>
+      get(`/quote-library/terms/${kind}/${encodeURIComponent(slug)}`, params),
+    quoteRecord: (slug) => get(`/quote-library/quotes/${encodeURIComponent(slug)}`),
+    quoteSearch: (params) => get("/quote-library/search", params),
+    quoteSuggest: (q) => get("/quote-library/suggest", { q }),
+    quoteDaily: () => get("/quote-library/daily"),
+    quoteSlugs: () => get("/quote-library/slugs"),
     getPage: (path) => get("/pages/resolve", { path }),
     getPages: () => get("/pages"),
     getSitemap: () => get("/sitemap"),

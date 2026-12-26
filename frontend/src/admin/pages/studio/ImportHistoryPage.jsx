@@ -28,6 +28,8 @@ const KIND_LABELS = {
   newsletter: "Newsletter",
   page: "Page",
   learning_path: "Learning path",
+  quote_library: "Quote library",
+  daily_schedule: "Daily schedule",
 };
 
 /** Every import: what was previewed, saved, cancelled or undone, and by whom. */

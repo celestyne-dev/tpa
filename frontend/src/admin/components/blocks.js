@@ -7,6 +7,12 @@ export const BLOCK_TEMPLATES = {
   numbered: { label: "Numbered list", make: () => ({ type: "list", ordered: true, items: [""] }) },
   quote: { label: "Quote", make: () => ({ type: "quote", text: "", cite: "" }) },
   pullquote: { label: "Pull quote", make: () => ({ type: "pullquote", text: "", cite: "" }) },
+  // Quote collections only: quotes from the Quotes Studio library (numbered continuously).
+  quote_list: {
+    label: "Quotes from the library",
+    quotesOnly: true,
+    make: () => ({ type: "quote_list", items: [] }),
+  },
   callout: {
     label: "Callout",
     make: () => ({ type: "callout", tone: "info", title: "", text: "" }),
@@ -184,6 +190,11 @@ export function cleanBlocks(blocks) {
       } else delete out.url;
     }
     if (out.type === "resource" && !out.media_id) delete out.media_id;
+    if (out.type === "quote_list")
+      out.items = out.items.map(({ quote_id, highlight }) => ({
+        quote_id,
+        highlight: Boolean(highlight),
+      }));
     if (out.type === "key_points") out.items = out.items.map((i) => i.trim()).filter(Boolean);
     if (out.type === "checklist")
       // Items keep their ids so learners' saved ticks follow them through edits.

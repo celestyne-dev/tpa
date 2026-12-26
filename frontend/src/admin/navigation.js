@@ -95,7 +95,7 @@ export const adminSections = [
         anyOf: STUDIO_ACCESS,
       },
       { label: "Articles", to: "/admin/articles", icon: PenSquare, anyOf: ARTICLE_ACCESS },
-      { label: "Quotes", to: "/admin/quotes", icon: Quote, anyOf: ARTICLE_ACCESS },
+      { label: "Quotes Studio", to: "/admin/quotes-studio", icon: Quote, anyOf: ARTICLE_ACCESS },
       { label: "Topics", to: "/admin/topics", icon: FolderTree, anyOf: TAXONOMY_READ },
       { label: "Tags", to: "/admin/tags", icon: Tags, anyOf: TAXONOMY_READ },
       { label: "Authors", to: "/admin/authors", icon: UserRound, anyOf: TAXONOMY_READ },

@@ -11,7 +11,7 @@ const pill =
  * trackers or buttons that load on the page), an email link, and "Copy link".
  * The shared address is the article's canonical URL.
  */
-export function ShareLinks({ title, path, canonicalUrl, className }) {
+export function ShareLinks({ title, path, canonicalUrl, className, label = "Share this article" }) {
   const url = canonicalUrl || absoluteUrl(path, siteConfig.url);
   const labelId = useId();
   const [copied, setCopied] = useState(false);
@@ -46,7 +46,7 @@ export function ShareLinks({ title, path, canonicalUrl, className }) {
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <p id={labelId} className="mr-2 text-sm font-semibold text-charcoal">
-        Share this article
+        {label}
       </p>
       <ul aria-labelledby={labelId} className="flex flex-wrap gap-2">
         {networks.map((network) => (

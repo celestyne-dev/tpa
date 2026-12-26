@@ -243,6 +243,10 @@ const [
   authorsRes,
   quoteCollections,
   learningPathsRes,
+  quoteCategoriesRes,
+  quoteEmotionsRes,
+  affirmationCategoriesRes,
+  quoteSlugsRes,
 ] = await Promise.all([
   api.getTopics(),
   fetchAllArticles(),
@@ -255,6 +259,10 @@ const [
   api.getAuthors(),
   fetchAllQuotes(),
   api.getLearningPaths(),
+  api.quoteTerms("category"),
+  api.quoteTerms("emotion"),
+  api.quoteTerms("affirmation"),
+  api.quoteSlugs(),
 ]);
 const topics = topicsRes.data;
 const authors = authorsRes.data;
@@ -300,6 +308,14 @@ const pages = [
   ...(cmsPaths.has(routes.quotes) ? [] : [{ path: routes.quotes }]),
   ...extraPages(quoteCollections.length, (n) => routes.quotesPage(n)),
   ...quoteCollections.map((c) => ({ path: routes.quote(c.slug) })),
+  // Quote library: category, theme and affirmation pages that have published quotes
+  // (indexing is decided by the API), /affirmations, and one share page per published
+  // quote (noindex unless approved) so shared links carry the right preview.
+  ...quoteCategoriesRes.data.map((t) => ({ path: routes.quoteTopic(t.slug) })),
+  ...quoteEmotionsRes.data.map((t) => ({ path: routes.quoteEmotion(t.slug) })),
+  ...(cmsPaths.has(routes.affirmations) ? [] : [{ path: routes.affirmations }]),
+  ...affirmationCategoriesRes.data.map((t) => ({ path: routes.affirmationCategory(t.slug) })),
+  ...quoteSlugsRes.data.map((slug) => ({ path: routes.quoteRecord(slug) })),
   ...articles.map((a) => ({
     path: routes.article(a.slug),
     priority: 0.8,
@@ -402,6 +418,7 @@ await writeFile(
       products: productsRes.data.map((p) => routes.product(p.slug)),
       courses: coursesRes.data.map((c) => routes.course(c.slug)),
       learningPaths: learningPathsRes.data.map((p) => routes.learningPath(p.slug)),
+      quotePages: quoteSlugsRes.data.length,
       pages: manifest,
     },
     null,

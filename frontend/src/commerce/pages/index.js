@@ -34,3 +34,4 @@ export { LearningSearchPage, NotebookPage } from "./StudyPages";
 export { LearnAssignmentPage } from "./AssignmentPages";
 export { AssessmentHistoryPage } from "./AssessmentHistoryPage";
 export { AccountMembershipPage } from "./AccountMembershipPage";
+export { SavedQuotesPage } from "./SavedQuotesPage";

@@ -1,7 +1,9 @@
 import { ArrowRight, CircleCheck, Info, Lightbulb, Play, TriangleAlert } from "lucide-react";
 import { createContext, useContext, useMemo, useState } from "react";
 import { Link } from "react-router";
+import { QuoteActions } from "@/components/quotes/QuoteCard";
 import { ContentImage, IMAGE_SIZES } from "@/components/ui/ContentImage";
+import { imageFit, ratioOf } from "@/components/ui/imageFit";
 import { routes } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { absoluteUrl, cn, formatDate, slugify } from "@/utils/format";
@@ -25,14 +27,90 @@ const ATTRIBUTION = /\s[—–]\s*([^—–]{1,160})$/;
 
 function QuoteItem({ text, block }) {
   const match = ATTRIBUTION.exec(text);
-  if (!match) return <InlineText text={text} block={block} />;
-  return (
+  const body = !match ? (
+    <InlineText text={text} block={block} />
+  ) : (
     <>
       <InlineText text={text.slice(0, match.index)} block={block} />
       <span className="mt-1 block font-sans text-sm font-medium text-sage-800 not-italic">
         — <InlineText text={match[1].trim()} block={block} />
       </span>
     </>
+  );
+  return (
+    <>
+      {body}
+      <CopyLine text={plainLine(text)} />
+    </>
+  );
+}
+
+/** Plain text of a list line (formatting marks and link targets removed). */
+function plainLine(text) {
+  return text
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, "$1");
+}
+
+function CopyLine({ text }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="ml-2 inline-flex min-h-8 items-center gap-1 rounded-full px-2 align-middle font-sans text-xs font-medium text-muted hover:bg-sage-50 hover:text-sage-800"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        } catch {
+          setCopied(false);
+        }
+      }}
+    >
+      {copied ? "Copied" : "Copy"}
+      <span className="sr-only"> this quote</span>
+    </button>
+  );
+}
+
+/** Structured quotes (quote records) in a collection, numbered continuously. */
+function StructuredQuotes({ block }) {
+  const start = block.start ?? 1;
+  return (
+    <ol start={start} className="not-prose my-8 list-none space-y-5 p-0">
+      {block.items.map((quote, i) => (
+        <li
+          key={quote.id}
+          id={`quote-${start + i}`}
+          className={cn(
+            "relative scroll-mt-24 rounded-2xl pl-12",
+            quote.highlight && "border border-gold-300 bg-ivory py-5 pr-4",
+          )}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "absolute left-0 font-serif text-2xl text-sage-700",
+              quote.highlight ? "top-5 left-3" : "top-0",
+            )}
+          >
+            {start + i}.
+          </span>
+          <blockquote className="m-0 border-0 p-0 not-italic">
+            <p className="font-serif text-xl leading-relaxed text-charcoal">{quote.text}</p>
+          </blockquote>
+          <p className="mt-1 text-sm font-medium text-sage-800">
+            — {quote.attribution}
+            {quote.source?.title && (
+              <span className="font-normal text-muted">, {quote.source.title}</span>
+            )}
+          </p>
+          <QuoteActions quote={quote} className="mt-1 -ml-2" />
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -169,8 +247,15 @@ function Figure({ image, caption, align = "center", pinDescription }) {
           : IMAGE_SIZES.body;
   const text = caption || image.caption;
   return (
-    <figure className={cn("not-prose", alignClass[align])}>
-      <ContentImage image={image} sizes={sizes} className="w-full rounded-2xl" />
+    <figure
+      className={cn(
+        "not-prose",
+        alignClass[align],
+        // Portrait graphics are shown whole at a readable size, never stretched to the column.
+        (ratioOf(image) ?? 1.5) < 0.95 && "mx-auto max-w-[26rem]",
+      )}
+    >
+      <ContentImage image={image} sizes={sizes} className="h-auto w-full rounded-2xl" />
       {(text || credit) && (
         <figcaption className="mt-2 text-sm text-muted">
           {text}
@@ -274,6 +359,8 @@ function ArticleBlocks({ blocks }) {
               </Heading>
             );
           }
+          case "quote_list":
+            return <StructuredQuotes key={index} block={block} />;
           case "list": {
             const List = block.ordered ? "ol" : "ul";
             // In a quote collection, numbered lists are the quotes themselves.
@@ -387,7 +474,10 @@ function ArticleBlocks({ blocks }) {
                       <ContentImage
                         image={item.image}
                         sizes={IMAGE_SIZES.gallery}
-                        className="aspect-square w-full rounded-xl object-cover"
+                        className={cn(
+                          "aspect-square w-full rounded-xl bg-beige",
+                          imageFit(item.image, 1),
+                        )}
                       />
                       {item.caption && <p className="mt-1 text-xs text-muted">{item.caption}</p>}
                     </li>
@@ -465,7 +555,7 @@ function ArticleBlocks({ blocks }) {
                           image={a.image}
                           fill
                           sizes={IMAGE_SIZES.thumb}
-                          className="object-cover"
+                          className={imageFit(a.image, 1)}
                         />
                       </span>
                       <Link

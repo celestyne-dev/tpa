@@ -146,6 +146,13 @@ export const STUDIO_GROUPS = [
         permission: "courses.create",
       },
       {
+        label: "Import quote library",
+        description: "tpa.quote-library/1 records, collections and images; drafts for review.",
+        to: "/admin/studio/import?kind=quote_library&mode=file",
+        icon: FileUp,
+        permission: "articles.create",
+      },
+      {
         label: "Import learning path",
         description: "Upload a tpa.learning-path/1 package that references existing programmes.",
         to: "/admin/studio/import?kind=learning_path",

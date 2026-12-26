@@ -1,0 +1,73 @@
+{
+  "schema": "tpa.quote-library/1",
+  "kind": "collection",
+  "collections": [
+    {
+      "title": "Calm for Busy Mornings",
+      "slug": "calm-for-busy-mornings",
+      "excerpt": "Original morning reminders with a short practice.",
+      "body": [
+        {
+          "type": "paragraph",
+          "text": "Mornings set the tone for everything that follows. Read one line slowly before you open your messages."
+        },
+        {
+          "type": "heading",
+          "level": 2,
+          "text": "Before the day begins"
+        },
+        {
+          "type": "quote_list",
+          "items": [
+            {
+              "external_id": "tpa-2027-m001",
+              "text": "Breathe first. The inbox can wait three minutes.",
+              "content_type": "daily_reminder",
+              "categories": [
+                "morning-motivation",
+                "mindfulness"
+              ],
+              "highlight": true
+            },
+            {
+              "external_id": "tpa-2027-m002",
+              "text": "Choose one thing that would make today feel worthwhile.",
+              "content_type": "daily_reminder",
+              "categories": [
+                "morning-motivation"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "image_file": "images/morning-light.jpg",
+          "alt": "Soft morning light over a sage-green field"
+        },
+        {
+          "type": "heading",
+          "level": 2,
+          "text": "On the way out"
+        },
+        {
+          "type": "quote_list",
+          "items": [
+            {
+              "external_id": "tpa-2027-m003",
+              "text": "You can carry calm with you, like a coat.",
+              "content_type": "tpa_original",
+              "categories": [
+                "inner-peace"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "exercise",
+          "title": "Try this tomorrow",
+          "prompt": "Write one sentence about how you want to feel by lunchtime."
+        }
+      ]
+    }
+  ]
+}

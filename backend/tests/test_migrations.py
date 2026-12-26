@@ -1953,7 +1953,7 @@ def test_certificate_completion_awards_upgrade_keeps_certificates_as_they_are(tm
         assert "email_status" not in columns and "replaces_id" not in columns
 
 
-HEAD = "c5e1f7a2b948"
+HEAD = "d8f3a6b1c274"
 
 
 def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
@@ -1975,6 +1975,7 @@ def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
         "c3e9a5f17b42",
         "a4d7e2c9b630",  # content imports (Publishing Studio)
         "c5e1f7a2b948",  # learning paths and saved templates
+        "d8f3a6b1c274",  # quotes & daily inspiration studio
     ]
     chain = [
         r.revision
@@ -2067,3 +2068,62 @@ def test_learning_paths_migration_is_additive_and_reversible(tmp_path):
         assert set(inspect(db.engine).get_table_names()) == before
         kinds = db.session.execute(text("SELECT kind FROM content_imports")).scalars().all()
         assert kinds == ["article"]
+
+
+def test_quotes_studio_migration_is_additive_and_reversible(tmp_path):
+    """d8f3a6b1c274 only adds the quote library tables (plus the initial taxonomies) and
+    widens content_imports.kind; existing collections and import history survive."""
+    app = _app(tmp_path, "quotes.db")
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="c5e1f7a2b948")
+        before = set(inspect(db.engine).get_table_names())
+        db.session.execute(
+            text(
+                "INSERT INTO content_imports (kind, status, source_name, source_format, checksum,"
+                " size_bytes, preview, records, error, created_by_id, created_at) VALUES "
+                "('quotes', 'committed', 'q.csv', 'csv', 'abc', 10, '{}', '[]', '', NULL, "
+                "CURRENT_TIMESTAMP)"
+            )
+        )
+        db.session.commit()
+        upgrade(directory=MIGRATIONS, revision="d8f3a6b1c274")
+        after = set(inspect(db.engine).get_table_names())
+        assert after - before == {
+            "quotes",
+            "quote_terms",
+            "quote_term_links",
+            "quote_term_topics",
+            "quote_tags",
+            "quote_revisions",
+            "collection_quotes",
+            "quote_links",
+            "daily_quotes",
+            "quote_saves",
+            "quote_boards",
+            "quote_board_items",
+            "quote_image_templates",
+            "quote_image_jobs",
+            "quote_image_job_items",
+            "quote_images",
+            "quote_events_daily",
+            "quote_social_drafts",
+        }
+        counts = dict(
+            db.session.execute(text("SELECT kind, count(*) FROM quote_terms GROUP BY kind")).all()
+        )
+        assert counts == {"category": 35, "emotion": 20, "affirmation": 15}
+        db.session.execute(
+            text(
+                "INSERT INTO content_imports (kind, status, source_name, source_format, checksum,"
+                " size_bytes, preview, records, error, created_by_id, created_at) VALUES "
+                "('quote_library', 'previewed', 'l.csv', 'csv', 'def', 10, '{}', '[]', '', "
+                "NULL, CURRENT_TIMESTAMP)"
+            )
+        )
+        db.session.commit()
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="c5e1f7a2b948")
+        db.session.remove()
+        assert set(inspect(db.engine).get_table_names()) == before
+        kinds = db.session.execute(text("SELECT kind FROM content_imports")).scalars().all()
+        assert kinds == ["quotes"]

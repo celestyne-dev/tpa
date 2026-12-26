@@ -28,6 +28,7 @@ RESERVED_SEGMENTS = frozenset(
         "courses",
         "learn",
         "learning-paths",
+        "affirmations",
         "certificates",
         "media",
         "assets",

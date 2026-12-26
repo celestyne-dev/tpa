@@ -79,6 +79,10 @@ def expand_body(body: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if rel_ids
         else {}
     )
+    if any(b.get("type") == "quote_list" for b in body or []):
+        from .quotes.collections import expand
+
+        body = expand(body)
     out: list[dict[str, Any]] = []
     for block in body or []:
         kind = block.get("type")

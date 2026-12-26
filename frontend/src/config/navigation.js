@@ -16,6 +16,13 @@ export const routes = {
   quotes: "/quotes",
   quotesPage: (page) => (page > 1 ? `/quotes/page/${page}` : "/quotes"),
   quote: (slug) => `/quotes/${slug}`,
+  /** Structured quote library (collision-safe: /quotes/<slug> stays for collections). */
+  quoteTopic: (slug) => `/quotes/topics/${slug}`,
+  quoteEmotion: (slug) => `/quotes/emotions/${slug}`,
+  quoteRecord: (slug) => `/quotes/q/${slug}`,
+  affirmations: "/affirmations",
+  affirmationCategory: (slug) => `/affirmations/${slug}`,
+  savedQuotes: "/account/saved-quotes",
   /** An article or quote collection summary's own page (by its content_type). */
   content: (item) =>
     item?.content_type === "quotes" ? `/quotes/${item.slug}` : `/articles/${item?.slug}`,

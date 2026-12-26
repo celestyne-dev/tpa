@@ -7,6 +7,7 @@ import { formatDateTime } from "@/utils/format";
 import { useAdminApi } from "../../adminApiContext";
 import { AdminPageHeader } from "../../components/AdminPageHeader";
 import { BlockEditor } from "../../components/BlockEditor";
+import { InsertQuote } from "./InsertQuote";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DataTable } from "../../components/DataTable";
 import { fieldError } from "../../components/fieldError";
@@ -356,6 +357,10 @@ function CampaignEditor({ data, setData }) {
             unknown). Images come from the media library. Every email ends with the unsubscribe and
             preference links automatically.
           </p>
+          <InsertQuote
+            disabled={!editable}
+            onInsert={(extra) => setForm({ ...form, blocks: [...form.blocks, ...extra] })}
+          />
           <BlockEditor
             legend="Newsletter body"
             allowed={EMAIL_BLOCKS}

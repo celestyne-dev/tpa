@@ -990,6 +990,7 @@ export function createFakeAdminApi({ role = "super_admin", article = makeArticle
       remove: vi.fn(),
       reassign: vi.fn(),
     },
+    quotesStudio: createFakeQuotesStudio(),
     learningPaths: {
       list: vi.fn(() =>
         ok([], {
@@ -1559,3 +1560,407 @@ export function createFakeAdminApi({ role = "super_admin", article = makeArticle
  */
 export const manualSave = (update) =>
   update.mock.calls.find(([, body]) => body.mode !== "autosave");
+
+/** Quotes Studio admin API with a tiny in-memory library. */
+export function createFakeQuotesStudio() {
+  const ok = (data, meta) => Promise.resolve({ data, meta });
+  const quotes = [
+    {
+      id: 1,
+      public_id: "q1",
+      slug: "small-steps",
+      text: "Small steps still move you forward.",
+      title: "",
+      content_type: "tpa_original",
+      type_label: "Original TPA quote",
+      author_name: "Think Positive Always",
+      author_designation: "tpa",
+      attribution_line: "Think Positive Always",
+      status: "draft",
+      approval_status: "pending",
+      verification_status: "not_applicable",
+      rights_status: "tpa_original",
+      is_featured: false,
+      daily_eligible: false,
+      terms: [],
+      usage: { downloads: false, social: false, attribution_required: false },
+      updated_at: "2026-12-25T10:00:00Z",
+    },
+  ];
+  const detail = (q) => ({
+    ...q,
+    attribution: "",
+    source_title: "",
+    source_url: null,
+    source_date: "",
+    language: "en",
+    editorial_notes: "",
+    verification_notes: "",
+    allow_social: false,
+    allow_downloads: false,
+    reflection: "",
+    journal_prompt: "",
+    image_id: null,
+    image_alt: "",
+    audio_url: null,
+    audio_transcript: "",
+    social_caption: "",
+    hashtags: [],
+    term_ids: [],
+    tag_ids: [],
+    links: [],
+    lock_version: 1,
+    publish_problems:
+      q.approval_status === "approved" ? [] : ["Editorial approval is needed before publishing."],
+    collections: [],
+    images: [],
+    daily: [],
+    permalink: `/quotes/q/${q.slug}`,
+    pending_changes: q.pending_changes ?? null,
+    pending_by: q.pending_by ?? null,
+    pending_at: q.pending_at ?? null,
+    can: {
+      view: true,
+      create: true,
+      edit: true,
+      approve: true,
+      publish: true,
+      unpublish: true,
+      archive: true,
+      delete: true,
+      revisions: true,
+      restore: true,
+      seo: true,
+      submit: true,
+      edit_this: true,
+    },
+  });
+  const pagination = (n) => ({ pagination: { page: 1, page_size: 50, total: n, total_pages: 1 } });
+  const presetDesign = {
+    background: {
+      color: "#F6F1E7",
+      gradient_to: null,
+      image_id: null,
+      image_fit: "cover",
+      overlay_color: "#000000",
+      overlay_opacity: 0,
+      texture: "paper",
+      texture_strength: 0.35,
+    },
+    border: { color: "#2E2E2B", width: 3, inset: 40, double: false },
+    illustration: {
+      kind: "sprig",
+      color: "#7C9070",
+      accent: "#C9B48A",
+      opacity: 0.9,
+      position: "bottom-right",
+      scale: 1,
+      image_id: null,
+    },
+    quote: {
+      font: "fraunces",
+      weight: 420,
+      italic: false,
+      size: 72,
+      min_size: 30,
+      line_height: 1.28,
+      letter_spacing: 0,
+      align: "center",
+      valign: "center",
+      color: "#2E2E2B",
+      x: 0.12,
+      y: 0.16,
+      w: 0.76,
+      h: 0.58,
+      marks: true,
+      uppercase: false,
+      highlight_words: [],
+      highlight_color: "#5F7A55",
+    },
+    attribution: {
+      show: true,
+      font: "inter",
+      weight: 500,
+      size: 26,
+      color: "#5C5A55",
+      uppercase: true,
+      letter_spacing: 3,
+      prefix: "— ",
+      position: "below",
+      gap: 1.1,
+    },
+    heading: {
+      text: "",
+      font: "inter",
+      weight: 600,
+      size: 26,
+      color: "#5F7A55",
+      uppercase: true,
+      letter_spacing: 6,
+      show_date: false,
+    },
+    branding: {
+      show: true,
+      text: "Think Positive Always",
+      logo_image_id: null,
+      position: "bottom-center",
+      size: 22,
+      color: "#5F7A55",
+      opacity: 1,
+      watermark: false,
+      uppercase: true,
+      letter_spacing: 4,
+    },
+    layout: {
+      safe_area: 0.06,
+      panel: false,
+      panel_color: "#FFFFFF",
+      panel_opacity: 0.85,
+      panel_radius: 24,
+    },
+  };
+  return {
+    overview: vi.fn(() =>
+      ok({
+        counts: {
+          total: 1,
+          published: 0,
+          drafts: 1,
+          scheduled: 0,
+          archived: 0,
+          affirmations_published: 0,
+          awaiting_attribution_review: 0,
+          awaiting_approval: 1,
+          duplicate_groups: 0,
+          daily_eligible: 0,
+        },
+        upcoming_daily: [],
+        imports: [],
+        image_jobs: [],
+      }),
+    ),
+    quality: vi.fn(() =>
+      ok({
+        checks: {
+          unverified: {
+            label: "Unverified third-party quotations",
+            count: 0,
+            items: [],
+            severity: "blocking",
+          },
+        },
+      }),
+    ),
+    checkLinks: vi.fn(() => ok([])),
+    authors: vi.fn(() => ok([])),
+    analytics: vi.fn(() =>
+      ok({
+        totals: { copy: 0 },
+        by_day: [],
+        top_quotes: [],
+        collection_views: [],
+        landing_views: 0,
+        categories: [],
+        affirmation_interactions: 0,
+        saved_quotes_total: 0,
+        imports: [],
+        image_generation: { jobs: 0, images: 0, failed: 0 },
+        notes: ["Share counts are clicks on share buttons, not confirmed shares."],
+      }),
+    ),
+    list: vi.fn(() => ok(quotes, pagination(quotes.length))),
+    create: vi.fn((body) => {
+      const q = {
+        ...quotes[0],
+        ...body,
+        id: quotes.length + 1,
+        slug: `new-${quotes.length + 1}`,
+        status: "draft",
+      };
+      quotes.push(q);
+      return ok(detail(q));
+    }),
+    check: vi.fn(() => ok({ exact: [], near: [] })),
+    bulk: vi.fn(({ ids }) =>
+      ok({ ok: ids.length, failed: 0, results: ids.map((id) => ({ id, ok: true })) }),
+    ),
+    get: vi.fn((id) => ok(detail(quotes.find((q) => q.id === Number(id)) ?? quotes[0]))),
+    update: vi.fn((id, body) => {
+      const q = quotes.find((x) => x.id === Number(id));
+      Object.assign(q, body);
+      return ok(detail(q));
+    }),
+    remove: vi.fn(() => ok({ deleted: true })),
+    action: vi.fn((id, action) => {
+      const q = quotes.find((x) => x.id === Number(id));
+      if (action === "approve") q.approval_status = "approved";
+      if (action === "publish") q.status = "published";
+      return ok(detail(q));
+    }),
+    revisions: vi.fn(() => ok([])),
+    restoreRevision: vi.fn(),
+    linkTargets: vi.fn(() => ok([])),
+    collectionLinks: vi.fn(() => ok([])),
+    saveCollectionLinks: vi.fn((id, links) => ok(links)),
+    analyseCollection: vi.fn(),
+    extraction: vi.fn(() => ok({ schema: "tpa.quote-library/1", items: [] })),
+    collectionExportUrl: (id, fmt) => `/api/v1/admin/quotes-studio/collections/${id}/export.${fmt}`,
+    exportUrl: (what) => `/api/v1/admin/quotes-studio/export/${what}`,
+    terms: vi.fn(() =>
+      ok([
+        {
+          id: 1,
+          kind: "category",
+          kind_label: "Quote category",
+          slug: "confidence",
+          name: "Confidence",
+          status: "active",
+          path: "/quotes/topics/confidence",
+          published_quotes: 0,
+          all_quotes: 0,
+          collections: 0,
+          indexable: false,
+          position: 0,
+        },
+        {
+          id: 2,
+          kind: "emotion",
+          kind_label: "Emotional theme",
+          slug: "feeling-lost",
+          name: "Feeling lost",
+          status: "active",
+          path: "/quotes/emotions/feeling-lost",
+          published_quotes: 0,
+          all_quotes: 0,
+          collections: 0,
+          indexable: false,
+          position: 0,
+        },
+      ]),
+    ),
+    createTerm: vi.fn((body) => ok({ id: 9, ...body })),
+    updateTerm: vi.fn((id, body) => ok({ id, ...body })),
+    removeTerm: vi.fn(),
+    termAction: vi.fn(() => ok({})),
+    reorderTerms: vi.fn(() => ok([])),
+    termLinks: vi.fn(() => ok([])),
+    saveTermLinks: vi.fn(() => ok([])),
+    daily: vi.fn(({ kind, from, to }) => {
+      const days = [];
+      for (
+        let d = new Date(`${from}T00:00:00Z`);
+        d <= new Date(`${to}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + 1)
+      ) {
+        days.push({
+          day: d.toISOString().slice(0, 10),
+          is_today: false,
+          is_past: false,
+          source: "none",
+          quote: null,
+        });
+      }
+      return ok({
+        kind,
+        from,
+        to,
+        today: from,
+        settings: { timezone: "Africa/Nairobi", fallback: "rotate", repeat_days: 60 },
+        eligible: 0,
+        days,
+      });
+    }),
+    schedule: vi.fn(() => ok({ id: 1 })),
+    unschedule: vi.fn(() => ok({ deleted: true })),
+    moveDaily: vi.fn(),
+    fillDaily: vi.fn(() => ok({ filled: 0, skipped: 0, pool: 0 })),
+    dailySettings: vi.fn(() =>
+      ok({ timezone: "Africa/Nairobi", fallback: "rotate", repeat_days: 60, today: "2027-01-01" }),
+    ),
+    saveDailySettings: vi.fn((body) => ok(body)),
+    home: vi.fn((page) =>
+      ok({
+        hero: { eyebrow: "", title: "", text: "" },
+        sections: [
+          {
+            key: "latest",
+            enabled: true,
+            title: "Latest quotes",
+            mode: "auto",
+            ids: [],
+            count: 9,
+            layout: "grid",
+            page,
+          },
+        ],
+      }),
+    ),
+    saveHome: vi.fn((page, body) => ok(body)),
+    imageOptions: vi.fn(() =>
+      ok({
+        presets: [
+          {
+            key: "classic",
+            label: "Classic TPA editorial",
+            description: "Cream paper",
+            design: presetDesign,
+          },
+        ],
+        sizes: [{ key: "portrait", width: 1080, height: 1350, label: "Portrait post 1080 × 1350" }],
+        formats: ["png", "jpeg", "webp"],
+        fonts: [
+          { key: "fraunces", label: "Fraunces (serif)" },
+          { key: "inter", label: "Inter (sans-serif)" },
+        ],
+        textures: ["none", "paper"],
+        illustrations: ["none", "sprig"],
+        positions: ["bottom-right", "bottom-center"],
+        limits: { quotes: 200, sizes: 5, items: 600, custom_min: 320, custom_max: 3000 },
+        storage_used: 0,
+      }),
+    ),
+    imagePreview: vi.fn(() =>
+      ok({
+        image: "data:image/png;base64,iVBORw0KGgo=",
+        warnings: [],
+        fits: true,
+        width: 1080,
+        height: 1350,
+        quote_size: 72,
+      }),
+    ),
+    imageTemplates: vi.fn(() =>
+      ok([
+        {
+          id: "preset:classic",
+          name: "Classic TPA editorial",
+          description: "Cream paper",
+          base_preset: "classic",
+          design: presetDesign,
+          status: "active",
+          system: true,
+        },
+      ]),
+    ),
+    createImageTemplate: vi.fn((body) => ok({ id: 5, ...body, system: false, version: 1 })),
+    importImageTemplate: vi.fn(),
+    updateImageTemplate: vi.fn(),
+    imageTemplateAction: vi.fn(),
+    imageTemplateExportUrl: (ref) => `/api/v1/admin/quotes-studio/images/templates/${ref}/export`,
+    jobs: vi.fn(() =>
+      ok({
+        jobs: [],
+        worker: { alive: true, state: "running", last_seen: null, queued_items: 0 },
+      }),
+    ),
+    createJob: vi.fn(() => ok({ id: 3, status: "queued", total: 1, done: 0, failed: 0 })),
+    job: vi.fn(),
+    jobAction: vi.fn(),
+    deleteJob: vi.fn(),
+    jobZipUrl: (id) => `/api/v1/admin/quotes-studio/image-jobs/${id}/download.zip`,
+    socialDrafts: vi.fn(() => ok([])),
+    createSocialDraft: vi.fn(),
+    updateSocialDraft: vi.fn(),
+    socialDraftAction: vi.fn(),
+  };
+}

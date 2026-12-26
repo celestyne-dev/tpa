@@ -1,10 +1,10 @@
+import { createElement } from "react";
 import { matchRoutes } from "react-router";
 import { legacyAuthRoutes, policyPages, routes } from "@/config/navigation";
 import {
   ARTICLE_LIST_QUERY,
   FEATURED_QUERY,
   LATEST_QUERY,
-  QUOTES_FEATURED_QUERY,
   articleListQuery,
   pageParam,
   quoteListQuery,
@@ -34,6 +34,9 @@ import { CollectionPage } from "@/pages/CollectionPage";
 import { ProductPage } from "@/pages/ProductPage";
 import { QuoteCollectionPage } from "@/pages/QuoteCollectionPage";
 import { QuotesPage } from "@/pages/QuotesPage";
+import { AffirmationsPage } from "@/pages/AffirmationsPage";
+import { QuotePermalinkPage } from "@/pages/QuotePermalinkPage";
+import { QuoteTermPage } from "@/pages/QuoteTermPage";
 import { ResourceLibraryPage } from "@/pages/ResourceLibraryPage";
 import { SearchPage } from "@/pages/SearchPage";
 import { ShopPage } from "@/pages/ShopPage";
@@ -51,10 +54,15 @@ import { fetchMediaKit } from "@/store/slices/mediaKitSlice";
 import { fetchMemberships } from "@/store/slices/membershipsSlice";
 import { fetchPage } from "@/store/slices/pagesSlice";
 import { fetchQuoteCollection, fetchQuoteCollections } from "@/store/slices/quotesSlice";
+import { fetchQuoteData, quoteKeys } from "@/store/slices/quoteLibrarySlice";
 import { fetchCollection, fetchProduct, fetchProducts } from "@/store/slices/productsSlice";
 import { fetchSite } from "@/store/slices/siteSlice";
 import { fetchTopic, fetchTopics } from "@/store/slices/topicsSlice";
 import { normalisePath } from "@/utils/pagePath";
+
+const QuoteTopicPage = () => createElement(QuoteTermPage, { kind: "category" });
+const QuoteEmotionPage = () => createElement(QuoteTermPage, { kind: "emotion" });
+const AffirmationCategoryPage = () => createElement(QuoteTermPage, { kind: "affirmation" });
 
 /**
  * Public route table. `load` returns the thunks whose data a page needs; the
@@ -95,19 +103,48 @@ export const routeTable = [
     Component: withCmsOverride(QuotesPage, routes.quotes),
     load: () => [
       fetchPage({ path: routes.quotes }),
-      fetchQuoteCollections(QUOTES_FEATURED_QUERY),
+      fetchQuoteData({ key: quoteKeys.home("quotes") }),
       fetchQuoteCollections(quoteListQuery(1)),
-      fetchArticles(LATEST_QUERY),
     ],
   },
   {
     path: "/quotes/page/:page",
     Component: QuotesPage,
     load: ({ page }) => [
-      fetchQuoteCollections(QUOTES_FEATURED_QUERY),
+      fetchQuoteData({ key: quoteKeys.home("quotes") }),
       fetchQuoteCollections(quoteListQuery(pageParam(page) ?? 1)),
-      fetchArticles(LATEST_QUERY),
     ],
+  },
+  // The structured quote library (collision-safe paths: /quotes/<slug> stays for
+  // collections). Category and permalink pages are prerendered; indexing is decided by
+  // the API (approved, non-empty categories only; quote pages noindex by default).
+  {
+    path: "/quotes/topics/:slug",
+    Component: QuoteTopicPage,
+    load: ({ slug }) => [fetchQuoteData({ key: quoteKeys.term("category", slug, 1) })],
+  },
+  {
+    path: "/quotes/emotions/:slug",
+    Component: QuoteEmotionPage,
+    load: ({ slug }) => [fetchQuoteData({ key: quoteKeys.term("emotion", slug, 1) })],
+  },
+  {
+    path: "/quotes/q/:slug",
+    Component: QuotePermalinkPage,
+    load: ({ slug }) => [fetchQuoteData({ key: quoteKeys.quote(slug) })],
+  },
+  {
+    path: routes.affirmations,
+    Component: withCmsOverride(AffirmationsPage, routes.affirmations),
+    load: () => [
+      fetchPage({ path: routes.affirmations }),
+      fetchQuoteData({ key: quoteKeys.home("affirmations") }),
+    ],
+  },
+  {
+    path: "/affirmations/:slug",
+    Component: AffirmationCategoryPage,
+    load: ({ slug }) => [fetchQuoteData({ key: quoteKeys.term("affirmation", slug, 1) })],
   },
   {
     path: "/quotes/:slug",
@@ -183,6 +220,7 @@ export const routeTable = [
     [routes.purchases, commerce.PurchasesRoute],
     [routes.account, commerce.AccountRoute],
     [routes.accountLibrary, commerce.AccountLibraryRoute],
+    [routes.savedQuotes, commerce.SavedQuotesRoute],
     [routes.accountOrders, commerce.AccountOrdersRoute],
     [routes.accountSettings, commerce.AccountSettingsRoute],
     [routes.accountMembership, commerce.AccountMembershipRoute],

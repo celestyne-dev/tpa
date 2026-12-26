@@ -222,7 +222,75 @@ def usage_index() -> dict[int, list[dict[str, Any]]]:
                     "public": False,
                 },
             )
+    _quote_usages(add)
     return index
+
+
+def _quote_usages(add) -> None:
+    """Quotes Studio: quote images, generated graphics, category images, design assets."""
+    from ...models import Quote, QuoteImage, QuoteImageTemplate, QuoteSocialDraft, QuoteTerm
+    from ..quotes.library import is_live
+
+    for quote in db.session.scalars(select(Quote).where(Quote.image_id.is_not(None))):
+        add(
+            quote.image_id,
+            {
+                "type": "quote",
+                "id": quote.id,
+                "label": quote.text[:80],
+                "field": "quote image",
+                "public": is_live(quote),
+            },
+        )
+    for qi in db.session.scalars(select(QuoteImage)):
+        add(
+            qi.media_asset_id,
+            {
+                "type": "quote",
+                "id": qi.quote_id,
+                "label": f"Generated graphic ({qi.size_key or 'custom'})",
+                "field": "quote graphic",
+                "public": qi.withheld_at is None and is_live(db.session.get(Quote, qi.quote_id)),
+            },
+        )
+    for term in db.session.scalars(select(QuoteTerm).where(QuoteTerm.image_id.is_not(None))):
+        add(
+            term.image_id,
+            {
+                "type": "quote_term",
+                "id": term.id,
+                "label": term.name,
+                "field": "category image",
+                "public": term.status == "active",
+            },
+        )
+    for template in db.session.scalars(select(QuoteImageTemplate)):
+        for asset_id in _deep_media_ids(template.settings):
+            add(
+                asset_id,
+                {
+                    "type": "quote_image_template",
+                    "id": template.id,
+                    "label": template.name,
+                    "field": "design template",
+                    "public": False,
+                },
+            )
+    for draft in db.session.scalars(
+        select(QuoteSocialDraft).where(
+            QuoteSocialDraft.media_asset_id.is_not(None), QuoteSocialDraft.status == "draft"
+        )
+    ):
+        add(
+            draft.media_asset_id,
+            {
+                "type": "quote_social_draft",
+                "id": draft.id,
+                "label": "Social draft",
+                "field": "social draft",
+                "public": False,
+            },
+        )
 
 
 def usages_for(asset: MediaAsset) -> list[dict[str, Any]]:
@@ -405,6 +473,7 @@ MEDIA_CATEGORIES = {
     "branding": "Branding",
     "people": "Authors & people",
     "marketing": "Marketing & social",
+    "quotes": "Quote graphics",
 }
 
 

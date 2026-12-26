@@ -488,6 +488,72 @@ SECTION_TYPES: dict[str, dict[str, Any]] = {
             "content": {"quote": "Small steps, taken consistently, change everything."},
         },
     },
+    "daily_inspiration": {
+        "label": "Quote / Affirmation of the Day",
+        "category": "Inspiration",
+        "description": (
+            "Today's Quote of the Day and/or Affirmation of the Day from Quotes Studio "
+            "(changes automatically at midnight in the publication timezone). Shown once per "
+            "page even if added twice; hidden when nothing is scheduled or eligible."
+        ),
+        "variants": {"card": "Card", "banner": "Wide banner", "compact": "Compact"},
+        "fields": {
+            "heading": text("Heading", 80, help="Optional; defaults to Quote of the Day."),
+            "show": _f(
+                "select",
+                "Show",
+                choices={
+                    "quote": "Quote of the Day",
+                    "affirmation": "Affirmation of the Day",
+                    "both": "Both",
+                },
+                default="quote",
+            ),
+            "cta": cta("Link button"),
+        },
+        "design": ["background", "spacing", "align"],
+        "defaults": {
+            "variant": "card",
+            "design": {"background": "ivory", "spacing": "md", "align": "center"},
+            "content": {
+                "show": "quote",
+                "cta": {"label": "More quotes", "url": "/quotes", "style": "secondary"},
+            },
+        },
+    },
+    "quote_cards": {
+        "label": "Quote cards",
+        "category": "Inspiration",
+        "description": (
+            "Individual quotes from Quotes Studio: featured, latest, or from one category. "
+            "Hidden until there is a published quote to show."
+        ),
+        "variants": {"grid_3": "Three-column cards", "carousel": "Horizontal scrolling row"},
+        "fields": {
+            "eyebrow": EYEBROW,
+            "heading": HEADING,
+            "mode": _f(
+                "select",
+                "Which quotes",
+                choices={
+                    "featured": "Featured quotes",
+                    "latest": "Latest quotes",
+                    "affirmations": "Latest affirmations",
+                    "category": "From one category (slug below)",
+                },
+                default="featured",
+            ),
+            "category": text("Category slug", 120, show_for_mode="category"),
+            "count": _f("number", "Number of quotes", min=1, max=12, default=3),
+            "cta": cta("Link button"),
+        },
+        "design": ["background", "spacing", "align"],
+        "defaults": {
+            "variant": "grid_3",
+            "design": {"background": "cream", "spacing": "md"},
+            "content": {"heading": "Words for today", "mode": "featured", "count": 3},
+        },
+    },
     "inspirational_message": {
         "label": "Inspirational message",
         "category": "Inspiration",
@@ -1287,6 +1353,7 @@ SIDEBAR_TYPES = (
     "article_collection",
     "latest_articles",
     "quote_collections",
+    "daily_inspiration",
     "topics_grid",
     "sponsored_banner",
     "brand_spotlight",

@@ -3,6 +3,9 @@ import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate } from "react-router";
 import { useShopApi } from "@/components/products/shopApiContext";
+import { DailyCard } from "@/components/quotes/QuoteCard";
+import { useQuoteData } from "@/hooks/useContent";
+import { quoteKeys } from "@/store/slices/quoteLibrarySlice";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -114,11 +117,26 @@ function NewsletterSummary() {
   );
 }
 
+function DailyInspiration() {
+  const daily = useQuoteData(quoteKeys.daily());
+  const item = daily.data?.quote ?? daily.data?.affirmation;
+  if (!item) return null;
+  return (
+    <DailyCard
+      item={item}
+      date={daily.data.date}
+      label={daily.data.quote ? "Quote of the Day" : "Affirmation of the Day"}
+      className="py-6 sm:py-8"
+    />
+  );
+}
+
 function Overview({ customer }) {
   const location = useLocation();
   const welcome = location.state?.welcome;
   return (
     <div className="space-y-6">
+      <DailyInspiration />
       {welcome && (
         <p role="status" className="rounded-2xl bg-sage-50 p-4">
           Welcome! Your account is ready.

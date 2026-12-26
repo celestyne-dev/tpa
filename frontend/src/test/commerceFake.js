@@ -386,12 +386,46 @@ export function guestOrderFor(status = "awaiting_payment", overrides = {}) {
 }
 
 /** In-memory customer API (cart quotes, checkout, account, library). */
+/** Saved quotes and private boards (in-memory, per fake). */
+export function createQuoteShopApi() {
+  const saved = new Set();
+  const boards = [];
+  const ok = (data) => Promise.resolve({ data });
+  return {
+    savedQuotes: vi.fn(() => ok({ items: [], categories: [], ids: [...saved] })),
+    saveQuote: vi.fn((id) => {
+      saved.add(id);
+      return ok({ saved: true, ids: [...saved] });
+    }),
+    unsaveQuote: vi.fn((id) => {
+      saved.delete(id);
+      return ok({ saved: false, ids: [...saved] });
+    }),
+    mergeSavedQuotes: vi.fn((ids) => {
+      ids.forEach((i) => saved.add(i));
+      return ok({ added: ids.length, ids: [...saved] });
+    }),
+    quoteBoards: vi.fn(() => ok(boards)),
+    quoteBoard: vi.fn((id) => ok({ ...boards.find((b) => b.id === id), items: [] })),
+    createQuoteBoard: vi.fn((name) => {
+      const board = { id: boards.length + 1, name, count: 0, preview: [] };
+      boards.push(board);
+      return ok(board);
+    }),
+    renameQuoteBoard: vi.fn(),
+    deleteQuoteBoard: vi.fn(),
+    addToQuoteBoard: vi.fn(() => ok({})),
+    removeFromQuoteBoard: vi.fn(() => ok({})),
+  };
+}
+
 export function createFakeShopApi({ customer = null, open = true, owned = [] } = {}) {
   let current = customer;
   const ok = (data) => Promise.resolve({ data });
   return {
     ...createAssessmentShopApi(),
     ...createCourseShopApi(),
+    ...createQuoteShopApi(),
     status: vi.fn(() => ok(quoteFor([], "USD", { open }).checkout)),
     quote: vi.fn((ids, currency) => ok(quoteFor(ids, currency, { open, owned }))),
     me: vi.fn(() => {
