@@ -147,6 +147,7 @@ from .partnerships import (
     RateCard,
     SponsorshipCampaign,
 )
+from .promotions import Promotion, PromotionRedemption
 from .publishing import PublishJob, Redirect
 from .question_banks import BankQuestion, QuestionBank
 from .quotes import (
@@ -178,6 +179,8 @@ from .user import (
 )
 
 __all__ = [
+    "Promotion",
+    "PromotionRedemption",
     "AnalyticsDailyPage",
     "AnalyticsDailySource",
     "AnalyticsPageView",

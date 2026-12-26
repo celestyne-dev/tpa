@@ -1953,7 +1953,7 @@ def test_certificate_completion_awards_upgrade_keeps_certificates_as_they_are(tm
         assert "email_status" not in columns and "replaces_id" not in columns
 
 
-HEAD = "d8f3a6b1c274"
+HEAD = "a9e4c7b2d518"
 
 
 def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
@@ -1976,6 +1976,7 @@ def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
         "a4d7e2c9b630",  # content imports (Publishing Studio)
         "c5e1f7a2b948",  # learning paths and saved templates
         "d8f3a6b1c274",  # quotes & daily inspiration studio
+        "a9e4c7b2d518",  # commerce studio: promotions (USD-first)
     ]
     chain = [
         r.revision
@@ -2127,3 +2128,48 @@ def test_quotes_studio_migration_is_additive_and_reversible(tmp_path):
         assert set(inspect(db.engine).get_table_names()) == before
         kinds = db.session.execute(text("SELECT kind FROM content_imports")).scalars().all()
         assert kinds == ["quotes"]
+
+
+def test_commerce_studio_migration_is_additive_and_keeps_orders(tmp_path):
+    """a9e4c7b2d518 only adds the promotion tables and two order columns; existing orders
+    (amounts, currencies) are untouched, and it downgrades back to the same tables."""
+    app = _app(tmp_path, "commerce_studio.db")
+    with app.app_context():
+        upgrade(directory=MIGRATIONS, revision="d8f3a6b1c274")
+        before = set(inspect(db.engine).get_table_names())
+        order_columns = {c["name"] for c in inspect(db.engine).get_columns("orders")}
+        db.session.execute(
+            text(
+                "INSERT INTO customers (public_id, email, display_name, status, "
+                "is_test_account, support_notes, created_at, updated_at) VALUES ('c1', "
+                "'a@example.com', 'A', 'active', 0, '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+        )
+        cid = db.session.execute(text("SELECT id FROM customers")).scalar()
+        db.session.execute(
+            text(
+                "INSERT INTO orders (number, public_id, customer_id, email, status, currency, "
+                "subtotal_minor, discount_minor, tax_minor, total_minor, refunded_minor, provider,"
+                " mode, idempotency_key, cart_hash, terms_version, needs_review, review_reason, "
+                "notes, is_guest, kind, created_at, updated_at) VALUES ('TPA-1', 'o1', :c, "
+                "'a@example.com', 'paid', 'KES', 195000, 0, 0, 195000, 0, 'paystack', 'test', 'k1',"
+                " '', '', 0, '', '', 0, 'purchase', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ),
+            {"c": cid},
+        )
+        db.session.commit()
+        upgrade(directory=MIGRATIONS, revision="a9e4c7b2d518")
+        assert set(inspect(db.engine).get_table_names()) - before == {
+            "promotions",
+            "promotion_redemptions",
+        }
+        row = db.session.execute(
+            text("SELECT currency, total_minor, promotion_code, promotion_id FROM orders")
+        ).one()
+        assert tuple(row) == ("KES", 195000, "", None)
+        db.session.remove()
+        downgrade(directory=MIGRATIONS, revision="d8f3a6b1c274")
+        db.session.remove()
+        assert set(inspect(db.engine).get_table_names()) == before
+        assert {c["name"] for c in inspect(db.engine).get_columns("orders")} == order_columns
+        assert db.session.execute(text("SELECT total_minor FROM orders")).scalar() == 195000

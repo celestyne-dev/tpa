@@ -40,10 +40,14 @@ def _signature() -> str:
 
 
 def _lines(order: Order) -> str:
-    return "\n".join(
-        f"- {item.title}: {format_money(item.line_total_minor, item.currency)}"
+    lines = [
+        f"- {item.title}: {format_money(item.unit_amount_minor, item.currency)}"
         for item in order.items
-    )
+    ]
+    if order.discount_minor:
+        label = f"Discount ({order.promotion_code})" if order.promotion_code else "Discount"
+        lines.append(f"- {label}: -{format_money(order.discount_minor, order.currency)}")
+    return "\n".join(lines)
 
 
 def render(template: str, context: dict[str, Any]) -> tuple[str, str]:

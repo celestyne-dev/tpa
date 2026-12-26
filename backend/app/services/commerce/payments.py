@@ -170,6 +170,9 @@ def apply_verified(
         sync_for_order(order)  # verified registered buyers start learning at once
         owned_before = _owned_elsewhere(order)
     receipt = _issue_receipt(order, tx)
+    from . import promotions
+
+    promotions.redeem(order)  # the promotion use is final once the payment is verified
     if previous_status == "cancelled":
         order.needs_review = True
         order.review_reason = "Paid after the order had expired or been cancelled."
@@ -267,8 +270,17 @@ def _issue_receipt(order: Order, tx: VerifiedTransaction) -> Receipt:
             "order_number": order.number,
             "customer_email": order.email,
             "currency": order.currency,
-            "items": [{"title": i.title, "amount_minor": i.line_total_minor} for i in order.items],
+            "items": [
+                {
+                    "title": i.title,
+                    "amount_minor": i.unit_amount_minor,
+                    "discount_minor": i.unit_amount_minor - i.line_total_minor,
+                }
+                for i in order.items
+            ],
             "subtotal_minor": order.subtotal_minor,
+            "discount_minor": order.discount_minor,
+            "promotion_code": order.promotion_code or "",
             "tax_minor": order.tax_minor,
             "total_minor": order.total_minor,
             "provider": "Paystack",
@@ -881,16 +893,33 @@ def get_refund(order: Order, refund_id: int) -> Refund:
 
 
 def expire_orders(now: datetime | None = None) -> int:
+    from . import promotions
+
     now = now or _now()
+    due = list(
+        db.session.scalars(
+            select(Order.id).where(
+                Order.status == "awaiting_payment",
+                Order.expires_at.is_not(None),
+                Order.expires_at <= now,
+            )
+        )
+    )
+    if not due:
+        return 0
     rows = db.session.execute(
         update(Order)
-        .where(
-            Order.status == "awaiting_payment",
-            Order.expires_at.is_not(None),
-            Order.expires_at <= now,
-        )
+        .where(Order.id.in_(due), Order.status == "awaiting_payment")
         .values(status="cancelled", cancelled_at=now, updated_at=now)
+        .execution_options(synchronize_session=False)
     )
+    # Give back promotion uses held by orders that really expired (not paid meanwhile).
+    for order in db.session.scalars(
+        select(Order).where(
+            Order.id.in_(due), Order.status == "cancelled", Order.promotion_id.is_not(None)
+        )
+    ):
+        promotions.release(order)
     return rows.rowcount or 0
 
 
