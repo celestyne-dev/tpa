@@ -20,14 +20,18 @@ export function SiteHeader() {
   );
   return (
     <header className="sticky top-0 z-40 border-b border-charcoal/[0.07] bg-ivory/90 backdrop-blur-md supports-[backdrop-filter]:bg-ivory/80">
-      <Container size="wide" className="flex h-20 items-center justify-between gap-6">
-        <div className="xl:shrink-0">
-          <Logo />
+      <Container
+        size="wide"
+        className="flex h-20 items-center justify-between gap-3 sm:gap-6 xl:gap-4"
+      >
+        <div className="min-w-0 xl:shrink-0">
+          <Logo header />
         </div>
         {/* Full menu from 1280px; narrower screens use the menu button, so the topic groups,
-            search, account and newsletter button never crowd or wrap. */}
+            search, account and newsletter button never crowd or wrap. The row is sized to fit
+            the 1216px content width; a test guards the spacing (SiteHeader.test.jsx). */}
         <nav aria-label="Main" className="hidden xl:block">
-          <ul className="flex items-center gap-5 2xl:gap-7">
+          <ul className="flex items-center gap-3">
             {desktopItems.map((item) => (
               <li key={`${item.label}-${item.href}`}>
                 {item.children ? (
@@ -41,7 +45,7 @@ export function SiteHeader() {
             ))}
           </ul>
         </nav>
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2 xl:gap-1.5">
           <HeaderShopLinks />
           {cta && (
             // Visibility lives on a wrapper: on the button itself "hidden" lost to the

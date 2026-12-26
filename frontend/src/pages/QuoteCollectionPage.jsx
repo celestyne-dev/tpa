@@ -7,6 +7,7 @@ import { Byline } from "@/components/articles/Byline";
 import { ShareLinks } from "@/components/articles/ShareLinks";
 import { LessonBody } from "@/components/courses/LessonBody";
 import { ArticleNewsletterCta } from "@/components/newsletter/ArticleNewsletterCta";
+import { NEWSLETTER_DESCRIPTION } from "@/components/newsletter/NewsletterPanel";
 import { MobileContents, SidebarContents } from "@/components/quotes/CollectionContents";
 import { collectionContents } from "@/components/quotes/collectionContents";
 import { CollectionDailyQuote, CollectionResources } from "@/components/quotes/CollectionSidebar";
@@ -66,7 +67,19 @@ export function QuoteCollectionView({
       key: "daily",
       element: <CollectionDailyQuote key="daily" />,
     },
-    { type: "newsletter_cta", key: "collection-newsletter", data: { show_learn_more: true } },
+    {
+      // Same wording as the article sidebar's default newsletter section (the quotes API
+      // sends no sidebar); the readiness check and form come from ArticleSidebar unchanged.
+      type: "newsletter_cta",
+      key: "collection-newsletter",
+      variant: "compact",
+      data: {
+        eyebrow: "Daily newsletter",
+        description: NEWSLETTER_DESCRIPTION,
+        show_first_name: false,
+        show_learn_more: true,
+      },
+    },
     extraResources.length > 0 && {
       type: "element",
       key: "resources",

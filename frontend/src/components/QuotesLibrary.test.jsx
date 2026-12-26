@@ -231,6 +231,10 @@ describe("quote library pages", () => {
       }),
     ).toBeVisible();
     expect(screen.getByText("Count steps.")).toBeVisible();
+    // No graphic: one centred reading column, not a two-column grid with an empty side.
+    const article = screen.getByRole("heading", { level: 1 }).closest("article");
+    expect(article).toHaveClass("max-w-[46rem]");
+    expect(article).not.toHaveClass("grid");
     await waitFor(() =>
       expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toMatch(
         /noindex/,

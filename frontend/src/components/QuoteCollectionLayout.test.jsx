@@ -302,3 +302,21 @@ describe("share menu placement", () => {
     expect(menuPlacement(at(400, 150), { width: 1024 })).toEqual({ x: "center", y: "below" });
   });
 });
+
+describe("site header", () => {
+  it("keeps search, log in and the menu button reachable by name at every size", async () => {
+    renderApp("/quotes");
+    await screen.findAllByRole("banner");
+    const header = document.querySelector("header.sticky");
+    expect(within(header).getByRole("link", { name: "Search articles" })).toBeInTheDocument();
+    // The text is visually hidden only below 360px; the accessible name never changes.
+    const login = within(header).getByRole("link", { name: "Log in" });
+    expect(login.querySelector("span")).toHaveClass("max-[359px]:sr-only");
+    expect(within(header).getByRole("button", { name: "Open menu" })).toBeInTheDocument();
+    // The full menu only appears from 1280px; the row is sized to fit the content width.
+    expect(within(header).getByRole("navigation", { name: "Main" })).toHaveClass(
+      "hidden",
+      "xl:block",
+    );
+  });
+});
