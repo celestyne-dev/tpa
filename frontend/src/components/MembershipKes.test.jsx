@@ -69,8 +69,8 @@ describe("membership page in KES", () => {
   it("shows KES prices, approximate USD, the saving and the billing terms", async () => {
     renderApp("/membership", { api: createFakeApi(kesContentApi()) });
     const prices = await screen.findByRole("list", { name: "Positive Circle prices" });
-    expect(within(prices).getByText("KES 650.00")).toBeInTheDocument();
-    expect(within(prices).getByText("KES 6,500.00")).toBeInTheDocument();
+    expect(within(prices).getByText("Ksh 650.00")).toBeInTheDocument();
+    expect(within(prices).getByText("Ksh 6,500.00")).toBeInTheDocument();
     // 65000 / 130 = 500 cents; 650000 / 130 = 5000 cents: estimates, labelled as such.
     expect(prices).toHaveTextContent("US$5.00 (approx.)");
     expect(prices).toHaveTextContent("US$50.00 (approx.)");
@@ -110,7 +110,7 @@ describe("membership dashboard", () => {
       renews_on: ACTIVE_SUB.current_period_end,
     });
     const line = await screen.findByText(/Renews automatically on/);
-    expect(line).toHaveTextContent("by card for KES 650.00");
+    expect(line).toHaveTextContent("by card for Ksh 650.00");
     expect(document.body).toHaveTextContent("US$5.00 (approx.)");
   });
 

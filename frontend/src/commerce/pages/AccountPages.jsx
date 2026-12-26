@@ -19,6 +19,7 @@ import { PasswordField } from "../PasswordField";
 import { RequireCustomer } from "../RequireCustomer";
 import { authErrorMessage } from "../authMessages";
 import { ResendVerification } from "./AuthPages";
+import { Money } from "@/components/commerce/Money";
 
 const STATUS_LABELS = {
   pending: "Pending",
@@ -88,7 +89,9 @@ function RecentOrders() {
               {o.test_mode ? " (test)" : ""}
             </span>
           </span>
-          <span className="font-semibold">{o.total.formatted}</span>
+          <span className="font-semibold">
+            <Money value={o.total} />
+          </span>
         </li>
       ))}
     </ul>
@@ -341,7 +344,9 @@ function OrderList() {
               </p>
             </div>
             <div className="text-right">
-              <p className="font-semibold">{order.total.formatted}</p>
+              <p className="font-semibold">
+                <Money value={order.total} />
+              </p>
               <p className="text-sm">
                 {STATUS_LABELS[order.status] ?? order.status}
                 {order.test_mode ? " (test)" : ""}
@@ -376,18 +381,24 @@ function OrderList() {
                 {receipt.data.receipt.items.map((i) => (
                   <li key={i.title} className="flex justify-between gap-4">
                     <span>{i.title}</span>
-                    <span>{i.amount.formatted}</span>
+                    <span>
+                      <Money value={i.amount} />
+                    </span>
                   </li>
                 ))}
               </ul>
               <p className="mt-2 flex justify-between border-t border-charcoal/10 pt-2 font-semibold">
                 <span>Total paid</span>
-                <span>{receipt.data.receipt.total.formatted}</span>
+                <span>
+                  <Money value={receipt.data.receipt.total} />
+                </span>
               </p>
               {order.refunded.amount_minor > 0 && (
                 <p className="mt-1 flex justify-between text-muted">
                   <span>Refunded</span>
-                  <span>{order.refunded.formatted}</span>
+                  <span>
+                    <Money value={order.refunded} />
+                  </span>
                 </p>
               )}
             </div>

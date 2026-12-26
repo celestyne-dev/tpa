@@ -59,12 +59,12 @@ describe("approximate US dollar amounts", () => {
     amount_minor: 195000,
     currency: "KES",
     amount: "1950.00",
-    formatted: "KES 1,950.00",
+    formatted: "Ksh 1,950.00",
   });
 
   it("shows the KES price with a clearly approximate USD amount", async () => {
     await priceTag({ display_currencies: ["KES"], usd_estimate: RATE });
-    expect(screen.getByText("KES 1,950.00")).toBeInTheDocument();
+    expect(screen.getByText("Ksh 1,950.00")).toBeInTheDocument();
     const estimate = document.querySelector("[data-usd-estimate]");
     expect(estimate).toHaveTextContent("≈ approximately US$15.06 (approx.)");
     // Never the KES number with a dollar sign.
@@ -73,7 +73,7 @@ describe("approximate US dollar amounts", () => {
 
   it("shows KES only without a rate", async () => {
     await priceTag({ display_currencies: ["KES"], usd_estimate: null });
-    expect(screen.getByText("KES 1,950.00")).toBeInTheDocument();
+    expect(screen.getByText("Ksh 1,950.00")).toBeInTheDocument();
     expect(document.querySelector("[data-usd-estimate]")).toBeNull();
     expect(document.body).not.toHaveTextContent("US$");
   });
@@ -86,10 +86,10 @@ describe("checkout in KES", () => {
       api: apiWith({ display_currencies: ["KES"], usd_estimate: RATE }),
       shopApi: createFakeShopApi(),
     });
-    const pay = await screen.findByRole("button", { name: /Pay KES 1,950.00/ });
+    const pay = await screen.findByRole("button", { name: /Pay Ksh\s1,950\.00/ });
     expect(pay).toBeInTheDocument();
     const payment = screen.getByRole("region", { name: /Payment/ });
-    expect(payment).toHaveTextContent("You'll be charged KES 1,950.00");
+    expect(payment).toHaveTextContent("You'll be charged Ksh 1,950.00");
     expect(payment).toHaveTextContent("US$15.06 (approx.)");
     expect(screen.getAllByText(/US dollar amounts are approximate/).length).toBeGreaterThan(0);
   });
@@ -104,7 +104,7 @@ describe("checkout in KES", () => {
     expect(await screen.findByText(/Please log in or create an account to buy/)).toBeVisible();
     expect(screen.queryByRole("radio", { name: /Continue as guest/ })).toBeNull();
     expect(screen.queryByLabelText(/Email address \*/)).toBeNull();
-    expect(screen.getByRole("button", { name: /Pay KES/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Pay Ksh/ })).toBeDisabled();
     expect(shopApi.guestCheckout).not.toHaveBeenCalled();
   });
 });

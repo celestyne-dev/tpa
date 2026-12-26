@@ -10,6 +10,7 @@ import { routes } from "@/config/navigation";
 import { useAccountStatus } from "@/hooks/useAccountStatus";
 import { fieldErrors } from "../hooks";
 import { LibraryItems } from "../LibraryItems";
+import { Money } from "@/components/commerce/Money";
 
 const TOKEN_KEY = "tpa-guest-access";
 
@@ -160,7 +161,7 @@ function Purchases({ token, onExpired }) {
                   <span className="block text-muted">{order.items.join(", ")}</span>
                 </span>
                 <span className="text-right">
-                  {order.total.formatted}
+                  <Money value={order.total} />
                   <span className="block text-muted">
                     {STATUS_LABELS[order.status] ?? order.status}
                   </span>

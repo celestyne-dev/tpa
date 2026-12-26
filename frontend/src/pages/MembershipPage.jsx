@@ -16,6 +16,8 @@ import { Section } from "@/components/ui/Section";
 import { routes } from "@/config/navigation";
 import { useAccountStatus } from "@/hooks/useAccountStatus";
 import { useMemberships } from "@/hooks/useContent";
+import { Money } from "@/components/commerce/Money";
+import { formatMoney } from "@/commerce/currency";
 
 const INTERVAL_LABEL = { month: "per month", year: "per year" };
 
@@ -135,7 +137,7 @@ function JoinButtons({ plan, describedBy }) {
           >
             {state.busy === p.id
               ? "Starting checkout…"
-              : `Join ${p.interval === "month" ? "monthly" : "yearly"} · ${p.price.formatted}`}
+              : `Join ${p.interval === "month" ? "monthly" : "yearly"} · ${formatMoney(p.price)}`}
           </button>
         ))}
       </div>
@@ -246,7 +248,7 @@ function PlanCard({ plan, billing }) {
                 {p.interval === "month" ? "Monthly" : "Yearly"}
               </p>
               <p className="mt-1 text-3xl font-semibold">
-                {p.price.formatted}
+                <Money value={p.price} />
                 <span className="ml-1 text-base font-normal text-muted">
                   {INTERVAL_LABEL[p.interval]}
                 </span>

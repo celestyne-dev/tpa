@@ -22,7 +22,7 @@ describe("shop", () => {
     renderApp("/shop");
     const calm = await screen.findByRole("heading", { name: "Calm Mornings Workbook" });
     const card = calm.closest("li");
-    expect(within(card).getByText("USD 15.00")).toBeInTheDocument();
+    expect(within(card).getByText("$15.00")).toBeInTheDocument();
     const soon = screen.getByRole("heading", { name: "The Power of Starting Again" }).closest("li");
     expect(within(soon).getByText("Coming soon")).toBeInTheDocument();
     expect(within(soon).queryByText(/USD|KES/)).not.toBeInTheDocument();
@@ -50,7 +50,7 @@ describe("shop", () => {
     );
     await user.click(screen.getAllByRole("button", { name: "KES" })[0]);
     const calm = screen.getByRole("heading", { name: "Calm Mornings Workbook" }).closest("li");
-    expect(within(calm).getByText("KES 1,950.00")).toBeInTheDocument();
+    expect(within(calm).getByText("Ksh 1,950.00")).toBeInTheDocument();
     const usdOnly = screen.getByRole("heading", { name: "Deep Reset Journal" }).closest("li");
     expect(within(usdOnly).getByText(/Not priced in KES \(available in USD\)/)).toBeInTheDocument();
   });
@@ -63,7 +63,7 @@ describe("product page", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Calm Mornings Workbook" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("USD 15.00")).toBeInTheDocument();
+    expect(screen.getByText("$15.00")).toBeInTheDocument();
     expect(screen.getByText("40")).toBeInTheDocument(); // real page count entered by the editor
     expect(screen.getByText("Is it printable?")).toBeInTheDocument();
     const ld = [...document.head.querySelectorAll('script[type="application/ld+json"]')]
@@ -123,14 +123,14 @@ describe("cart and checkout", () => {
     const shopApi = createFakeShopApi({ open: false });
     renderApp("/cart", { shopApi });
     expect(await screen.findByText("Coming soon — not available to buy yet.")).toBeInTheDocument();
-    expect(shopApi.quote).toHaveBeenCalledWith([CALM, SOON], "USD");
+    expect(shopApi.quote).toHaveBeenCalledWith([CALM, SOON], "USD", "");
     expect(screen.getByText("Checkout isn't open")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Continue to checkout" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
     await user.click(screen.getByRole("button", { name: "Remove The Power of Starting Again" }));
-    await waitFor(() => expect(shopApi.quote).toHaveBeenLastCalledWith([CALM], "USD"));
+    await waitFor(() => expect(shopApi.quote).toHaveBeenLastCalledWith([CALM], "USD", ""));
     expect(cartStore.getSnapshot()).toHaveLength(1);
   });
 
@@ -139,7 +139,7 @@ describe("cart and checkout", () => {
     renderApp("/checkout");
     expect(await screen.findByRole("radio", { name: /Continue as guest/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /Log in/ })).not.toBeChecked();
-    expect(screen.getByRole("button", { name: /Pay USD 15.00/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Pay \$15.00/ })).toBeDisabled();
   });
 
   it("sends the server total and an idempotency key, then hands off to Paystack", async () => {
@@ -150,7 +150,7 @@ describe("cart and checkout", () => {
     expect(
       await screen.findByText("Test mode — no real money will be charged"),
     ).toBeInTheDocument();
-    const pay = await screen.findByRole("button", { name: /Pay USD 15.00/ });
+    const pay = await screen.findByRole("button", { name: /Pay \$15.00/ });
     expect(pay).toBeDisabled(); // terms not accepted yet
     await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
     await confirmAge(user, document.body);
@@ -183,7 +183,7 @@ describe("cart and checkout", () => {
     renderApp("/checkout", { shopApi });
     await user.click(await screen.findByRole("checkbox", { name: /terms of sale/ }));
     await confirmAge(user, document.body);
-    await user.click(screen.getByRole("button", { name: /Pay USD 15.00/ }));
+    await user.click(screen.getByRole("button", { name: /Pay \$15.00/ }));
     expect(await screen.findByText(/price has changed/)).toBeInTheDocument();
     expect(redirectTo.go).not.toHaveBeenCalled();
   });
@@ -198,7 +198,7 @@ describe("cart and checkout", () => {
     expect(note).toHaveTextContent("downloads and courses you buy appear in this account");
     expect(note).toHaveTextContent("needed to join a membership");
     expect(within(note).getByRole("button", { name: "Resend confirmation email" })).toBeVisible();
-    const pay = screen.getByRole("button", { name: /Pay USD 15.00/ });
+    const pay = screen.getByRole("button", { name: /Pay \$15.00/ });
     expect(pay).toBeDisabled(); // terms and age still required
     await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
     await confirmAge(user, document.body);
@@ -216,7 +216,7 @@ describe("cart and checkout", () => {
   it("shows no confirmation note to confirmed customers", async () => {
     cartStore.add({ id: CALM, slug: "calm-mornings-workbook", title: "Calm" });
     renderApp("/checkout", { shopApi: createFakeShopApi({ customer: customerProfile() }) });
-    await screen.findByRole("button", { name: /Pay USD 15.00/ });
+    await screen.findByRole("button", { name: /Pay \$15.00/ });
     expect(screen.queryByText(/You can pay now/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resend confirmation email" })).toBeNull();
   });

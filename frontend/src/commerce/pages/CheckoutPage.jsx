@@ -22,6 +22,8 @@ import { newKey, redirectTo } from "../hooks";
 import { OrderSummary } from "../OrderSummary";
 import { RegisterForm, SignInForm } from "./AuthPages";
 import { useQuote } from "../useQuote";
+import { Money } from "@/components/commerce/Money";
+import { formatMoney } from "@/commerce/currency";
 
 const CHANNEL_LABELS = {
   card: "Card",
@@ -157,12 +159,87 @@ function CheckoutAsStep({ mode, setMode, guest, setGuest, guestAllowed }) {
   );
 }
 
+/** Discount code entry. The code is only ever checked and applied by the server. */
+export function PromotionCodeField({ quote, applied, onApply, disabled }) {
+  const [value, setValue] = useState(applied);
+  const [open, setOpen] = useState(Boolean(applied));
+  const error = applied ? quote.promotion_error : null;
+  const active = quote.promotion?.code && quote.promotion.code === quote.promotion_code;
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-4 min-h-10 text-sm font-medium text-sage-800 underline-offset-4 hover:underline"
+      >
+        Have a discount code?
+      </button>
+    );
+  }
+  return (
+    <form
+      className="mt-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onApply(value.trim().toUpperCase());
+      }}
+    >
+      <label htmlFor="promotion-code" className="text-sm font-medium">
+        Discount code
+      </label>
+      <div className="mt-1 flex gap-2">
+        <input
+          id="promotion-code"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          maxLength={40}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error || active ? "promotion-code-status" : undefined}
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-charcoal/20 bg-white px-3 text-sm uppercase focus-visible:outline-2 focus-visible:outline-sage-700"
+        />
+        {active ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={disabled}
+            onClick={() => {
+              setValue("");
+              onApply("");
+            }}
+          >
+            Remove
+          </Button>
+        ) : (
+          <Button type="submit" variant="secondary" size="sm" disabled={disabled || !value.trim()}>
+            Apply
+          </Button>
+        )}
+      </div>
+      {error ? (
+        <p id="promotion-code-status" role="alert" className="mt-2 text-sm text-red-800">
+          {error}
+        </p>
+      ) : active ? (
+        <p id="promotion-code-status" role="status" className="mt-2 text-sm text-sage-800">
+          {quote.promotion.code} applied.
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
 export function CheckoutPage() {
   const shopApi = useShopApi();
   const items = useCart();
   const { customer, isLoading: customerLoading, refresh } = useCustomer();
   const { currency } = useDisplayCurrency();
-  const { quote, error: quoteError, reload, empty } = useQuote(items, currency);
+  // The discount code the shopper applied; the server decides whether it is valid.
+  const [promotionCode, setPromotionCode] = useState("");
+  const { quote, error: quoteError, reload, empty } = useQuote(items, currency, promotionCode);
   const estimate = useUsdEstimate();
   const navigate = useNavigate();
   const [accepted, setAccepted] = useState(false);
@@ -197,6 +274,7 @@ export function CheckoutPage() {
       idempotency_key: key,
       accept_terms: accepted,
       age_confirmed: adult,
+      ...(quote.promotion?.code ? { promotion_code: quote.promotion.code } : {}),
     };
     try {
       const res = asGuest
@@ -215,7 +293,7 @@ export function CheckoutPage() {
         });
     } catch (error) {
       const code = error.details?.code ?? error.code;
-      if (code === "price_changed" || code === "cart_changed") {
+      if (code === "price_changed" || code === "cart_changed" || code === "promotion_unavailable") {
         await reload();
         setState({ busy: false, error: null, notice: error.message, orderId: null });
       } else {
@@ -308,8 +386,11 @@ export function CheckoutPage() {
               {!status ? null : status.open ? (
                 <>
                   <p className="mt-2 text-sm text-muted">
-                    You'll be charged <strong>{quote.total.formatted}</strong> on Paystack's secure
-                    page. We never see or store card details.{" "}
+                    You'll be charged{" "}
+                    <strong>
+                      <Money value={quote.total} />
+                    </strong>{" "}
+                    on Paystack's secure page. We never see or store card details.{" "}
                     {customer
                       ? "Your library updates as soon as Paystack confirms the payment to us."
                       : "Your downloads are ready as soon as Paystack confirms the payment to us."}
@@ -391,7 +472,7 @@ export function CheckoutPage() {
                 {state.busy
                   ? "Starting secure payment…"
                   : quote
-                    ? `Pay ${quote.total.formatted}`
+                    ? `Pay ${formatMoney(quote.total)}`
                     : "Pay"}
               </Button>
             </section>
@@ -408,15 +489,26 @@ export function CheckoutPage() {
             ) : quote ? (
               <>
                 <OrderSummary quote={quote} compact />
-                {!quote.can_checkout && (
-                  <p className="mt-4 text-sm text-red-800">
-                    Some items can't be bought.{" "}
-                    <Link to={routes.cart} className="underline">
-                      Review your cart
-                    </Link>
-                    .
-                  </p>
-                )}
+                <PromotionCodeField
+                  quote={quote}
+                  applied={promotionCode}
+                  onApply={setPromotionCode}
+                  disabled={state.busy}
+                />
+                {!quote.can_checkout &&
+                  (quote.lines.some((l) => l.problem) ? (
+                    <p className="mt-4 text-sm text-red-800">
+                      Some items can't be bought.{" "}
+                      <Link to={routes.cart} className="underline">
+                        Review your cart
+                      </Link>
+                      .
+                    </p>
+                  ) : (
+                    <p role="status" className="mt-4 rounded-xl bg-beige/60 p-3 text-sm">
+                      {quote.warnings?.[0] ?? "Checkout isn't available right now."}
+                    </p>
+                  ))}
               </>
             ) : (
               <p role="status" className="mt-4 text-sm text-muted">

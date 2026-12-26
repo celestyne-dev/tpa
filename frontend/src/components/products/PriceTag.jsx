@@ -1,11 +1,11 @@
 import { priceIn } from "@/commerce/currency";
 import { cn } from "@/utils/format";
 import { UsdEstimate } from "./UsdEstimate";
+import { Money } from "@/components/commerce/Money";
 
 /**
- * The price in the shopper's display currency, always with its ISO code
- * (e.g. "USD 12.00"). Never converts: shows a note when there is no price in
- * that currency.
+ * The price in the shopper's display currency ("$12.00", announced as "12.00 US
+ * dollars"). Never converts: shows a note when there is no price in that currency.
  */
 export function PriceTag({ product, currency, size = "md", className }) {
   if (product.availability === "free") {
@@ -29,12 +29,12 @@ export function PriceTag({ product, currency, size = "md", className }) {
           size === "lg" ? "text-2xl sm:text-3xl" : "text-lg",
         )}
       >
-        {price.formatted}
+        <Money value={price} />
       </span>
       {price.compare_at && (
         <span className="text-sm text-muted line-through">
           <span className="sr-only">Was </span>
-          {price.compare_at.formatted}
+          <Money value={price.compare_at} />
         </span>
       )}
       {price.promotional && (
