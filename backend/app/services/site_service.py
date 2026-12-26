@@ -37,11 +37,12 @@ def _display_currencies() -> list[str]:
 def usd_estimate(v: dict[str, Any]) -> dict[str, Any] | None:
     """The display-only KES→USD rate, or None (then the site shows KES only).
 
-    Only when the setting is on, the rate is valid and the shop charges in KES."""
+    Only when the setting is on, the rate is valid and KES is the primary currency."""
     from ..cms.settings_registry import parse_exchange_rate
-    from ..payments.config import charge_currencies
+    from ..commerce.currency_policy import primary_currency
 
-    if not v.get("shop.usd_estimate") or "KES" not in charge_currencies():
+    # Only for a KES-first shop: with USD prices there is nothing to estimate.
+    if not v.get("shop.usd_estimate") or primary_currency() != "KES":
         return None
     rate = parse_exchange_rate(v.get("shop.usd_rate"))
     if rate is None:
@@ -202,6 +203,7 @@ def get_site_settings() -> dict[str, Any]:
             "intro": v["shop.intro"],
             "notice": v["shop.notice"],
             "display_currencies": _display_currencies(),
+            "primary_currency": _display_currencies()[0],
             # Approximate USD amounts next to KES prices (display only; never charged).
             "usd_estimate": usd_estimate(v),
             "guest_checkout": bool(v["shop.guest_checkout"]),

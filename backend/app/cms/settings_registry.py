@@ -262,6 +262,13 @@ BUTTON_SHAPES = {"pill": "Rounded pill", "rounded": "Softly rounded", "square": 
 IMAGE_STYLES = {"rounded": "Rounded corners", "soft": "Slightly rounded", "square": "Square"}
 
 
+def _config(name: str, fallback: str) -> str:
+    """A deployment default (e.g. the test suite's second currency), read lazily."""
+    from flask import current_app, has_app_context
+
+    return str(current_app.config.get(name, fallback) if has_app_context() else fallback)
+
+
 def _choice(key, label, group, choices, default, help_=""):
     return SettingDef(
         key, label, group, "choice", _const(default), 40, help_, choices=tuple(choices)
@@ -475,8 +482,31 @@ SETTINGS += [
         300,
         "Optional short notice at the top of the shop (e.g. about a launch). Leave empty to hide.",
     ),
-    # Batch 16. Prices, orders and Paystack charges are always in KES (CHARGE_CURRENCIES);
-    # these only add an approximate US dollar figure next to KES prices.
+    # Commerce Studio 2027: USD-first. Prices are entered and shown per currency; nothing is
+    # converted. Which currency can actually be paid is decided by Payment settings.
+    SettingDef(
+        "shop.primary_currency",
+        "Primary shop currency",
+        "Shop",
+        "choice",
+        lambda: _config("DEFAULT_PRIMARY_CURRENCY", "USD"),
+        3,
+        "The currency prices are shown in first (default US dollars). Changing it never "
+        "converts a price: products need a price set in that currency (Commerce Studio › "
+        "Currency).",
+        choices=("USD", "KES"),
+    ),
+    SettingDef(
+        "shop.secondary_currency",
+        "Optional second currency",
+        "Shop",
+        "choice",
+        lambda: _config("DEFAULT_SECONDARY_CURRENCY", ""),
+        3,
+        "Lets shoppers choose a second currency (e.g. Kenyan shillings) for products that "
+        "have a price set in it. Leave empty to show the primary currency only.",
+        choices=("", "USD", "KES"),
+    ),
     SettingDef(
         "shop.guest_checkout",
         "Allow guest checkout",
@@ -493,8 +523,9 @@ SETTINGS += [
         "Shop",
         "boolean",
         _const(False),
-        help="Adds an approximate USD amount next to KES prices for international visitors. "
-        "Customers are always charged the KES price; nothing is shown without a valid rate.",
+        help="Only when the primary currency is KES: adds an approximate USD amount next to "
+        "KES prices. Customers are always charged the KES price; nothing is shown without a "
+        "valid rate.",
     ),
     SettingDef(
         "shop.usd_rate",

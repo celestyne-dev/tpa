@@ -233,10 +233,16 @@ class BaseConfig:
     # How long the buyer's browser can open a guest order with its order token, and how long
     # after payment it can download from the order page (after that: the emailed link).
     GUEST_ORDER_ACCESS_HOURS = _int("GUEST_ORDER_ACCESS_HOURS", 168)
-    # The currencies the shop may charge in (Batch 16). TPA's Paystack account takes KES
-    # only, so prices, orders and charges are in KES; US dollar amounts on the site are
-    # display-only estimates (Settings › Shop) and are never sent to Paystack.
-    CHARGE_CURRENCIES = ("KES",)
+    # The currencies the code may ever charge in (the "charge ceiling"; Commerce Studio
+    # 2027). USD is the primary catalogue currency (Settings › Shop) and KES an optional
+    # secondary one. A currency is only actually charged once it is enabled in Payment
+    # settings and, for USD, a Super Admin has confirmed that Paystack enabled USD for the
+    # merchant account (see app/commerce/currency_policy.py). Nothing is ever converted.
+    CHARGE_CURRENCIES = tuple(
+        c.strip().upper() for c in _list("CHARGE_CURRENCIES", "USD,KES") if c.strip()
+    )
+    DEFAULT_PRIMARY_CURRENCY = "USD"
+    DEFAULT_SECONDARY_CURRENCY = ""
     GUEST_ORDER_DOWNLOAD_HOURS = _int("GUEST_ORDER_DOWNLOAD_HOURS", 24)
     RATELIMIT_GUEST_ACCESS = os.environ.get("RATELIMIT_GUEST_ACCESS", "3 per minute;10 per hour")
 
@@ -438,9 +444,12 @@ class TestingConfig(BaseConfig):
     INSTAGRAM_CONFIG_ID = "test-config-id"
     INSTAGRAM_ACCOUNT_ID = ""
     INSTAGRAM_OVERRIDE_RESPONSE_TYPE = False
-    # The older test suite prices and pays in USD as well as KES; the KES-only policy that
-    # production uses is tested in tests/test_kes_pricing_and_guest_checkout.py.
+    # The older test suite prices and pays in USD as well as KES (both catalogue currencies
+    # and both confirmed); the KES-only policy is tested in test_kes_pricing_and_guest_checkout.py
+    # and the USD-first policy in test_usd_first_commerce.py.
     CHARGE_CURRENCIES = ("USD", "KES")
+    DEFAULT_SECONDARY_CURRENCY = "KES"
+    PAYMENTS_ASSUME_CURRENCIES_CONFIRMED = True
     PAYSTACK_PUBLIC_KEY = ""
     PAYSTACK_API_BASE = "https://api.paystack.co"
     PAYMENTS_LIVE_ALLOWED = False

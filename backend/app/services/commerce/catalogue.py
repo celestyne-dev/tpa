@@ -359,11 +359,11 @@ def _price_list(prices: dict[str, dict[str, Any]], currencies: list[str]) -> lis
 
 
 def display_currencies() -> list[str]:
-    """The currencies prices are shown in: the charge currencies (KES). Approximate US
-    dollar amounts are added by the website from Settings › Shop, never as prices."""
-    from ...payments.config import charge_currencies
+    """The currencies prices are shown in: the primary currency (USD by default) and the
+    optional secondary one (Settings › Shop). Prices are never converted between them."""
+    from ...commerce.currency_policy import catalogue_currencies
 
-    return [c for c in charge_currencies() if c in CURRENCIES]
+    return [c for c in catalogue_currencies() if c in CURRENCIES]
 
 
 def effective_download_limit(product: Product) -> int | None:

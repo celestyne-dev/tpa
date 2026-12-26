@@ -39,6 +39,13 @@ DEFAULTS: dict[str, Any] = {
     "payments.terms_version": "",
     "payments.download_limit": None,
     "payments.live_attestation": None,
+    # Commerce Studio 2027: {"USD": {confirmed_at, by, by_id}} — a Super Admin confirms that
+    # the provider has enabled a currency for this merchant account before it can be charged.
+    "payments.currency_confirmations": None,
+}
+CURRENCY_CONFIRMATIONS = {
+    "USD": "Paystack has enabled US dollar payments for this business (international "
+    "payments approved and a USD settlement account verified in the Paystack dashboard).",
 }
 LIVE_ATTESTATIONS = {
     "merchant_verified": "The Paystack business is fully activated (compliance approved, "
@@ -100,23 +107,71 @@ def provider_status() -> dict[str, Any]:
 
 
 def charge_currencies() -> tuple[str, ...]:
-    """The currencies this shop may charge in at all (KES for TPA; see config)."""
-    return tuple(current_app.config.get("CHARGE_CURRENCIES") or ("KES",))
+    """The currencies the code may ever charge in (deployment ceiling; see config)."""
+    from ..commerce.currency_policy import charge_ceiling
+
+    return charge_ceiling() or ("USD",)
+
+
+def currency_confirmed(code: str) -> bool:
+    """Whether a currency that needs merchant approval (USD) has been confirmed."""
+    from ..commerce.currency_policy import NEEDS_MERCHANT_CONFIRMATION
+
+    if code not in NEEDS_MERCHANT_CONFIRMATION:
+        return True
+    if current_app.config.get("PAYMENTS_ASSUME_CURRENCIES_CONFIRMED") and (
+        current_app.config.get("ENV_NAME") != "production"
+    ):
+        return True  # the older test suite only; production never assumes
+    return bool((get_settings()["payments.currency_confirmations"] or {}).get(code))
 
 
 def checkout_currencies() -> list[str]:
     """Currencies a shopper can actually pay in right now (empty when checkout is closed).
 
-    Only charge currencies (KES), whatever else is ticked in the payment settings, so no
-    other currency is ever sent to Paystack."""
+    Enabled in Payment settings, supported by the provider, inside the charge ceiling, a
+    catalogue currency (primary or secondary) and, for USD, confirmed for the merchant
+    account. Nothing else is ever sent to Paystack."""
+    from ..commerce.currency_policy import catalogue_currencies
+
     settings = get_settings()
     provider = get_provider()
     allowed = charge_currencies()
+    shown = catalogue_currencies()
     return [
         c
         for c in settings["payments.currencies"]
-        if c in provider.supported_currencies and c in CURRENCIES and c in allowed
+        if c in provider.supported_currencies
+        and c in CURRENCIES
+        and c in allowed
+        and c in shown
+        and currency_confirmed(c)
     ]
+
+
+def currency_status() -> list[dict[str, Any]]:
+    """Per catalogue currency: shown, enabled, confirmed and actually payable (for admins)."""
+    from ..commerce.currency_policy import catalogue_currencies, primary_currency
+
+    settings = get_settings()
+    provider = get_provider()
+    payable = set(checkout_currencies()) if effective_mode() != "disabled" else set()
+    out = []
+    for code in dict.fromkeys([*catalogue_currencies(), *charge_currencies()]):
+        out.append(
+            {
+                "currency": code,
+                "primary": code == primary_currency(),
+                "shown": code in catalogue_currencies(),
+                "provider_supported": code in provider.supported_currencies,
+                "enabled": code in (settings["payments.currencies"] or []),
+                "needs_confirmation": code in CURRENCY_CONFIRMATIONS,
+                "confirmed": currency_confirmed(code),
+                "confirmation_text": CURRENCY_CONFIRMATIONS.get(code, ""),
+                "payable_now": code in payable,
+            }
+        )
+    return out
 
 
 def effective_mode() -> str:
@@ -157,11 +212,21 @@ def public_status(customer=None) -> dict[str, Any]:
         "mode": mode,
         "test_mode": mode == "test",
         "currencies": checkout_currencies() if mode != "disabled" else [],
+        # Catalogue currencies that are shown but cannot be paid yet (e.g. USD before
+        # Paystack enables it): the shop says so instead of charging another currency.
+        "unavailable_currencies": _unavailable_currencies(mode),
         "channels": list(get_settings()["payments.channels"] or []) if mode != "disabled" else [],
         "message": reason,
         "provider": "Paystack" if mode != "disabled" else None,
         "guest_checkout": _guest_checkout_enabled(),
     }
+
+
+def _unavailable_currencies(mode: str) -> list[str]:
+    from ..commerce.currency_policy import catalogue_currencies
+
+    payable = set(checkout_currencies()) if mode != "disabled" else set()
+    return [c for c in catalogue_currencies() if c not in payable]
 
 
 def _guest_checkout_enabled() -> bool:
@@ -213,6 +278,13 @@ def readiness() -> dict[str, Any]:
             "At least one checkout currency is enabled and supported by Paystack",
             bool(currencies) and not unsupported,
             f"Unsupported: {', '.join(unsupported)}" if unsupported else "",
+            "test",
+        ),
+        _check(
+            "currencies_confirmed",
+            "Every enabled currency that needs merchant approval (USD) is confirmed",
+            all(currency_confirmed(c) for c in currencies),
+            "Confirm USD in Payment settings once Paystack has enabled it for the business.",
             "test",
         ),
         _check(
@@ -295,6 +367,9 @@ def update_settings(changes: dict[str, Any], actor) -> dict[str, Any]:
         if full not in DEFAULTS or key in ("provider", "live_attestation"):
             errors[key] = ["Unknown or read-only setting."]
             continue
+        if key == "currency_confirmations":
+            errors[key] = ["Use the currency confirmation endpoint."]
+            continue
         if key == "checkout_mode":
             if value not in CHECKOUT_MODES:
                 errors[key] = [f"Use one of: {', '.join(CHECKOUT_MODES)}."]
@@ -315,6 +390,13 @@ def update_settings(changes: dict[str, Any], actor) -> dict[str, Any]:
                 errors[key] = [
                     f"Payments are taken in {', '.join(charge_currencies())} only "
                     f"(not {', '.join(other)})."
+                ]
+                continue
+            unconfirmed = [c for c in value if not currency_confirmed(c)]
+            if unconfirmed:
+                errors[key] = [
+                    f"Confirm first that Paystack has enabled {', '.join(unconfirmed)} for "
+                    "this business (Payment settings › Currencies)."
                 ]
                 continue
         elif key == "channels":
@@ -371,6 +453,37 @@ def update_settings(changes: dict[str, Any], actor) -> dict[str, Any]:
     if changed:
         audit_service.record("payments.settings_updated", "payments", actor=actor, details=changed)
     return {"changed": sorted(changed)}
+
+
+def confirm_currency(code: str, confirmed: bool, actor) -> dict[str, Any]:
+    """Record (or withdraw) the Super Admin's confirmation that the provider enabled a
+    currency for this merchant. Withdrawing it also stops charging in that currency."""
+    from ..services import audit_service
+
+    code = str(code or "").upper()
+    if code not in CURRENCY_CONFIRMATIONS:
+        raise ValidationError(details={"currency": ["This currency needs no confirmation."]})
+    if not isinstance(confirmed, bool):
+        raise ValidationError(details={"confirmed": ["Must be true or false."]})
+    current = dict(get_settings()["payments.currency_confirmations"] or {})
+    if confirmed:
+        current[code] = {
+            "confirmed_at": datetime.now(UTC).isoformat(),
+            "by": actor.display_name,
+            "by_id": actor.id,
+        }
+    else:
+        current.pop(code, None)
+        enabled = [c for c in get_settings()["payments.currencies"] or [] if c != code]
+        _set("payments.currencies", enabled, actor.id)
+    _set("payments.currency_confirmations", current, actor.id)
+    audit_service.record(
+        "payments.currency_confirmation",
+        "payments",
+        actor=actor,
+        details={"currency": code, "confirmed": confirmed},
+    )
+    return current
 
 
 def update_attestation(values: dict[str, Any], actor) -> dict[str, Any]:

@@ -42,10 +42,10 @@ from ..serializers import iso
 
 
 def plan_currencies() -> tuple[str, ...]:
-    """Currencies a membership price may be set in: the shop's charge currencies (KES)."""
-    from ...payments.config import charge_currencies
+    """Currencies a membership price may be set in: the catalogue currencies (USD first)."""
+    from ...commerce.currency_policy import catalogue_currencies
 
-    return charge_currencies()
+    return tuple(catalogue_currencies())
 
 
 def current_prices(plan: MembershipPlan) -> list[MembershipPlanPrice]:
