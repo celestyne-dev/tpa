@@ -5,6 +5,7 @@ import { useQuoteEvent } from "@/analytics/quoteEvents";
 import { ContentImage } from "@/components/ui/ContentImage";
 import { siteConfig } from "@/config/site";
 import { absoluteUrl, cn } from "@/utils/format";
+import { menuPlacement } from "./quoteMenu";
 import { useSavedQuotes } from "./savedQuotes";
 
 const lightButton =
@@ -35,6 +36,9 @@ export function QuoteActions({ quote, collection, className, compact = false, to
   const { isSaved, toggle } = useSavedQuotes();
   const [status, setStatus] = useState("");
   const [open, setOpen] = useState(false);
+  // Where the share menu opens, so it always stays on screen (decided when it opens).
+  const [place, setPlace] = useState({ x: "center", y: "above" });
+  const shareButton = useRef(null);
   const menuId = useId();
   const timer = useRef(null);
   const menuRef = useRef(null);
@@ -98,8 +102,10 @@ export function QuoteActions({ quote, collection, className, compact = false, to
           aria-haspopup="true"
           aria-expanded={open}
           aria-controls={menuId}
+          ref={shareButton}
           onClick={() => {
             track("share", meta);
+            if (!open) setPlace(menuPlacement(shareButton.current));
             setOpen((v) => !v);
           }}
         >
@@ -108,7 +114,13 @@ export function QuoteActions({ quote, collection, className, compact = false, to
         {open && (
           <ul
             id={menuId}
-            className="absolute bottom-full left-1/2 z-20 mb-2 w-52 -translate-x-1/2 rounded-2xl border border-charcoal/10 bg-white p-1.5 text-sm shadow-lg"
+            className={cn(
+              "absolute z-20 m-0 w-52 list-none space-y-0 rounded-2xl border border-charcoal/10 bg-white p-1.5 text-sm text-charcoal shadow-lg [&_a]:text-charcoal [&_a]:no-underline",
+              place.y === "above" ? "bottom-full mb-2" : "top-full mt-2",
+              place.x === "start" && "left-0",
+              place.x === "end" && "right-0",
+              place.x === "center" && "left-1/2 -translate-x-1/2",
+            )}
           >
             {canNativeShare && (
               <li>

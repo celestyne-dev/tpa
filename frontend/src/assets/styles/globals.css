@@ -197,6 +197,11 @@
     @apply text-sage-700 underline decoration-gold-400 underline-offset-4 hover:text-sage-800;
   }
 
+  /* Quote collections: section links land below the fixed site header. */
+  .quote-collection :is(h2, h3)[id] {
+    scroll-margin-top: 7rem;
+  }
+
   /* Legal / long-form utility pages. */
   .prose-legal {
     @apply text-base leading-[1.8] text-ink;
