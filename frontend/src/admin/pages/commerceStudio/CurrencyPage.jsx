@@ -103,7 +103,7 @@ export function CurrencyPage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] text-left text-sm">
+              <table className="w-full text-left text-sm">
                 <caption className="sr-only">KES prices and their USD prices</caption>
                 <thead className="text-xs text-muted uppercase">
                   <tr>
@@ -149,7 +149,7 @@ export function CurrencyPage() {
                             setPreview(null);
                             setAmounts({ ...amounts, [rowKey(r)]: e.target.value });
                           }}
-                          className="min-h-10 w-32 rounded-lg border border-charcoal/20 px-2"
+                          className="min-h-10 w-24 rounded-lg border border-charcoal/20 px-2 sm:w-32"
                         />
                         {r.suggested && (
                           <button

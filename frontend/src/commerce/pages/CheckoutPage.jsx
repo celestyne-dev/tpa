@@ -330,7 +330,7 @@ export function CheckoutPage() {
             Test mode — no real money will be charged
           </p>
         )}
-        <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_24rem]">
+        <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="space-y-6">
             {customerLoading ? (
               <p role="status" className="text-muted">
