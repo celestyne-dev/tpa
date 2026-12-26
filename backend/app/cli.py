@@ -871,15 +871,35 @@ def quotes_seed_terms():
     click.echo(f"Added {added} quote categories/themes.")
 
 
-@quotes_cli.command("run-image-jobs")
-@click.option("--seconds", default=50, show_default=True, help="Stop after this long.")
-def quotes_run_image_jobs(seconds: int):
-    """Work through queued Image Studio jobs (they also run from the Image Studio page)."""
-    from .services.quotes.images.jobs import run_pending
+@quotes_cli.command("image-worker")
+@click.option("--interval", default=5.0, show_default=True, help="Seconds between polls.")
+@click.option("--once", is_flag=True, help="Process what is queued, then exit.")
+@click.option("--max-items", type=int, default=None, help="Exit after this many items.")
+def quotes_image_worker(interval: float, once: bool, max_items: int | None):
+    """Background Image Studio worker (run by the quote-images systemd service)."""
+    from .services.quotes.images.jobs import check_writable, run_worker
 
-    result = run_pending(float(seconds))
-    db.session.commit()
-    click.echo(f"Image jobs: {result['steps']} step(s) processed.")
+    problems = check_writable()
+    if problems:
+        for problem in problems:
+            click.echo(f"Image worker cannot start: {problem}", err=True)
+        raise SystemExit(78)  # EX_CONFIG: systemd shows the unit as failed
+    result = run_worker(
+        interval=interval, once=once, max_items=max_items, log=lambda m: click.echo(m)
+    )
+    click.echo(f"Image worker stopped after {result['processed']} item(s).")
+
+
+@quotes_cli.command("image-worker-status")
+def quotes_image_worker_status():
+    """Show whether the background image worker is alive (exit 1 if not)."""
+    import json
+
+    from .services.quotes.images.jobs import worker_status
+
+    status = worker_status()
+    click.echo(json.dumps(status))
+    raise SystemExit(0 if status["alive"] else 1)
 
 
 @quotes_cli.command("prune")

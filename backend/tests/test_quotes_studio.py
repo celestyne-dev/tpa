@@ -176,7 +176,10 @@ def test_schedule_archive_restore_delete_and_revisions(editor, app):
     from app.services.quotes.library import publish_due
 
     with app.app_context():
-        assert publish_due(datetime.now(UTC) + timedelta(hours=3)) == [q["id"]]
+        # Not yet due: nothing happens; once its time has passed it goes live.
+        assert publish_due() == []
+        db.session.get(Quote, q["id"]).published_at = datetime.now(UTC) - timedelta(minutes=1)
+        assert publish_due() == [q["id"]]
         db.session.commit()
     assert editor.get(f"{PUB}/quotes/{q['slug']}").status_code == 200
     # Published quotes can't be deleted (archive instead); slug is locked.
@@ -809,9 +812,18 @@ def test_design_validation_rejects_unknown_and_unsafe_values():
     assert presets.size_of("custom-800x1000") == (800, 1000)
 
 
+def _drain(app):
+    """Run the background image worker until the queue is empty (as the service would)."""
+    from app.services.quotes.images.jobs import run_worker
+
+    with app.app_context():
+        return run_worker(once=True, interval=0.01, log=lambda _m: None)["processed"]
+
+
 def test_preview_templates_and_batch_job_with_retry_zip(editor, app):
     q1 = _published(editor, text="Make room for joy.", allow_downloads=True)
-    q2 = _create(editor, text="Tiny wins matter.")
+    q2 = _published(editor, text="Tiny wins matter.", allow_social=True)
+    draft = _create(editor, text="Not approved yet.")
     prev = editor.post(
         f"{QS}/images/preview",
         {"template": "preset:sage_botanical", "quote_id": q1["id"], "size": "square"},
@@ -830,6 +842,11 @@ def test_preview_templates_and_batch_job_with_retry_zip(editor, app):
     assert exported["schema"] == "tpa.quote-image-template/1"
     dup = editor.post(f"{QS}/images/templates/{tpl['id']}/duplicate", {}).get_json()["data"]
     assert dup["name"] == "My sage (copy)"
+    # A draft without approved rights can't be made into graphics for distribution.
+    refused = editor.post(f"{QS}/image-jobs", {"quote_ids": [q1["id"], draft["id"]]})
+    assert refused.status_code == 400 and "can't be made into graphics" in refused.get_data(
+        as_text=True
+    )
     job = editor.post(
         f"{QS}/image-jobs",
         {
@@ -840,41 +857,37 @@ def test_preview_templates_and_batch_job_with_retry_zip(editor, app):
         },
     ).get_json()["data"]
     assert job["total"] == 4 and job["status"] == "queued"
-    for _ in range(5):
-        job = editor.post(f"{QS}/image-jobs/{job['id']}/run", {}).get_json()["data"]
-        if job["status"] not in ("queued", "running"):
-            break
-    assert job["status"] == "completed" and job["done"] == 4
-    detail = editor.get(f"{QS}/image-jobs/{job['id']}").get_json()["data"]
-    one = editor.get(detail["items"][0]["url"].replace("/api/v1", "/api/v1", 1))
+    # The page no longer drives processing: the background worker does.
+    assert editor.post(f"{QS}/image-jobs/{job['id']}/run", {}).status_code == 404
+    listing = editor.get(f"{QS}/image-jobs").get_json()["data"]
+    assert listing["worker"]["queued_items"] == 4 and not listing["worker"]["alive"]
+    assert _drain(app) == 4
+    job = editor.get(f"{QS}/image-jobs/{job['id']}").get_json()["data"]
+    assert job["status"] == "completed" and job["done"] == 4 and job["progress"] == 100
+    assert editor.get(f"{QS}/image-jobs").get_json()["data"]["worker"]["state"] == "stopped"
+    one = editor.get(job["items"][0]["url"])
     assert one.status_code == 200 and one.mimetype == "image/jpeg"
     zdata = editor.get(f"{QS}/image-jobs/{job['id']}/download.zip").data
-    names = zipfile.ZipFile(io.BytesIO(zdata)).namelist()
+    archive = zipfile.ZipFile(io.BytesIO(zdata))
+    names = archive.namelist()
     assert len([n for n in names if n.endswith(".jpg")]) == 4 and "manifest.csv" in names
+    assert all(not n.startswith(("/", "..")) and ".." not in n for n in names)
     with app.app_context():
-        # Only the approved quote's graphics reach the Media Library; the draft's stay in
-        # the private job with a warning.
-        assert db.session.query(QuoteImage).count() == 2
-        assert {i.quote_id for i in db.session.query(QuoteImage)} == {q1["id"]}
-        assert db.session.get(Quote, q2["id"]).image_id is None
+        assert db.session.query(QuoteImage).count() == 4
         quote = db.session.get(Quote, q1["id"])
         assert quote.image_id is not None and quote.image_alt
         from app.services.admin.media_admin import usages_for
 
         asset = db.session.get(MediaAsset, quote.image_id)
         assert usages_for(asset)  # never reported as unused
-    draft_items = [i for i in detail["items"] if i.get("quote_id") == q2["id"]]
-    assert draft_items and all(
-        any("Not saved to the Media Library" in w for w in i.get("warnings") or [])
-        for i in draft_items
-    )
+        assert asset.visibility == "public"  # the quote is live and its rights allow it
     retry = editor.post(f"{QS}/image-jobs/{job['id']}/retry", {}).get_json()["data"]
     assert retry["done"] == 4
     assert editor.delete(f"{QS}/image-jobs/{job['id']}").status_code == 200
 
 
 def test_job_limits_and_quota(editor, app):
-    q = _create(editor, text="Limits.")
+    q = _published(editor, text="Limits.", allow_downloads=True)
     assert editor.post(f"{QS}/image-jobs", {"quote_ids": [q["id"]] * 201}).status_code == 400
     assert (
         editor.post(

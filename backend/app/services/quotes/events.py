@@ -33,7 +33,7 @@ from ...models import (
     QuoteTerm,
 )
 from ...models.quotes import QUOTE_EVENTS, quote_term_links
-from .library import attribution_line
+from .library import attribution_line, live_condition
 
 MAX_BODY = 512
 
@@ -91,7 +91,7 @@ def collect(raw: bytes) -> dict[str, Any]:
         quote_id = (
             db.session.scalar(
                 select(Quote.id).where(
-                    (Quote.public_id == ref) | (Quote.slug == ref), Quote.status == "published"
+                    (Quote.public_id == ref) | (Quote.slug == ref), live_condition()
                 )
             )
             or 0

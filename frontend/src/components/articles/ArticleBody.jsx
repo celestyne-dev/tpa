@@ -3,6 +3,7 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { QuoteActions } from "@/components/quotes/QuoteCard";
 import { ContentImage, IMAGE_SIZES } from "@/components/ui/ContentImage";
+import { imageFit, ratioOf } from "@/components/ui/imageFit";
 import { routes } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { absoluteUrl, cn, formatDate, slugify } from "@/utils/format";
@@ -246,8 +247,15 @@ function Figure({ image, caption, align = "center", pinDescription }) {
           : IMAGE_SIZES.body;
   const text = caption || image.caption;
   return (
-    <figure className={cn("not-prose", alignClass[align])}>
-      <ContentImage image={image} sizes={sizes} className="w-full rounded-2xl" />
+    <figure
+      className={cn(
+        "not-prose",
+        alignClass[align],
+        // Portrait graphics are shown whole at a readable size, never stretched to the column.
+        (ratioOf(image) ?? 1.5) < 0.95 && "mx-auto max-w-[26rem]",
+      )}
+    >
+      <ContentImage image={image} sizes={sizes} className="h-auto w-full rounded-2xl" />
       {(text || credit) && (
         <figcaption className="mt-2 text-sm text-muted">
           {text}
@@ -466,7 +474,10 @@ function ArticleBlocks({ blocks }) {
                       <ContentImage
                         image={item.image}
                         sizes={IMAGE_SIZES.gallery}
-                        className="aspect-square w-full rounded-xl object-cover"
+                        className={cn(
+                          "aspect-square w-full rounded-xl bg-beige",
+                          imageFit(item.image, 1),
+                        )}
                       />
                       {item.caption && <p className="mt-1 text-xs text-muted">{item.caption}</p>}
                     </li>
@@ -544,7 +555,7 @@ function ArticleBlocks({ blocks }) {
                           image={a.image}
                           fill
                           sizes={IMAGE_SIZES.thumb}
-                          className="object-cover"
+                          className={imageFit(a.image, 1)}
                         />
                       </span>
                       <Link

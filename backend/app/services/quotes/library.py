@@ -25,10 +25,11 @@ from __future__ import annotations
 import re
 import secrets
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlparse
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from ...auth.permissions import Permission as P
 from ...auth.rbac import effective_permissions
@@ -230,7 +231,9 @@ def attribution_line(quote: Quote) -> str:
 def usage_permissions(quote: Quote) -> dict[str, bool]:
     """What the rights and review state actually permit (switches can only narrow it)."""
     approved = quote.approval_status == "approved"
-    reviewed = is_house(quote) or quote.verification_status in ("verified", "disputed")
+    # Graphics and social posts spread a quote further than a page does, so a disputed
+    # attribution never qualifies (it can still be shown, labelled, on the site).
+    reviewed = is_house(quote) or quote.verification_status in ("verified", "not_applicable")
     rights_ok = quote.rights_status in DOWNLOAD_RIGHTS and reviewed and approved
     return {
         "downloads": bool(quote.allow_downloads and rights_ok),
@@ -256,6 +259,34 @@ def publish_problems(quote: Quote) -> list[str]:
     if placeholder := placeholder_problem(quote.text, quote.title, quote.reflection):
         problems.append(placeholder)
     return problems
+
+
+def live_condition(now: datetime | None = None):
+    """The one rule for what the public may see: published, approved, due, and (for
+    third-party quotes) reviewed with rights recorded. Every public query uses it."""
+    now = now or _now()
+    return and_(
+        Quote.status == "published",
+        Quote.approval_status == "approved",
+        or_(Quote.published_at.is_(None), Quote.published_at <= now),
+        or_(
+            Quote.author_designation == "tpa",
+            and_(
+                Quote.verification_status != "unverified",
+                Quote.rights_status != "not_established",
+            ),
+        ),
+    )
+
+
+def is_live(quote: Quote | None, now: datetime | None = None) -> bool:
+    if quote is None or quote.status != "published" or quote.approval_status != "approved":
+        return False
+    if quote.published_at is not None and quote.published_at > (now or _now()):
+        return False
+    return is_house(quote) or (
+        quote.verification_status != "unverified" and quote.rights_status != "not_established"
+    )
 
 
 def term_refs(quote: Quote, kind: str | None = None) -> list[dict[str, Any]]:
@@ -323,6 +354,8 @@ def detail(quote: Quote, actor: User) -> dict[str, Any]:
                 "image": qi.media_asset.as_image() if qi.media_asset else None,
                 "url": qi.media_asset.public_url if qi.media_asset else None,
                 "created_at": iso(qi.created_at),
+                "withheld": qi.withheld_at is not None,
+                "withheld_reason": qi.withheld_reason,
             }
             for qi in db.session.scalars(
                 select(QuoteImage)
@@ -338,12 +371,23 @@ def detail(quote: Quote, actor: User) -> dict[str, Any]:
             )
         ],
         permalink=f"/quotes/q/{quote.slug}",
+        live=is_live(quote),
+        pending_changes=quote.pending_changes or None,
+        pending_by=quote_pending_by(quote),
+        pending_at=iso(quote.pending_at),
         can={
             **can(actor),
             "edit_this": can_edit(actor, quote),
         },
     )
     return data
+
+
+def quote_pending_by(quote: Quote) -> str | None:
+    if not quote.pending_by_id:
+        return None
+    user = db.session.get(User, quote.pending_by_id)
+    return user.display_name if user else None
 
 
 def collections_of(quote_id: int) -> list[dict[str, Any]]:
@@ -817,6 +861,41 @@ def create(data: dict[str, Any], actor: User, *, note: str = "Created") -> Quote
     return quote
 
 
+# Fields that change nothing the public sees (or only narrow it), so they apply at once even
+# on a published quote. Everything else proposed by someone without approval rights waits.
+DIRECT_FIELDS = {"editorial_notes", "verification_notes", "external_id", "is_featured"}
+NARROWING = {"allow_social": False, "allow_downloads": False, "daily_eligible": False}
+
+
+def _sync_graphics(quote: Quote, actor: User | None, reason: str) -> None:
+    from .images.rights import sync_quote
+
+    sync_quote(quote, actor=actor, reason=reason)
+
+
+def _proposed_state(quote: Quote, values: dict[str, Any]) -> SimpleNamespace:
+    state = {f: getattr(quote, f) for f in (*EDIT_FIELDS, "approval_status", "status")}
+    state.update(values)
+    return SimpleNamespace(**state)
+
+
+def _withdraw_if_unready(quote: Quote, actor: User | None) -> None:
+    """A published or scheduled quote that no longer meets the publishing rules (for
+    example, an approver marked its attribution unverified) is taken off the site."""
+    if quote.status in ("published", "scheduled") and publish_problems(quote):
+        was_public = quote.status == "published"
+        quote.status = "draft"
+        audit_service.record(
+            "quote.withdrawn",
+            "quote",
+            quote.id,
+            actor=actor,
+            details={"problems": publish_problems(quote)},
+        )
+        if was_public:
+            record_public_change("quote", quote.id, "quote_withdrawn", actor)
+
+
 def update(quote: Quote, data: dict[str, Any], actor: User) -> Quote:
     if not can_edit(actor, quote):
         raise ForbiddenError("You can't edit this quote.")
@@ -829,6 +908,9 @@ def update(quote: Quote, data: dict[str, Any], actor: User) -> Quote:
     values, _warnings = clean({k: v for k, v in data.items() if k != "lock_version"}, quote)
     if "indexable" in values and values["indexable"] != quote.indexable:
         require(actor, "seo", "Only SEO managers can change whether a quote page is indexed.")
+    approver = can(actor)["approve"]
+    if quote.status in ("published", "scheduled") and not approver:
+        return _propose(quote, data, values, actor)
     before_terms = sorted(t.id for t in quote.terms)
     before_tags = sorted(t.id for t in quote.tags)
     changed = _apply(quote, values)
@@ -843,14 +925,19 @@ def update(quote: Quote, data: dict[str, Any], actor: User) -> Quote:
     if "links" in data:
         set_links("quote", quote.id, data["links"])
         changed.add("links")
+    if approver and quote.pending_changes:
+        # An approver's save supersedes the proposal (they saw it merged into the form).
+        quote.pending_changes = None
+        quote.pending_by_id = quote.pending_at = None
+        changed.add("proposed changes resolved")
     if not changed:
         return quote
-    if (
-        changed & REVIEW_FIELDS
-        and quote.approval_status == "approved"
-        and not can(actor)["approve"]
-    ):
-        quote.approval_status = "pending"
+    if changed & REVIEW_FIELDS:
+        if not approver and quote.approval_status == "approved":
+            quote.approval_status = "pending"
+        elif approver and quote.status in ("published", "scheduled"):
+            # An approver's own edit to a live quote is its new approval.
+            quote.reviewer_id, quote.reviewed_at = actor.id, _now()
     if changed & {"text", "author_name", "attribution", "source_title"}:
         quote.content_modified_at = _now()
     quote.lock_version += 1
@@ -860,8 +947,111 @@ def update(quote: Quote, data: dict[str, Any], actor: User) -> Quote:
     audit_service.record(
         "quote.updated", "quote", quote.id, actor=actor, details={"fields": sorted(changed)}
     )
+    _withdraw_if_unready(quote, actor)
     if quote.status == "published":
         record_public_change("quote", quote.id, "quote_updated", actor)
+    _sync_graphics(quote, actor, "edited")
+    return quote
+
+
+def _propose(quote: Quote, data: dict[str, Any], values: dict[str, Any], actor: User) -> Quote:
+    """Someone without approval rights edits a published or scheduled quote: the public
+    keeps the approved version; the edit is stored as proposed changes for an approver."""
+    direct = {k: v for k, v in values.items() if k in DIRECT_FIELDS or k == "indexable"}
+    direct.update({k: v for k, v in values.items() if k in NARROWING and v == NARROWING[k]})
+    pending = dict(quote.pending_changes or {})
+    for field, value in values.items():
+        if field in direct:
+            pending.pop(field, None)
+        elif getattr(quote, field) == value:
+            pending.pop(field, None)  # edited back to the live value
+        else:
+            pending[field] = value
+    if "term_ids" in data:
+        ids = sorted(t.id for t in _terms(data["term_ids"]))
+        if ids == sorted(t.id for t in quote.terms):
+            pending.pop("term_ids", None)
+        else:
+            pending["term_ids"] = ids
+    if "tag_ids" in data:
+        ids = sorted(t.id for t in _tags(data["tag_ids"]))
+        if ids == sorted(t.id for t in quote.tags):
+            pending.pop("tag_ids", None)
+        else:
+            pending["tag_ids"] = ids
+    if "links" in data:
+        pending["links"] = data["links"]
+    changed = _apply(quote, direct)
+    before = quote.pending_changes or {}
+    if pending != before:
+        quote.pending_changes = pending or None
+        quote.pending_by_id = actor.id if pending else None
+        quote.pending_at = _now() if pending else None
+        changed.add("proposed changes")
+    if not changed:
+        return quote
+    quote.lock_version += 1
+    quote.updated_by_id = actor.id
+    db.session.flush()
+    _revision(
+        quote, actor, "Proposed: " + ", ".join(sorted(pending))[:180] if pending else "Edited"
+    )
+    audit_service.record(
+        "quote.changes_proposed" if pending else "quote.updated",
+        "quote",
+        quote.id,
+        actor=actor,
+        details={"proposed": sorted(pending), "applied": sorted(direct)},
+    )
+    if direct and quote.status == "published":
+        record_public_change("quote", quote.id, "quote_updated", actor)
+    if direct:
+        _sync_graphics(quote, actor, "edited")
+    return quote
+
+
+def apply_changes(quote: Quote, actor: User, note: str = "") -> Quote:
+    """An approver accepts the proposed changes: they become the live version."""
+    require(actor, "approve")
+    pending = dict(quote.pending_changes or {})
+    if not pending:
+        raise ValidationError("There are no proposed changes to approve.")
+    values, _w = clean(
+        {k: v for k, v in pending.items() if k not in ("term_ids", "tag_ids", "links")}, quote
+    )
+    problems = publish_problems(_proposed_state(quote, values))
+    if problems:
+        raise ValidationError(
+            "The proposed changes can't go live as they are.", details={"quote": problems}
+        )
+    quote.pending_changes = None
+    quote.pending_by_id = quote.pending_at = None
+    update(quote, {**pending, "lock_version": quote.lock_version}, actor)
+    quote.approval_status = "approved"
+    quote.reviewer_id, quote.reviewed_at = actor.id, _now()
+    audit_service.record(
+        "quote.changes_approved",
+        "quote",
+        quote.id,
+        actor=actor,
+        details={"fields": sorted(pending), "note": (note or "")[:200]},
+    )
+    return quote
+
+
+def discard_changes(quote: Quote, actor: User) -> Quote:
+    if not quote.pending_changes:
+        raise ValidationError("There are no proposed changes.")
+    if not (can(actor)["approve"] or quote.pending_by_id == actor.id):
+        raise ForbiddenError("Only an approver or the person who proposed them can discard them.")
+    fields = sorted(quote.pending_changes)
+    quote.pending_changes = None
+    quote.pending_by_id = quote.pending_at = None
+    quote.lock_version += 1
+    _revision(quote, actor, "Discarded proposed changes")
+    audit_service.record(
+        "quote.changes_discarded", "quote", quote.id, actor=actor, details={"fields": fields}
+    )
     return quote
 
 
@@ -891,23 +1081,47 @@ def review(quote: Quote, decision: str, note: str, actor: User) -> Quote:
             )
         if quote.rights_status == "not_established":
             raise ValidationError("Record the usage rights before approving a third-party quote.")
+    live_before = quote.status in ("published", "scheduled")
+    if live_before and quote.pending_changes:
+        # The decision is about the proposed changes; the live version stays as approved.
+        if decision == "approved":
+            return apply_changes(quote, actor, note)
+        _note(quote, note, "review of proposed changes")
+        quote.lock_version += 1
+        audit_service.record(
+            "quote.changes_requested", "quote", quote.id, actor=actor, details={"note": note}
+        )
+        return quote
     quote.approval_status = decision
     quote.reviewer_id = actor.id
     quote.reviewed_at = _now()
     if decision == "changes_requested" and quote.status == "in_review":
         quote.status = "draft"
-    note = (note or "").strip()[:500]
-    if note:
-        stamp = _now().strftime("%Y-%m-%d")
-        quote.verification_notes = (f"{quote.verification_notes}\n[{stamp} review] {note}".strip())[
-            :5000
-        ]
+    if decision == "changes_requested" and live_before:
+        # Approval withdrawn from a live quote: it leaves the site at once.
+        was_public = quote.status == "published"
+        quote.status = "draft"
+        audit_service.record("quote.withdrawn", "quote", quote.id, actor=actor)
+        if was_public:
+            record_public_change("quote", quote.id, "quote_withdrawn", actor)
+    note = _note(quote, note, "review")
     quote.lock_version += 1
     _revision(quote, actor, f"Review: {decision}")
     audit_service.record(
         f"quote.{decision}", "quote", quote.id, actor=actor, details={"note": note[:200]}
     )
+    _sync_graphics(quote, actor, "review")
     return quote
+
+
+def _note(quote: Quote, note: str, label: str) -> str:
+    note = (note or "").strip()[:500]
+    if note:
+        stamp = _now().strftime("%Y-%m-%d")
+        quote.verification_notes = (
+            f"{quote.verification_notes}\n[{stamp} {label}] {note}".strip()
+        )[:5000]
+    return note
 
 
 def _parse_when(raw: Any) -> datetime | None:
@@ -946,6 +1160,7 @@ def publish(quote: Quote, body: dict[str, Any], actor: User) -> Quote:
         record_public_change("quote", quote.id, "quote_published", actor)
     quote.lock_version += 1
     audit_service.record(action, "quote", quote.id, actor=actor, details={"at": iso(when)})
+    _sync_graphics(quote, actor, "published")
     return quote
 
 
@@ -959,6 +1174,7 @@ def unpublish(quote: Quote, actor: User) -> Quote:
     audit_service.record("quote.unpublished", "quote", quote.id, actor=actor)
     if was_public:
         record_public_change("quote", quote.id, "quote_unpublished", actor)
+    _sync_graphics(quote, actor, "unpublished")
     return quote
 
 
@@ -973,6 +1189,7 @@ def archive(quote: Quote, actor: User) -> Quote:
     audit_service.record("quote.archived", "quote", quote.id, actor=actor)
     if was_public:
         record_public_change("quote", quote.id, "quote_archived", actor)
+    _sync_graphics(quote, actor, "archived")
     return quote
 
 
@@ -1048,6 +1265,7 @@ def publish_due(now: datetime | None = None) -> list[int]:
         published.append(quote.id)
         audit_service.record("quote.published", "quote", quote.id, details={"scheduled": True})
         record_public_change("quote", quote.id, "scheduled_published", None)
+        _sync_graphics(quote, None, "published")
     return published
 
 

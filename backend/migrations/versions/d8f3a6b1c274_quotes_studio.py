@@ -212,7 +212,8 @@ def upgrade():
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("heartbeat_at", sa.DateTime(timezone=True), nullable=True),
         sa.CheckConstraint(
-            "status IN ('queued', 'running', 'completed', 'partial', 'failed', 'cancelled')",
+            "status IN ('queued', 'running', 'paused', 'completed', 'partial', 'failed', "
+            "'cancelled')",
             name=op.f("ck_quote_image_jobs_status_valid"),
         ),
         sa.ForeignKeyConstraint(
@@ -348,6 +349,13 @@ def upgrade():
         sa.Column("archived_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("content_modified_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("lock_version", sa.Integer(), nullable=False),
+        sa.Column(
+            "pending_changes",
+            sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), "postgresql"),
+            nullable=True,
+        ),
+        sa.Column("pending_by_id", sa.Integer(), nullable=True),
+        sa.Column("pending_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_by_id", sa.Integer(), nullable=True),
         sa.Column("updated_by_id", sa.Integer(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -398,6 +406,12 @@ def upgrade():
             ["updated_by_id"],
             ["users.id"],
             name=op.f("fk_quotes_updated_by_id_users"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["pending_by_id"],
+            ["users.id"],
+            name=op.f("fk_quotes_pending_by_id_users"),
             ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_quotes")),
@@ -491,9 +505,13 @@ def upgrade():
             sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), "postgresql"),
             nullable=False,
         ),
+        sa.Column("lease_owner", sa.String(length=80), nullable=True),
+        sa.Column("lease_expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("next_attempt_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("bytes_written", sa.BigInteger(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
-            "status IN ('pending', 'done', 'failed', 'skipped', 'cancelled')",
+            "status IN ('pending', 'processing', 'done', 'failed', 'skipped', 'cancelled')",
             name=op.f("ck_quote_image_job_items_status_valid"),
         ),
         sa.ForeignKeyConstraint(
@@ -533,6 +551,8 @@ def upgrade():
         sa.Column("template_name", sa.String(length=120), nullable=False),
         sa.Column("job_id", sa.Integer(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("withheld_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("withheld_reason", sa.String(length=200), nullable=False),
         sa.ForeignKeyConstraint(
             ["job_id"],
             ["quote_image_jobs.id"],

@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/Badge";
 import { SponsoredLabel } from "./SponsoredLabel";
 import { Card } from "@/components/ui/Card";
 import { ContentImage, IMAGE_SIZES } from "@/components/ui/ContentImage";
+import { imageFit } from "@/components/ui/imageFit";
 import { routes } from "@/config/navigation";
 import { cn } from "@/utils/format";
 import { ArticleMeta } from "./ArticleMeta";
@@ -23,7 +24,10 @@ function CompactArticleCard({ article, headingLevel: Heading = "h3", showImage =
             image={article.image}
             fill
             sizes="128px"
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100"
+            className={cn(
+              imageFit(article.image, 4 / 3),
+              "transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100",
+            )}
           />
         </div>
       )}
@@ -70,7 +74,10 @@ function RowArticleCard({ article, headingLevel: Heading = "h3", title, excerpt,
           fill
           priority={priority}
           sizes="(min-width: 1024px) 224px, (min-width: 640px) 192px, 96px"
-          className="object-cover transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100"
+          className={cn(
+            imageFit(article.image, 4 / 3),
+            "transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:group-hover:scale-100",
+          )}
         />
       </div>
       <div className="min-w-0 flex-1">
@@ -191,7 +198,10 @@ export function ArticleCard({
                   ? "(min-width: 1280px) 440px, (min-width: 1024px) 36vw, (min-width: 640px) 50vw, 100vw"
                   : IMAGE_SIZES.card
           }
-          className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:group-hover:scale-100"
+          className={cn(
+            imageFit(article.image, secondary ? 16 / 9 : 16 / 10),
+            "transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:group-hover:scale-100",
+          )}
         />
         {article.source === "sample" && (
           <Badge tone="dark" className="absolute top-4 left-4">
@@ -295,7 +305,10 @@ function CompactDensityCard({ article, Heading, priority, tone, feature, lead, s
                   ? "(min-width: 1280px) 440px, (min-width: 1024px) 36vw, (min-width: 640px) 50vw, 96px"
                   : `(max-width: 639px) 96px, ${IMAGE_SIZES.card}`
           }
-          className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:group-hover:scale-100"
+          className={cn(
+            imageFit(article.image, secondary ? 16 / 9 : 16 / 10),
+            "transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:group-hover:scale-100",
+          )}
         />
         {article.source === "sample" && (
           <Badge tone="dark" className={cn("absolute top-3 left-3", row && "max-sm:hidden")}>

@@ -13,7 +13,8 @@ quote collections with numbered lists) is unchanged and keeps its meaning.
   (slugs or names, ``|``-separated in CSV), ``tags`` (existing tag names), ``reflection``,
   ``journal_prompt``, ``featured``, ``daily_eligible``, ``allow_social``,
   ``allow_downloads``, ``image_file`` (in the ZIP) or ``image`` (``media:<id>``),
-  ``image_alt``, ``image_template`` (a preset key: graphics are generated after import),
+  ``image_alt``, ``image_template`` (a preset key: graphics are generated after import for
+  quotes whose rights and approval already allow it; others in Image Studio later),
   ``daily_date`` (+ ``daily_kind``), ``collection`` / ``collection_slug`` (a new draft
   collection in this package), ``collection_link`` (an existing collection),
   ``review_note``;
@@ -845,7 +846,12 @@ class QuoteLibraryImporter:
             from ...utils.errors import ForbiddenError
             from ..quotes.images import jobs
 
-            for preset_key, qids in images_to_render.items():
+            for preset_key, all_ids in images_to_render.items():
+                # Only quotes whose rights and review already allow distribution (new
+                # drafts don't): the others get graphics in Image Studio after approval.
+                qids = [i for i in all_ids if jobs.may_render(db.session.get(Quote, i))]
+                if not qids:
+                    continue
                 try:
                     with db.session.begin_nested():
                         job = jobs.create_job(

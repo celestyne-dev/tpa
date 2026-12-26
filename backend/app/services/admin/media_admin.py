@@ -229,6 +229,7 @@ def usage_index() -> dict[int, list[dict[str, Any]]]:
 def _quote_usages(add) -> None:
     """Quotes Studio: quote images, generated graphics, category images, design assets."""
     from ...models import Quote, QuoteImage, QuoteImageTemplate, QuoteSocialDraft, QuoteTerm
+    from ..quotes.library import is_live
 
     for quote in db.session.scalars(select(Quote).where(Quote.image_id.is_not(None))):
         add(
@@ -238,7 +239,7 @@ def _quote_usages(add) -> None:
                 "id": quote.id,
                 "label": quote.text[:80],
                 "field": "quote image",
-                "public": quote.status == "published",
+                "public": is_live(quote),
             },
         )
     for qi in db.session.scalars(select(QuoteImage)):
@@ -249,7 +250,7 @@ def _quote_usages(add) -> None:
                 "id": qi.quote_id,
                 "label": f"Generated graphic ({qi.size_key or 'custom'})",
                 "field": "quote graphic",
-                "public": False,
+                "public": qi.withheld_at is None and is_live(db.session.get(Quote, qi.quote_id)),
             },
         )
     for term in db.session.scalars(select(QuoteTerm).where(QuoteTerm.image_id.is_not(None))):

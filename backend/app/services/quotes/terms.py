@@ -53,10 +53,12 @@ def ensure_defaults() -> int:
 
 
 def published_counts(kind: str | None = None) -> dict[int, int]:
+    from .library import live_condition
+
     stmt = (
         select(quote_term_links.c.term_id, func.count())
         .join(Quote, Quote.id == quote_term_links.c.quote_id)
-        .where(Quote.status == "published")
+        .where(live_condition())
         .group_by(quote_term_links.c.term_id)
     )
     if kind:

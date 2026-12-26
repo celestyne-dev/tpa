@@ -10,6 +10,7 @@ import { Seo } from "@/components/seo/Seo";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
 import { ContentImage } from "@/components/ui/ContentImage";
+import { imageFit, ratioOf } from "@/components/ui/imageFit";
 import { EditorialHeading } from "@/components/ui/EditorialHeading";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { ArticleSkeleton } from "@/components/ui/Skeleton";
@@ -102,17 +103,7 @@ export function QuoteCollectionView({
             />
           </div>
         </header>
-        {collection.image?.src && (
-          <div className="relative mt-8 aspect-[16/10] overflow-hidden rounded-[var(--radius-card)] bg-beige">
-            <ContentImage
-              image={collection.image}
-              fill
-              priority
-              sizes="(min-width: 768px) 736px, 100vw"
-              className="object-cover"
-            />
-          </div>
-        )}
+        {collection.image?.src && <CollectionImage image={collection.image} />}
         <TableOfContents blocks={collection.body} />
         <div className="mt-10">
           {/* Article blocks plus the read-only lesson blocks (key points, examples, reflections,
@@ -174,6 +165,43 @@ export function QuoteCollectionView({
         </Link>
       </div>
     </Container>
+  );
+}
+
+/**
+ * The collection's main image at its own shape: landscape photos fill the column; portrait
+ * and square quote graphics are shown whole (never cropped to a landscape strip), centred at
+ * a comfortable size, so the quote text, illustration and branding all stay visible.
+ */
+function CollectionImage({ image }) {
+  const ratio = ratioOf(image);
+  if (!ratio || ratio >= 1.3) {
+    return (
+      <div className="relative mt-8 aspect-[16/10] overflow-hidden rounded-[var(--radius-card)] bg-beige">
+        <ContentImage
+          image={image}
+          fill
+          priority
+          sizes="(min-width: 768px) 736px, 100vw"
+          className={imageFit(image, 16 / 10)}
+        />
+      </div>
+    );
+  }
+  const portrait = ratio < 0.95;
+  return (
+    <div
+      className="mx-auto mt-8 w-full overflow-hidden rounded-[var(--radius-card)] bg-beige"
+      style={{ maxWidth: portrait ? "26rem" : "32rem" }}
+      data-orientation={portrait ? "portrait" : "square"}
+    >
+      <ContentImage
+        image={image}
+        priority
+        sizes={portrait ? "(min-width: 448px) 416px, 100vw" : "(min-width: 544px) 512px, 100vw"}
+        className="h-auto w-full"
+      />
+    </div>
   );
 }
 

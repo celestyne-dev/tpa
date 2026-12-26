@@ -81,8 +81,8 @@ TERM_STATUSES = ("active", "archived")
 DAILY_KINDS = ("quote", "affirmation")
 LINK_OWNER_TYPES = ("quote", "collection", "term")
 LINK_TARGET_TYPES = ("article", "product", "course", "learning_path", "collection")
-JOB_STATUSES = ("queued", "running", "completed", "partial", "failed", "cancelled")
-JOB_ITEM_STATUSES = ("pending", "done", "failed", "skipped", "cancelled")
+JOB_STATUSES = ("queued", "running", "paused", "completed", "partial", "failed", "cancelled")
+JOB_ITEM_STATUSES = ("pending", "processing", "done", "failed", "skipped", "cancelled")
 TEMPLATE_STATUSES = ("active", "archived")
 QUOTE_EVENTS = (
     "copy",
@@ -237,6 +237,13 @@ class Quote(TimestampMixin, db.Model):
     archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     content_modified_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     lock_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    # Changes to a published or scheduled quote proposed by someone without approval rights.
+    # The live columns keep the last approved version until an approver applies them.
+    pending_changes: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    pending_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    pending_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     created_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -461,6 +468,12 @@ class QuoteImageJobItem(db.Model):
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error: Mapped[str] = mapped_column(String(500), default="", nullable=False)
     warnings: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    # Background worker lease: the claiming worker and when its claim lapses (a worker that
+    # dies mid-render leaves an expired lease, and the item is queued again).
+    lease_owner: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    bytes_written: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime, default=utcnow, onupdate=utcnow, nullable=False
     )
@@ -490,8 +503,14 @@ class QuoteImage(db.Model):
         ForeignKey("quote_image_jobs.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, nullable=False)
+    # Set when the Quotes Studio took this graphic out of public storage because the quote
+    # stopped allowing distribution; cleared when it is reinstated. Only graphics the Studio
+    # withheld are ever reinstated automatically.
+    withheld_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    withheld_reason: Mapped[str] = mapped_column(String(200), default="", nullable=False)
 
     media_asset = relationship("MediaAsset", lazy="joined")
+    quote = relationship("Quote", lazy="select")
 
 
 class QuoteEventDaily(db.Model):

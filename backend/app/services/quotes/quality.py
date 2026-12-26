@@ -148,6 +148,28 @@ def report() -> dict[str, Any]:
         "count": len(img_groups),
         "severity": "warning",
     }
+    from .images.rights import shared_public_graphics
+
+    shared = shared_public_graphics()
+    checks["shared_graphics"] = {
+        "label": "Graphics still public only because other content uses them (the quote no "
+        "longer allows distribution: replace the image in that content, then it can be "
+        "withheld)",
+        "count": len(shared),
+        "items": shared[:SAMPLE],
+        "severity": "error",
+    }
+    pending = list(
+        db.session.scalars(
+            select(Quote).where(Quote.pending_changes.is_not(None)).order_by(Quote.pending_at)
+        )
+    )
+    checks["pending_changes"] = {
+        "label": "Live quotes with proposed changes waiting for approval",
+        "count": len(pending),
+        "items": [{"id": q.id, "text": q.text[:160], "status": q.status} for q in pending[:SAMPLE]],
+        "severity": "warning",
+    }
     return {
         "checks": checks,
         "generated_at": iso(datetime.now(UTC)),

@@ -1027,14 +1027,13 @@ def _quote_library_entries(excluded: set[str]) -> list[dict[str, Any]]:
     """Approved, non-empty quote category pages; individual quote pages only when an
     editor approved them for indexing; /affirmations once affirmations are published."""
     from ..models import Quote
+    from .quotes.library import live_condition
     from .quotes.public import indexable_quote_entries
     from .quotes.terms import sitemap_entries as term_entries
 
     entries = [e for e in term_entries() + indexable_quote_entries() if e["path"] not in excluded]
     has_affirmations = db.session.scalar(
-        select(Quote.id)
-        .where(Quote.status == "published", Quote.content_type == "affirmation")
-        .limit(1)
+        select(Quote.id).where(live_condition(), Quote.content_type == "affirmation").limit(1)
     )
     if has_affirmations and "/affirmations" not in excluded:
         entries.append(

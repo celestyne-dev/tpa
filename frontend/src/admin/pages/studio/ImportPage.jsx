@@ -339,6 +339,9 @@ export function ImportPage() {
   const setOverride = (index, patch) =>
     setOverrides((o) => ({ ...o, [index]: { ...o[index], ...patch } }));
   const chosen = items.filter((i) => !overrides[i.index]?.skip);
+  // Large files: items without problems beyond the first 200 aren't listed, but are saved.
+  const hidden = preview?.hidden ?? 0;
+  const saveCount = chosen.length + hidden;
   const blocking = chosen.filter(
     (i) =>
       i.errors.length && !(overrides[i.index]?.slug && i.errors.every((e) => e.startsWith("Slug"))),
@@ -532,6 +535,13 @@ export function ImportPage() {
             </div>
           )}
 
+          {hidden > 0 && (
+            <p className="bg-sage/10 rounded-2xl p-4 text-sm" role="note">
+              Showing {items.length} of {items.length + hidden} items: the first 200 and every item
+              with a warning or a problem. The other {hidden} have none and will be saved as listed
+              in the counts.
+            </p>
+          )}
           <ol className="space-y-4">
             {items.map((item) => {
               const override = overrides[item.index] ?? {};
@@ -582,9 +592,7 @@ export function ImportPage() {
                 />
               )}
               <Button onClick={commit} disabled={!canCommit || busy}>
-                {busy
-                  ? "Saving…"
-                  : `Save ${chosen.length} as draft${chosen.length === 1 ? "" : "s"}`}
+                {busy ? "Saving…" : `Save ${saveCount} as draft${saveCount === 1 ? "" : "s"}`}
               </Button>
               <Button variant="outline" onClick={cancel} disabled={busy}>
                 Cancel import

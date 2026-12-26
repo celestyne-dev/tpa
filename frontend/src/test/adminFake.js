@@ -1616,6 +1616,9 @@ export function createFakeQuotesStudio() {
     images: [],
     daily: [],
     permalink: `/quotes/q/${q.slug}`,
+    pending_changes: q.pending_changes ?? null,
+    pending_by: q.pending_by ?? null,
+    pending_at: q.pending_at ?? null,
     can: {
       view: true,
       create: true,
@@ -1944,7 +1947,12 @@ export function createFakeQuotesStudio() {
     updateImageTemplate: vi.fn(),
     imageTemplateAction: vi.fn(),
     imageTemplateExportUrl: (ref) => `/api/v1/admin/quotes-studio/images/templates/${ref}/export`,
-    jobs: vi.fn(() => ok([])),
+    jobs: vi.fn(() =>
+      ok({
+        jobs: [],
+        worker: { alive: true, state: "running", last_seen: null, queued_items: 0 },
+      }),
+    ),
     createJob: vi.fn(() => ok({ id: 3, status: "queued", total: 1, done: 0, failed: 0 })),
     job: vi.fn(),
     jobAction: vi.fn(),

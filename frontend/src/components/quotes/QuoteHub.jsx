@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { ArticleGrid } from "@/components/articles/ArticleGrid";
 import { NewsletterPromo } from "@/components/newsletter/NewsletterPromo";
 import { ContentImage } from "@/components/ui/ContentImage";
+import { imageFit } from "@/components/ui/imageFit";
 import { EditorialHeading } from "@/components/ui/EditorialHeading";
 import { Section } from "@/components/ui/Section";
 import { routes } from "@/config/navigation";
@@ -140,7 +141,7 @@ function ResourceCards({ items }) {
                 <ContentImage
                   image={r.image}
                   sizes="(min-width: 1024px) 380px, 100vw"
-                  className="size-full object-cover"
+                  className={`size-full ${imageFit(r.image, 16 / 10)}`}
                   loading="lazy"
                 />
               </div>

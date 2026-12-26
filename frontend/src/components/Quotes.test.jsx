@@ -36,11 +36,12 @@ const collection = {
   ],
 };
 
-function quotesApi() {
+function quotesApi(overrides = {}) {
   const defaults = createFakeApi();
+  const shown = { ...collection, ...overrides };
   return createFakeApi({
     getQuotes: vi.fn(async (params = {}) => ({
-      data: params.featured ? [] : [collection],
+      data: params.featured ? [] : [shown],
       meta: {
         pagination: { page: 1, page_size: 12, total: 1, total_pages: 1 },
         topics: [{ slug: "confidence-self-worth", name: "Confidence", collection_count: 1 }],
@@ -50,7 +51,7 @@ function quotesApi() {
       slug === collection.slug
         ? {
             data: {
-              collection,
+              collection: shown,
               related_articles: fx.articles.slice(0, 2),
               related_collections: [],
             },
@@ -155,5 +156,39 @@ describe("quote collection cards", () => {
       </MemoryRouter>,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("quote graphics keep their shape", () => {
+  const portrait = {
+    src: "/media/quote-portrait.png",
+    alt: "Quote graphic in the classic design",
+    width: 1080,
+    height: 1350,
+  };
+
+  it("shows a portrait collection image whole, not cropped to a landscape frame", async () => {
+    const { container } = renderApp(routes.quote(collection.slug), {
+      api: quotesApi({ image: portrait }),
+    });
+    await screen.findByRole("heading", { level: 1, name: collection.title });
+    const frame = container.querySelector('[data-orientation="portrait"]');
+    expect(frame).not.toBeNull();
+    expect(frame.className).not.toMatch(/aspect-\[16\/10\]/);
+    const img = frame.querySelector("img");
+    expect(img).toHaveAttribute("width", "1080");
+    expect(img.className).not.toMatch(/object-cover/);
+  });
+
+  it("landscape photos still fill the frame; portrait images are contained in cards", () => {
+    render(
+      <MemoryRouter>
+        <ArticleCard article={{ ...collection, image: portrait }} />
+        <ArticleCard article={{ ...collection, slug: "other", image }} />
+      </MemoryRouter>,
+    );
+    const imgs = screen.getAllByRole("img");
+    expect(imgs[0].className).toMatch(/object-contain/);
+    expect(imgs[1].className).toMatch(/object-cover/);
   });
 });

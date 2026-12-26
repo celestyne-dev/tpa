@@ -258,6 +258,73 @@ function SocialDrafts({ quote }) {
   );
 }
 
+const FIELD_LABELS = {
+  text: "Text",
+  title: "Title",
+  author_name: "Author",
+  author_designation: "Attribution type",
+  attribution: "Attribution note",
+  source_title: "Source",
+  source_url: "Source link",
+  source_date: "Source date",
+  rights_status: "Usage rights",
+  verification_status: "Verification",
+  allow_social: "Social sharing",
+  allow_downloads: "Image downloads",
+  term_ids: "Categories and themes",
+  tag_ids: "Tags",
+  links: "Recommended next steps",
+};
+
+function show(value) {
+  if (value === true) return "yes";
+  if (value === false) return "no";
+  if (value === null || value === undefined || value === "") return "(empty)";
+  if (Array.isArray(value)) return `${value.length} item(s)`;
+  return String(value);
+}
+
+/** Proposed changes to a live quote: what would change, and who can apply them. */
+function PendingChanges({ quote, pending, canApprove, onApply, onDiscard }) {
+  return (
+    <section
+      className="mb-6 rounded-xl border border-gold-300 bg-gold-100/60 p-4 text-sm"
+      aria-labelledby="pending-title"
+    >
+      <h2 id="pending-title" className="font-semibold">
+        Proposed changes waiting for approval
+      </h2>
+      <p className="mt-1 text-muted">
+        {quote.pending_by ? `By ${quote.pending_by}` : "Proposed"}
+        {quote.pending_at ? `, ${formatDateTime(quote.pending_at)}` : ""}. The site shows the
+        approved version until an approver applies them.
+      </p>
+      <dl className="mt-3 grid gap-2">
+        {Object.entries(pending).map(([field, value]) => (
+          <div key={field} className="grid gap-1 sm:grid-cols-[10rem_minmax(0,1fr)]">
+            <dt className="font-medium">{FIELD_LABELS[field] ?? field.replaceAll("_", " ")}</dt>
+            <dd className="break-words">
+              <span className="text-muted line-through">{show(quote[field])}</span>{" "}
+              <span aria-hidden>→</span> <span className="sr-only">changes to</span>
+              <strong>{show(value)}</strong>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {canApprove && (
+          <Button size="sm" onClick={onApply}>
+            Approve and apply
+          </Button>
+        )}
+        <Button size="sm" variant="outline" onClick={onDiscard}>
+          Discard proposal
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 export function QuoteEditorPage() {
   const { id } = useParams();
   const [search] = useSearchParams();
@@ -278,10 +345,16 @@ export function QuoteEditorPage() {
   const type = search.get("type");
   const initial = isNew
     ? { ...EMPTY, ...(type === "affirmation" ? { content_type: "affirmation" } : {}) }
-    : Object.fromEntries(FIELDS.map((f) => [f, loaded.data[f] ?? EMPTY[f]]));
+    : Object.fromEntries(
+        FIELDS.map((f) => {
+          // Continue editing a proposal: start from the proposed values where there are any.
+          const pending = loaded.data.pending_changes ?? {};
+          return [f, (f in pending ? pending[f] : loaded.data[f]) ?? EMPTY[f]];
+        }),
+      );
   return (
     <QuoteEditor
-      key={isNew ? `new-${type}` : loaded.data.id}
+      key={isNew ? `new-${type}` : `${loaded.data.id}-${loaded.data.lock_version}`}
       isNew={isNew}
       initial={initial}
       loaded={loaded}
@@ -369,6 +442,8 @@ function QuoteEditor({ isNew, initial, loaded }) {
 
   const problems = quote?.publish_problems ?? [];
   const details = error?.details?.quote;
+  const pending = quote?.pending_changes ?? null;
+  const live = quote && ["published", "scheduled"].includes(quote.status);
   return (
     <QuotesStudioShell
       title={isNew ? "New quote" : `Quote ${quote.id}`}
@@ -406,6 +481,15 @@ function QuoteEditor({ isNew, initial, loaded }) {
             </ul>
           )}
         </div>
+      )}
+      {pending && (
+        <PendingChanges
+          quote={quote}
+          pending={pending}
+          canApprove={can.approve}
+          onApply={() => act("apply-changes")}
+          onDiscard={() => act("discard-changes")}
+        />
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid gap-6">
@@ -674,7 +758,15 @@ function QuoteEditor({ isNew, initial, loaded }) {
               onChange={set("allow_downloads")}
               hint="Only when the rights allow it."
             />
-            <Button onClick={save}>{isNew ? "Create draft" : "Save"}</Button>
+            {live && !can.approve && (
+              <p className="text-xs text-muted">
+                This quote is live. Your changes are saved as a proposal; the site keeps the
+                approved version until an approver applies them.
+              </p>
+            )}
+            <Button onClick={save}>
+              {isNew ? "Create draft" : live && !can.approve ? "Propose changes" : "Save"}
+            </Button>
             {!isNew && (
               <div className="grid gap-2 border-t border-charcoal/10 pt-3 text-sm">
                 <p>
@@ -702,6 +794,19 @@ function QuoteEditor({ isNew, initial, loaded }) {
                     }
                   >
                     Approve
+                  </Button>
+                )}
+                {can.approve && live && !pending && quote.approval_status === "approved" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      window.confirm(
+                        "Withdraw approval? The quote leaves the site straight away and its graphics stop being public.",
+                      ) && act("request-changes", { note: window.prompt("Why?") ?? "" })
+                    }
+                  >
+                    Withdraw approval
                   </Button>
                 )}
                 {can.approve && quote.status === "in_review" && (

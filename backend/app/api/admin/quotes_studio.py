@@ -224,6 +224,10 @@ class QSQuoteActionResource(Resource):
             "unpublish": lambda: library.unpublish(quote, current_user),
             "archive": lambda: library.archive(quote, current_user),
             "restore": lambda: library.restore(quote, current_user),
+            "apply-changes": lambda: library.apply_changes(
+                quote, current_user, str(body.get("note") or "")
+            ),
+            "discard-changes": lambda: library.discard_changes(quote, current_user),
         }
         handler = handlers.get(action)
         if handler is None:
@@ -659,7 +663,7 @@ class QSImageJobListResource(Resource):
 
     @require_permission(VIEW)
     def get(self):
-        return success(jobs.list_jobs())
+        return success({"jobs": jobs.list_jobs(), "worker": jobs.worker_status()})
 
     @require_permission(VIEW)
     def post(self):
@@ -686,17 +690,16 @@ class QSImageJobActionResource(Resource):
     @require_permission(VIEW)
     def post(self, job_id: int, action: str):
         job = jobs.get_job(job_id)
-        if action == "run":
-            library.require(current_user, "media")
-            job = jobs.run_step(job, current_user)
-        elif action == "retry":
+        if action == "retry":
             jobs.retry_failed(job, current_user)
         elif action == "cancel":
             jobs.cancel(job, current_user)
+        elif action == "resume":
+            jobs.resume(job, current_user)
         else:
             raise NotFoundError("Unknown action.")
         db.session.commit()
-        return success(jobs.job_dict(job, with_items=action != "run"))
+        return success(jobs.job_dict(job, with_items=True))
 
 
 class QSImageJobZipResource(Resource):

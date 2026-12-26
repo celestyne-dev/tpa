@@ -26,6 +26,7 @@ from sqlalchemy import select
 from ...extensions import db
 from ...models import Article, CollectionQuote, Quote
 from . import text as qtext
+from .library import is_live, live_condition
 
 MAX_QUOTE_LIST_ITEMS = 150
 _ATTRIBUTION = re.compile(
@@ -120,12 +121,15 @@ def unpublished_references(article: Article) -> list[str]:
     ids = quote_ids(article.body)
     if not ids:
         return []
-    rows = db.session.execute(select(Quote.id, Quote.status, Quote.text).where(Quote.id.in_(ids)))
-    return [
-        f"“{text[:60]}” is {status.replace('_', ' ')}"
-        for _id, status, text in rows
-        if status != "published"
-    ]
+    out = []
+    for quote in db.session.scalars(select(Quote).where(Quote.id.in_(ids))):
+        if is_live(quote):
+            continue
+        state = quote.status.replace("_", " ")
+        if quote.status == "published":
+            state = "not approved for the site"
+        out.append(f"“{quote.text[:60]}” is {state}")
+    return out
 
 
 def expand(body: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -138,9 +142,7 @@ def expand(body: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     quotes = {
         q.id: q
-        for q in db.session.scalars(
-            select(Quote).where(Quote.id.in_(ids), Quote.status == "published")
-        )
+        for q in db.session.scalars(select(Quote).where(Quote.id.in_(ids), live_condition()))
     }
     number = 1
     out = []

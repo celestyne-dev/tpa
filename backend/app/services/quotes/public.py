@@ -21,7 +21,13 @@ from ...models.quotes import quote_term_links
 from ...utils.errors import NotFoundError
 from ..serializers import iso, public_article
 from . import text as qtext
-from .library import AFFIRMATION_TYPES, TYPE_LABELS, attribution_line, usage_permissions
+from .library import (
+    AFFIRMATION_TYPES,
+    TYPE_LABELS,
+    attribution_line,
+    live_condition,
+    usage_permissions,
+)
 from .links import public_links
 from .terms import is_indexable, path_of, public_term, public_terms, published_counts
 
@@ -31,7 +37,7 @@ POPULAR_DAYS = 90
 
 
 def published():
-    return Quote.status == "published"
+    return live_condition()
 
 
 def card(quote: Quote, *, detail: bool = False) -> dict[str, Any]:

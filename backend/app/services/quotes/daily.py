@@ -33,7 +33,7 @@ from ...utils.errors import NotFoundError, ValidationError
 from .. import audit_service
 from ..publication_service import record_public_change
 from ..serializers import iso
-from .library import AFFIRMATION_TYPES, require
+from .library import AFFIRMATION_TYPES, is_live, live_condition, require
 
 SETTINGS_KEY = "quotes.daily"
 RENDERED_KEY = "quotes.daily_rendered_day"
@@ -115,7 +115,7 @@ def eligible(kind: str) -> list[int]:
     return list(
         db.session.scalars(
             select(Quote.id)
-            .where(Quote.status == "published", Quote.daily_eligible.is_(True), _kind_filter(kind))
+            .where(live_condition(), Quote.daily_eligible.is_(True), _kind_filter(kind))
             .order_by(Quote.id)
         )
     )
@@ -155,7 +155,7 @@ def resolve(kind: str, day: date) -> tuple[Quote | None, str]:
     entry = db.session.scalar(
         select(DailyQuote).where(DailyQuote.kind == kind, DailyQuote.day == day)
     )
-    if entry is not None and entry.quote.status == "published":
+    if entry is not None and is_live(entry.quote):
         return entry.quote, "scheduled"
     if settings()["fallback"] != "rotate":
         return None, "none"
@@ -239,9 +239,7 @@ def calendar(kind: str, start: date, end: date) -> dict[str, Any]:
                     "status": q.status,
                 },
                 note=entry.note,
-                warning=None
-                if q.status == "published"
-                else "Not published: the fallback is shown instead.",
+                warning=None if is_live(q) else "Not published: the fallback is shown instead.",
             )
         elif cfg["fallback"] == "rotate" and pool:
             recent = {e.quote_id for day, e in around.items() if abs((day - d).days) <= window}

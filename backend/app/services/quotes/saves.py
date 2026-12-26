@@ -20,7 +20,7 @@ from ...utils.errors import NotFoundError, ValidationError
 from ...utils.validation import plain_text_problem
 from ..serializers import iso
 from . import text as qtext
-from .library import AFFIRMATION_TYPES
+from .library import AFFIRMATION_TYPES, is_live, live_condition
 from .public import card
 
 MAX_SAVES = 2000
@@ -32,9 +32,7 @@ def _published_quote(ref: Any) -> Quote:
     if not isinstance(ref, str) or not re.fullmatch(r"[a-z0-9-]{1,160}", ref):
         raise ValidationError("Choose a quote.")
     quote = db.session.scalar(
-        select(Quote).where(
-            (Quote.public_id == ref) | (Quote.slug == ref), Quote.status == "published"
-        )
+        select(Quote).where((Quote.public_id == ref) | (Quote.slug == ref), live_condition())
     )
     if quote is None:
         raise NotFoundError("Quote not found.")
@@ -45,7 +43,7 @@ def saved(customer: Customer, args: dict[str, Any]) -> dict[str, Any]:
     stmt = (
         select(Quote, QuoteSave.created_at)
         .join(QuoteSave, QuoteSave.quote_id == Quote.id)
-        .where(QuoteSave.customer_id == customer.id, Quote.status == "published")
+        .where(QuoteSave.customer_id == customer.id, live_condition())
     )
     kind = args.get("type")
     if kind == "affirmations":
@@ -154,7 +152,7 @@ def _name(raw: Any) -> str:
 
 
 def board_dict(board: QuoteBoard, with_items: bool = False) -> dict[str, Any]:
-    visible = [i for i in board.items if i.quote and i.quote.status == "published"]
+    visible = [i for i in board.items if is_live(i.quote)]
     data = {
         "id": board.id,
         "name": board.name,
