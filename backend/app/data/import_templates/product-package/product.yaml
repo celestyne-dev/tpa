@@ -21,6 +21,16 @@ included:
   - { title: "Workbook (PDF, A4)", format: "PDF" }
 audience:
   - "Professionals who second-guess themselves"
+outcomes:                    # optional: what the reader will be able to do (up to 12)
+  - "Name the moments you hold back, and why"
+  - "Plan one confident action a week"
+table_of_contents:           # optional: the chapters or sections, in order (up to 80)
+  - "Week 1: Notice"
+  - "Week 2: Name"
+  - "Week 3: Act"
+  - "Week 4: Review"
+# related_articles:          # optional: slugs of PUBLISHED articles to show on the product
+#   - your-article-slug      # page (up to 6). Unknown or unpublished slugs are not shown.
 faq:
   - question: "Is it printable?"
     answer: "Yes, it is designed for A4 printing."

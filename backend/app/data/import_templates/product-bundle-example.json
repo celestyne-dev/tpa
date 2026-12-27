@@ -1,0 +1,17 @@
+{
+  "schema": "tpa.product/1",
+  "mode": "create",
+  "product_type": "bundle",
+  "slug": "example-confidence-bundle-2027",
+  "title": "The Confidence Bundle",
+  "subtitle": "The workbook and the journal together",
+  "summary": "Two printable titles for a calmer, more confident year.",
+  "edition": "2027 Edition",
+  "highlights": ["Both titles in one purchase", "Instant access in your library"],
+  "price": "29.00",
+  "includes": ["example-confidence-workbook-2027", "replace-with-a-second-product-slug"],
+  "seo": {
+    "title": "The Confidence Bundle (2027 Edition)",
+    "meta_description": "The confidence workbook and journal together, in one purchase."
+  }
+}
