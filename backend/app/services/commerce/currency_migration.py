@@ -191,7 +191,7 @@ def readiness(target: str = "USD") -> dict[str, Any]:
     ]
     courses = list(
         db.session.scalars(
-            select(Course).where(Course.status == "published", Course.access_type == "paid")
+            select(Course).where(Course.status == "published", Course.access_type == "premium")
         )
     )
     courses_missing = [c for c in courses if c.product is None or not has(c.product)]

@@ -821,3 +821,56 @@ def test_bundle_with_a_course_and_a_download_grants_each_once_and_refund_revokes
     assert shopper.get(lesson_url).status_code == 403
     library = shopper.get("/api/v1/account/library").get_json()["data"]
     assert all(i["status"] == "revoked" for i in library)
+
+
+def test_revoking_a_bundle_keeps_a_course_bought_separately(seeded, premium, client):
+    """A course bought on its own stays open when a bundle that also contains it is
+    refunded (each grant is its own entitlement; course access needs any active one)."""
+    from app.services.commerce import entitlements as ent_service
+
+    admin = premium["admin"]
+    guide = _create(admin, "Side Guide", short_description="A guide.")
+    assert _upload(admin, guide["id"], name="side.pdf", title="Side").status_code == 201
+    admin.post(f"{PRODUCTS}/{guide['id']}/prices", {"currency": "USD", "amount_minor": 900})
+    admin.patch(f"{PRODUCTS}/{guide['id']}", {"sales_status": "on_sale"})
+    assert admin.post(f"{PRODUCTS}/{guide['id']}/publish").status_code == 200
+    bundle = _create(admin, "Course Bundle", "bundle", short_description="Course + guide.")
+    admin.put(
+        f"{PRODUCTS}/{bundle['id']}/bundle-items",
+        {"product_ids": [premium["product"]["id"], guide["id"]]},
+    )
+    admin.post(f"{PRODUCTS}/{bundle['id']}/prices", {"currency": "USD", "amount_minor": 5000})
+    admin.patch(f"{PRODUCTS}/{bundle['id']}", {"sales_status": "on_sale"})
+    assert admin.post(f"{PRODUCTS}/{bundle['id']}/publish").status_code == 200
+    with seeded.app_context():
+        from app.models import Product
+
+        bundle_public = db.session.get(Product, bundle["id"]).public_id
+
+    shopper = _verified(seeded)
+    _pay(client, premium, shopper)  # the course alone
+    _pay(client, {**premium, "public_id": bundle_public}, shopper)  # then the bundle
+    lesson_url = f"{LEARN}/resilience-course/lessons/{premium['lesson']['slug']}"
+    with seeded.app_context():
+        bundle_parent = db.session.scalar(
+            db.select(Entitlement).where(
+                Entitlement.source == "purchase", Entitlement.product_id == bundle["id"]
+            )
+        )
+        assert ent_service.revoke(bundle_parent, "Refunded", None) == 3
+        db.session.commit()
+    assert shopper.get(lesson_url).status_code == 200
+
+
+def test_usd_readiness_counts_premium_courses(seeded, premium):
+    """The readiness report finds paid (premium) courses and the ones that lack a price in
+    the target currency (here KES: the course product is priced in USD only)."""
+    from app.services.commerce.currency_migration import readiness
+
+    with seeded.app_context():
+        usd = readiness("USD")
+        kes = readiness("KES")
+    assert usd["paid_courses"] == 1 and usd["paid_courses_missing"] == []
+    assert kes["paid_courses"] == 1
+    assert [c["title"] for c in kes["paid_courses_missing"]] == ["Resilience Course"]
+    assert kes["paid_courses_missing"][0]["problem"] == "No KES price"
