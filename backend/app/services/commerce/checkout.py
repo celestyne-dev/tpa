@@ -118,6 +118,15 @@ def quote(
     lines, warnings = [], []
     subtotal = 0
     checkout_ok = currency in checkout_currencies()
+    # Commerce Studio 2027: cart thumbnails from the published cover (no new data exposed:
+    # the same image the public product page shows).
+    covers = catalogue._Media(
+        [
+            {"cover_media_id": (p.published_snapshot or {}).get("cover_media_id")}
+            for p in products.values()
+            if p.status == "published"
+        ]
+    )
     for public_id in ids:
         product = products.get(public_id)
         doc = (product.published_snapshot or {}) if product else {}
@@ -127,6 +136,9 @@ def quote(
             "slug": product.published_slug if product and product.status == "published" else None,
             "type": product.product_type if product else None,
             "cover_theme": doc.get("cover_theme") or "sage",
+            "cover": covers.image(doc.get("cover_media_id"))
+            if product and product.status == "published"
+            else None,
             "unit": None,
             "compare_at": None,
             "available": False,

@@ -5,7 +5,8 @@ import { redirectTo } from "@/commerce/hooks";
 import { cartStore } from "@/commerce/cartStore";
 import { ApiError } from "@/services/apiClient";
 import { createFakeShopApi, customerProfile, orderFor } from "@/test/commerceFake";
-import { confirmAge, preloadCommerce, renderApp } from "@/test/utils";
+import { catalogue } from "@/test/commerceFake";
+import { confirmAge, createFakeApi, preloadCommerce, renderApp } from "@/test/utils";
 
 const CALM = "a1a1a1a1a1a1a1a1";
 const SOON = "b2b2b2b2b2b2b2b2";
@@ -56,6 +57,58 @@ describe("shop", () => {
   });
 });
 
+describe("shop shelves, filters and pages (Commerce Studio 2027)", () => {
+  const cards = () =>
+    within(
+      screen.getByRole("heading", { name: "Browse the collection" }).closest("section"),
+    ).queryAllByRole("heading", { level: 3 });
+  it("offers only shelves that have products, plus type and price filters", async () => {
+    const user = userEvent.setup();
+    renderApp("/shop");
+    await screen.findByRole("heading", { name: "Calm Mornings Workbook" });
+    const shelves = screen.getByRole("navigation", { name: "Shop shelves" });
+    expect(within(shelves).getByRole("button", { name: "Free resources" })).toBeInTheDocument();
+    // Nothing in the fixtures is a bundle or included with a membership: no empty shelves.
+    expect(within(shelves).queryByRole("button", { name: "Bundles" })).not.toBeInTheDocument();
+    await user.click(within(shelves).getByRole("button", { name: "Free resources" }));
+    expect(screen.getByText("1 product")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Gratitude Worksheet" })).toBeInTheDocument();
+    await user.click(within(shelves).getByRole("button", { name: "All" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "journal");
+    expect(screen.getByRole("heading", { name: "Deep Reset Journal" })).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Price" }), "under10");
+    const titles = cards().map((h) => h.textContent);
+    expect(titles).toEqual(["Deep Reset Journal"]); // USD 9.00; coming-soon has no price
+  });
+
+  it("pages a large catalogue twelve at a time", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 14 }, (_, i) => ({
+      ...catalogue[0],
+      id: `m${String(i).padStart(15, "0")}`,
+      slug: `title-${i}`,
+      title: `Title ${String(i).padStart(2, "0")}`,
+    }));
+    const api = createFakeApi();
+    api.getProducts = vi.fn(async () => ({
+      data: many,
+      meta: { total: many.length, display_currencies: ["USD"], categories: [], collections: [] },
+    }));
+    renderApp("/shop?sort=title", { api });
+    expect(await screen.findByText(/14 products · page 1 of 2/)).toBeInTheDocument();
+    expect(cards()).toHaveLength(12);
+    const pager = screen.getByRole("navigation", { name: "Shop pages" });
+    await user.click(within(pager).getByRole("button", { name: "Next" }));
+    expect(await screen.findByText(/page 2 of 2/)).toBeInTheDocument();
+    expect(cards().map((h) => h.textContent)).toEqual(["Title 12", "Title 13"]);
+    expect(within(pager).getByRole("button", { name: "Page 2" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+});
+
 describe("product page", () => {
   it("shows details, real file formats, structured data and buy actions for products on sale", async () => {
     const user = userEvent.setup();
@@ -66,6 +119,24 @@ describe("product page", () => {
     expect(screen.getByText("$15.00")).toBeInTheDocument();
     expect(screen.getByText("40")).toBeInTheDocument(); // real page count entered by the editor
     expect(screen.getByText("Is it printable?")).toBeInTheDocument();
+    // Commerce Studio 2027: outcomes, contents, related reading, delivery and refund notes.
+    expect(screen.getByText("Plan a calm first hour")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Contents" })).toBeInTheDocument();
+    expect(screen.getByText("Week 2: Name")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Related reading" })).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is shipped/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "refund policy" })).toHaveAttribute(
+      "href",
+      "/refund-policy",
+    );
+    // The gallery never crops: whole images, orientation noted, keyboard-friendly thumbnails.
+    const gallery = screen.getByRole("heading", { name: "Look inside" }).closest("section");
+    const main = within(gallery).getByRole("img", { name: "A portrait workbook page" });
+    expect(main.className).toMatch(/object-contain/);
+    expect(gallery.querySelector("figure").dataset.orientation).toBe("portrait");
+    await user.click(within(gallery).getByRole("button", { name: /Show image 2/ }));
+    expect(gallery.querySelector("figure").dataset.orientation).toBe("landscape");
+    expect(within(gallery).getByText(/2 of 2/)).toBeInTheDocument();
     const ld = [...document.head.querySelectorAll('script[type="application/ld+json"]')]
       .map((s) => JSON.parse(s.textContent))
       .flat();

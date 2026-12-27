@@ -2,6 +2,7 @@ import { vi } from "vitest";
 import { ApiError } from "@/services/apiClient";
 import { createAssessmentShopApi } from "./assessmentFake";
 import { createCourseShopApi } from "./courseFake";
+import { articles as fixtureArticles } from "./fixtures";
 
 // Mirrors the Batch 05 permission catalogue (backend/app/auth/permissions.py).
 export const COMMERCE_PERMS = [
@@ -166,7 +167,17 @@ export function productDetail(slug) {
     edition: "First edition",
     page_count: base.purchasable && !base.is_free ? 40 : null,
     sample_text: "",
-    gallery: [],
+    // Commerce Studio 2027: editorial sections and a mixed-orientation gallery on one title.
+    outcomes: slug === "calm-mornings-workbook" ? ["Plan a calm first hour"] : [],
+    contents: slug === "calm-mornings-workbook" ? ["Week 1: Notice", "Week 2: Name"] : [],
+    related_articles: slug === "calm-mornings-workbook" ? fixtureArticles.slice(0, 1) : [],
+    gallery:
+      slug === "calm-mornings-workbook"
+        ? [
+            { src: "/media/page.jpg", alt: "A portrait workbook page", width: 800, height: 1100 },
+            { src: "/media/spread.jpg", alt: "A two-page spread", width: 1600, height: 900 },
+          ]
+        : [],
     author: null,
     tags: [],
     files: base.formats.length
@@ -607,6 +618,9 @@ const adminProduct = (overrides = {}) => ({
   short_description: "A gentle workbook.",
   description: [],
   benefits: [],
+  outcomes: [],
+  contents: [],
+  related_article_slugs: [],
   included: [],
   faq: [],
   audience: "",
@@ -1353,9 +1367,40 @@ export function createCommerceAdminFake(getUser) {
               suggested: params.rate ? money(1506) : null,
               open_orders: 1,
             },
+            {
+              kind: "product",
+              id: "c3c3c3c3c3c3c3c3",
+              title: "Unpriced Planner",
+              type: "planner",
+              status: "draft",
+              source: null,
+              target: null,
+              suggested: null,
+              open_orders: 0,
+            },
           ],
           plans: [],
-          missing_target: 1,
+          missing_target: 2,
+          readiness: {
+            target: "USD",
+            published_products: 3,
+            published_products_missing: 1,
+            unavailable_until_priced: [
+              { id: "a1a1a1a1a1a1a1a1", title: "Calm Mornings Workbook", type: "workbook" },
+            ],
+            published_plans: 1,
+            published_plans_missing: [],
+            paid_courses: 1,
+            paid_courses_missing: [
+              {
+                id: "k1",
+                title: "Resilience Course",
+                product_id: null,
+                problem: "No product linked",
+              },
+            ],
+            ready: false,
+          },
           open_orders: 1,
           can_edit_products: true,
           can_edit_plans: true,
@@ -1381,6 +1426,39 @@ export function createCommerceAdminFake(getUser) {
         }),
       ),
       apply: vi.fn((body) => ok({ applied: body.rows.length, rows: [] })),
+    },
+    commerceStudio: {
+      funnel: vi.fn((params = {}) =>
+        ok({
+          mode: params.mode ?? "live",
+          funnel: {
+            checkouts_started: params.mode === "test" ? 9 : 4,
+            payment_attempts: 4,
+            payments_failed: 1,
+            payments_abandoned: 0,
+            successful_purchases: 2,
+            abandoned_checkouts: 1,
+            conversion_percent: 50,
+            cart_activity: null,
+          },
+          customers: { new: 1, returning: 1 },
+          currencies: [
+            {
+              currency: "USD",
+              gross: money(3000),
+              refunds: money(0),
+              discounts: money(300),
+              net: money(3000),
+              purchases: 2,
+              average_order_value: money(1500),
+              membership_revenue: money(0),
+              course_revenue: money(0),
+              courses_sold: 0,
+            },
+          ],
+          definitions: "",
+        }),
+      ),
     },
     payments: {
       settings: vi.fn(() =>
