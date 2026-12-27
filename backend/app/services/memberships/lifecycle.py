@@ -741,7 +741,7 @@ def _reconcile_one(sub: CustomerSubscription, now: datetime, check_provider: boo
     if period_end is None or now < period_end:
         return
     # Active, but the paid period is over and no verified renewal was recorded.
-    if check_provider and sub.provider_subscription_code:
+    if check_provider and sub.provider_subscription_code and _same_mode(sub):
         try:
             remote = get_provider(sub.provider).fetch_subscription(sub.provider_subscription_code)
             if remote.status in NOT_RENEWING:
@@ -754,6 +754,17 @@ def _reconcile_one(sub: CustomerSubscription, now: datetime, check_provider: boo
             counts["provider_errors"] += 1  # fall through: grace still starts on time
     start_grace(sub, "job")
     counts["grace" if sub.status != "ended" else "ended"] += 1
+
+
+def _same_mode(sub: CustomerSubscription) -> bool:
+    """Commerce Studio 2027: only ask Paystack about a subscription with the keys of its own
+    mode. A test membership is never looked up with live keys (or the reverse); the
+    time-based rules (grace, ending) still apply to it."""
+    try:
+        active = get_provider(sub.provider).mode
+    except Exception:  # noqa: BLE001 - an unconfigured provider means no remote check
+        return False
+    return active is None or active == sub.mode
 
 
 def _check_recurring_setup(sub: CustomerSubscription, now: datetime, counts) -> None:

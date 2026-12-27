@@ -13,6 +13,7 @@ import { formatDate } from "@/utils/format";
 import { AccountShell } from "../AccountShell";
 import { RequireCustomer } from "../RequireCustomer";
 import { redirectTo, useLoad } from "../hooks";
+import { Money } from "@/components/commerce/Money";
 
 const STATUS_LABEL = {
   pending: "Waiting for payment confirmation",
@@ -206,7 +207,7 @@ function RenewalLine({ sub }) {
     return (
       <p className="mt-2" data-renewal="automatic">
         Renews automatically on <strong>{formatDate(sub.renews_on)}</strong> by card for{" "}
-        {sub.price.formatted}. You can cancel any time before then.
+        <Money value={sub.price} />. You can cancel any time before then.
       </p>
     );
   if (sub.renewal === "setting_up")
@@ -349,7 +350,9 @@ function BillingHistory({ periods }) {
                   ? `${formatDate(p.period_start)} – ${formatDate(p.period_end)}`
                   : "—"}
               </td>
-              <td className="py-2 pr-3">{p.amount.formatted}</td>
+              <td className="py-2 pr-3">
+                <Money value={p.amount} />
+              </td>
               <td className="py-2">{PERIOD_STATUS[p.status] ?? p.status}</td>
             </tr>
           ))}
@@ -373,7 +376,7 @@ function CurrentMembership({ data, onChanged }) {
         {sub.plan.name}
       </h2>
       <p className="mt-1 text-muted">
-        {INTERVAL[sub.interval]} · {sub.price.formatted}
+        {INTERVAL[sub.interval]} · <Money value={sub.price} />
         {sub.test_mode && " · Test mode (no real money)"}
       </p>
       <UsdEstimate money={sub.price} className="block" />

@@ -151,7 +151,7 @@ def test_explicit_draft_prices_are_added_for_price_managers(app, manager):
 @pytest.mark.parametrize(
     "change, extra, message",
     [
-        (lambda d: d.update(product_type="bundle"), None, "product_type must be one of"),
+        (lambda d: d.update(product_type="bundle"), None, "A bundle has no files of its own"),
         (lambda d: d.update(product_type="membership"), None, "product_type must be one of"),
         (lambda d: d.pop("title"), None, "title is required"),
         (
@@ -190,6 +190,18 @@ def test_invalid_products_are_reported_and_nothing_is_created(app, manager, chan
     assert message in errors, errors
     assert _commit(manager, job["id"]).status_code == 400
     assert _count(app, Product) == 0 and _private_files(app) == []
+
+
+def test_usd_first_price_shorthand(app, manager):
+    """``price: "19.99"`` without a currency is in the primary currency (USD); a KES amount
+    must say so. Nothing is converted."""
+    data = _rezip(_template(manager), lambda d: d.update(price="19.99", edition="2027 Edition"))
+    item = _preview(manager, data).get_json()["data"]["preview"]["items"][0]
+    assert item["errors"] == [], item["errors"]
+    assert item["summary"]["prices"] == [{"currency": "USD", "amount_minor": 1999}]
+    data = _rezip(_template(manager), lambda d: d.update(price="2500", currency="KES"))
+    item = _preview(manager, data).get_json()["data"]["preview"]["items"][0]
+    assert item["summary"]["prices"] == [{"currency": "KES", "amount_minor": 250000}]
 
 
 def test_status_and_sales_fields_are_ignored(app, manager):
@@ -293,3 +305,88 @@ def test_a_paid_file_cannot_also_be_a_sample_and_undo_removes_samples(app, manag
     assert res.status_code == 200, res.get_json()
     assert _count(app, ProductSample) == 0 and _count(app, Product) == 0
     assert _private_files(app) == []
+
+
+def test_bundle_package_imports_by_slug_exports_and_undoes(app, manager):
+    """Commerce Studio 2027: bundles import as drafts that include existing products by
+    slug, export with the same ``includes:`` list, and undo removes only the bundle."""
+    import json as _json
+
+    for slug in ("calm-one", "calm-two"):
+        data = _rezip(_template(manager), lambda d, s=slug: d.update(slug=s, title=s.title()))
+        job = _preview(manager, data).get_json()["data"]
+        assert _commit(manager, job["id"]).status_code == 200
+    bundle = {
+        "schema": "tpa.product/1",
+        "product_type": "bundle",
+        "slug": "calm-bundle",
+        "title": "Calm Bundle",
+        "short_description": "Both calm titles together.",
+        "edition": "2027 Edition",
+        "price": "24.00",
+        "includes": ["calm-one", "calm-two"],
+    }
+    raw = _json.dumps(bundle).encode()
+    job = _preview(manager, raw, "bundle.json").get_json()["data"]
+    item = job["preview"]["items"][0]
+    assert item["errors"] == [], item["errors"]
+    assert item["summary"]["includes"] == ["Calm-One", "Calm-Two"]
+    assert any("not published yet" in w for w in item["warnings"])
+    assert _commit(manager, job["id"]).status_code == 200
+    with app.app_context():
+        made = db.session.scalar(select(Product).where(Product.slug == "calm-bundle"))
+        assert made.status == "draft" and made.sales_status == "coming_soon"
+        assert [i.product.slug for i in made.bundle_items] == ["calm-one", "calm-two"]
+        bundle_id = made.id
+    exported = manager.get(f"/api/v1/admin/products/{bundle_id}/export")
+    assert exported.status_code == 200
+    doc = yaml.safe_load(
+        zipfile.ZipFile(io.BytesIO(exported.get_data())).read(
+            next(
+                n
+                for n in zipfile.ZipFile(io.BytesIO(exported.get_data())).namelist()
+                if n.endswith("product.yaml")
+            )
+        )
+    )
+    assert doc["includes"] == ["calm-one", "calm-two"] and doc["product_type"] == "bundle"
+    assert manager.post(f"/api/v1/admin/imports/{job['id']}/undo").status_code == 200
+    assert _count(app, Product, Product.slug == "calm-bundle") == 0
+    assert _count(app, Product) == 2
+
+    for broken, message in (
+        ({"includes": ["calm-one"]}, "2 to 20"),
+        ({"includes": ["calm-one", "nope"]}, 'no product with the slug "nope"'),
+        ({"product_type": "workbook"}, "only a bundle"),
+    ):
+        raw = _json.dumps({**bundle, "slug": "calm-bundle-x", **broken}).encode()
+        item = _preview(manager, raw, "bundle.json").get_json()["data"]["preview"]["items"][0]
+        assert any(message in e for e in item["errors"]), item["errors"]
+
+
+def test_bundle_import_needs_the_bundle_permission(app, as_role):
+    import json as _json
+
+    editor = as_role("editor")
+    raw = _json.dumps(
+        {"product_type": "bundle", "slug": "b", "title": "B", "includes": ["a", "c"]}
+    ).encode()
+    res = _preview(editor, raw, "bundle.json")
+    if res.status_code == 201:
+        errors = res.get_json()["data"]["preview"]["items"][0]["errors"]
+        assert any("manage_bundles" in e for e in errors)
+    else:
+        assert res.status_code == 403
+
+
+def test_downloadable_templates_carry_the_new_fields(app, manager):
+    data = _rezip(_template(manager))
+    item = _preview(manager, data).get_json()["data"]["preview"]["items"][0]
+    assert item["errors"] == [], item["errors"]
+    res = manager.get("/api/v1/admin/imports/templates/product-bundle-example.json")
+    assert res.status_code == 200 and res.get_json()["product_type"] == "bundle"
+    # The bundle example names a product the shop does not have: preview explains it.
+    item = _preview(manager, res.get_data(), "bundle.json").get_json()["data"]["preview"]["items"][
+        0
+    ]
+    assert any("replace-with-a-second-product-slug" in e for e in item["errors"])

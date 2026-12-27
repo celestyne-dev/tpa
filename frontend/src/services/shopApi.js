@@ -35,8 +35,12 @@ export function createShopApi({ baseURL = siteConfig.apiBaseUrl, adapter } = {})
     client.post(url, body, { headers: { "X-Guest-Order-Token": token } }).then((r) => r.data);
   return {
     status: () => get("/shop/status"),
-    quote: (items, currency) =>
-      post("/cart/quote", { items: items.map((product_id) => ({ product_id })), currency }),
+    quote: (items, currency, promotionCode) =>
+      post("/cart/quote", {
+        items: items.map((product_id) => ({ product_id })),
+        currency,
+        ...(promotionCode ? { promotion_code: promotionCode } : {}),
+      }),
     me: () => get("/account/me"),
     register: (body) => post("/account/register", body),
     login: (body) => post("/account/login", body),

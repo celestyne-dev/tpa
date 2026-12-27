@@ -39,6 +39,56 @@ function Events() {
   );
 }
 
+/**
+ * USD-first (2027): a Super Admin confirms that Paystack has enabled a currency (USD) for
+ * the business before it can be charged. Withdrawing the confirmation stops USD at once.
+ */
+export function CurrencyConfirmations({ data, onChanged }) {
+  const api = useAdminApi();
+  const notify = useNotify();
+  const [busy, setBusy] = useState(false);
+  const rows = (data.currency_status ?? []).filter((c) => c.needs_confirmation);
+  if (!rows.length) return null;
+  return (
+    <fieldset className="rounded-xl border border-charcoal/10 p-4">
+      <legend className="px-1 text-sm font-medium">Currency approval on Paystack</legend>
+      <ul className="space-y-3">
+        {rows.map((c) => (
+          <li key={c.currency}>
+            <CheckboxField
+              label={c.confirmation_text}
+              checked={c.confirmed}
+              disabled={busy}
+              onChange={async () => {
+                setBusy(true);
+                try {
+                  await api.payments.confirmCurrency(c.currency, !c.confirmed);
+                  notify(
+                    c.confirmed
+                      ? `${c.currency} confirmation withdrawn; ${c.currency} is no longer charged.`
+                      : `${c.currency} confirmed. You can now enable it below.`,
+                  );
+                  onChanged?.();
+                } catch (error) {
+                  notify(error.message, "error");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+            <p className="mt-1 ml-7 text-xs text-muted">
+              {c.primary ? "Primary shop currency. " : ""}
+              {c.payable_now
+                ? "Customers can pay in this currency now."
+                : "Shown in the shop, but customers can't pay in it yet."}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
+
 function Settings() {
   const api = useAdminApi();
   const notify = useNotify();
@@ -146,11 +196,12 @@ function Settings() {
               { value: "live", label: "Live" },
             ]}
           />
+          <CurrencyConfirmations data={data} onChanged={reload} />
           <fieldset>
             <legend className="text-sm font-medium">Currencies customers can pay in</legend>
             <p className="text-xs text-muted">
-              Enable only currencies that are activated on your Paystack account (USD requires
-              Paystack approval). Nothing is converted.
+              Enable only currencies that are activated on your Paystack account. USD can be enabled
+              once its confirmation above is ticked. Nothing is converted.
             </p>
             <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
               {provider.supported_currencies.map((code) => (

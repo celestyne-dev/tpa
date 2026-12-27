@@ -33,6 +33,9 @@ const CONTENT_KEYS = [
   "short_description",
   "description",
   "benefits",
+  "outcomes",
+  "contents",
+  "related_article_slugs",
   "included",
   "faq",
   "audience",
@@ -673,6 +676,33 @@ export function ProductEditorPage() {
               value={(form.benefits ?? []).join("\n")}
               error={err("benefits")}
               onChange={(e) => set({ benefits: e.target.value.split("\n") })}
+            />
+            <TextAreaField
+              label="Outcomes (one per line)"
+              rows={3}
+              disabled={!editable}
+              hint="What the reader will be able to do afterwards. Up to 12."
+              value={(form.outcomes ?? []).join("\n")}
+              error={err("outcomes")}
+              onChange={(e) => set({ outcomes: e.target.value.split("\n") })}
+            />
+            <TextAreaField
+              label="Table of contents (one entry per line)"
+              rows={5}
+              disabled={!editable}
+              hint="Chapters or sections, in order. Shown as a numbered list."
+              value={(form.contents ?? []).join("\n")}
+              error={err("contents")}
+              onChange={(e) => set({ contents: e.target.value.split("\n") })}
+            />
+            <TextAreaField
+              label="Related articles (slugs, one per line)"
+              rows={3}
+              disabled={!editable}
+              hint="Up to 6 published articles, e.g. how-to-start-again. Drafts are never shown."
+              value={(form.related_article_slugs ?? []).join("\n")}
+              error={err("related_article_slugs")}
+              onChange={(e) => set({ related_article_slugs: e.target.value.split("\n") })}
             />
             <ListEditor
               label="What's included"

@@ -32,7 +32,7 @@ describe("guest checkout", () => {
     cartStore.add({ id: CALM, slug: "calm-mornings-workbook", title: "Calm" });
     const shopApi = createFakeShopApi();
     renderApp("/checkout", { shopApi });
-    const pay = await screen.findByRole("button", { name: /Pay USD 15.00/ });
+    const pay = await screen.findByRole("button", { name: /Pay \$15.00/ });
     await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
     await confirmAge(user, document.body);
     expect(pay).toBeDisabled(); // no email yet
@@ -75,7 +75,7 @@ describe("guest checkout", () => {
     expect(await screen.findByText(/Receipt and download instructions go to/)).toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
     await confirmAge(user, document.body);
-    await user.click(screen.getByRole("button", { name: /Pay USD 15.00/ }));
+    await user.click(screen.getByRole("button", { name: /Pay \$15.00/ }));
     await waitFor(() => expect(shopApi.checkout).toHaveBeenCalled());
     expect(shopApi.guestCheckout).not.toHaveBeenCalled();
   });

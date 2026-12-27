@@ -499,3 +499,21 @@ def test_periods_and_grace_across_month_and_year_ends(
     sub = _sub(m)
     assert sub.status == "grace"
     assert _aware(sub.access_until) == second_end + timedelta(days=3)
+
+
+def test_reconcile_never_asks_paystack_about_another_modes_subscription(member, monkeypatch):
+    """Commerce Studio 2027: a test membership is never looked up with live keys (or the
+    reverse); the time-based rules still apply to it."""
+    m, paystack = member, member["paystack"]
+    m["clock"].set(datetime(2026, 11, 24, tzinfo=UTC))
+    with m["app"].app_context():
+        sub = db.session.scalar(
+            select(CustomerSubscription).where(CustomerSubscription.public_id == m["sub_id"])
+        )
+        sub.mode = "live" if sub.mode == "test" else "test"
+        db.session.commit()
+    calls = []
+    monkeypatch.setattr(paystack.provider, "fetch_subscription", lambda *a, **k: calls.append(a))
+    counts = _reconcile(m)
+    assert calls == [] and counts["provider_errors"] == 0
+    assert counts["grace"] == 1 and _sub(m).status == "grace"

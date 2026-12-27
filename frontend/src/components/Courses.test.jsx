@@ -31,7 +31,7 @@ describe("public course catalogue", () => {
       "href",
       "/courses/calm-foundations",
     );
-    expect(screen.getByText("USD 49.00")).toBeInTheDocument();
+    expect(screen.getByText("$49.00")).toBeInTheDocument();
     expect(screen.getByText("2 courses")).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Free or premium" }), "premium");
@@ -60,7 +60,7 @@ describe("public course catalogue", () => {
       "href",
       "/learn/resilience-course/notice-the-pause",
     );
-    expect(screen.getAllByText("USD 49.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$49.00").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /Add to cart/ })).toBeInTheDocument();
     expect(screen.getByText(/not an accredited qualification/)).toBeInTheDocument();
     await waitFor(() => {

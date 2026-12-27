@@ -45,8 +45,15 @@ The storefront never shows Add to cart or Buy now otherwise, and the server re-c
 **Money.** Amounts are stored as integers in minor units with an explicit ISO currency code (`app/commerce/currency.py`). USD and KES are configured, and more can be added there.
 
 - There is **no currency conversion** in pricing or charging: each price is entered per currency.
-- **KES only (Batch 16).** TPA's Paystack account takes Kenyan shillings, so `CHARGE_CURRENCIES` is `("KES",)`: prices are shown in KES, orders are created in KES, Paystack is only ever asked for the KES amount, and the payment settings refuse other currencies. Other prices kept in the CMS (e.g. older USD prices) are not shown or charged.
-- **Approximate US dollars (display only).** Site settings → Shop → **Show approximate US dollar prices** and **Kenyan shillings per US dollar** (e.g. `129.50`; the screen shows when it was last changed) add "≈ US$15.06 (approx.)" next to KES prices, cart lines and the total, with a note that the customer pays in KES and their bank converts at its own rate. Without a valid rate, the site shows KES only. The checkout always states the final KES charge before payment.
+- **USD-first (Commerce Studio 2027).** Settings › Shop › _Primary shop currency_ (default USD)
+  and an _Optional second currency_ (e.g. KES) decide which prices are shown. A currency can
+  be charged only when it is enabled in Payment settings, inside `CHARGE_CURRENCIES` (default
+  `USD,KES`) and, for USD, confirmed by a Super Admin that Paystack enabled it for the business.
+  A shown currency that cannot be paid yet is never replaced by another one at checkout. See
+  `docs/commerce-studio/` (currency migration, promotions, Commerce Studio).
+- **Approximate US dollars (display only, KES-first shops).** When the primary currency is KES,
+  Site settings › Shop › **Show approximate US dollar prices** and **Kenyan shillings per US
+  dollar** add "≈ US$15.06 (approx.)" next to KES prices; the customer pays in KES.
 - An order is charged in one currency.
 - Each order item stores a price snapshot (currency, unit amount, compare-at amount and title) that never changes afterwards.
 - Compare-at prices are shown only when higher than the price. Promotional prices can carry a start and end time.

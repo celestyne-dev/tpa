@@ -100,6 +100,14 @@ class Order(TimestampMixin, db.Model):
         String(20), default="purchase", server_default="purchase", nullable=False
     )
     guest_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    # Commerce Studio 2027: the promotion applied (at most one; see models/promotions.py).
+    # discount_minor holds its amount; each item's line_total_minor is after its share.
+    promotion_id: Mapped[int | None] = mapped_column(
+        ForeignKey("promotions.id", ondelete="SET NULL"), nullable=True
+    )
+    promotion_code: Mapped[str] = mapped_column(
+        String(40), default="", server_default="", nullable=False
+    )
 
     customer = relationship("Customer", lazy="joined")
     items: Mapped[list[OrderItem]] = relationship(

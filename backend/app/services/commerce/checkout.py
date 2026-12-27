@@ -37,7 +37,7 @@ from ...utils.age import age_problem
 from ...utils.errors import APIError, ConflictError, NotFoundError, ValidationError
 from .. import audit_service
 from ..serializers import iso
-from . import catalogue
+from . import catalogue, promotions
 from . import entitlements as ent_service
 
 MAX_CART_ITEMS = 20
@@ -86,7 +86,16 @@ def _parse_items(raw: Any) -> list[str]:
     return list(dict.fromkeys(ids))  # duplicates collapse into one licence
 
 
-def quote(raw_items: Any, currency: Any, customer: Customer | None) -> dict[str, Any]:
+def quote(
+    raw_items: Any,
+    currency: Any,
+    customer: Customer | None,
+    promotion_code: Any = None,
+    *,
+    promotion_customer: Customer | None = None,
+) -> dict[str, Any]:
+    """Price the cart on the server. ``promotion_customer`` is the buyer record used for
+    promotion limits only (guest checkout), so a guest quote never reveals ownership."""
     ids = _parse_items(raw_items)
     currency = str(currency or "").upper()
     if currency not in CURRENCIES:
@@ -109,6 +118,15 @@ def quote(raw_items: Any, currency: Any, customer: Customer | None) -> dict[str,
     lines, warnings = [], []
     subtotal = 0
     checkout_ok = currency in checkout_currencies()
+    # Commerce Studio 2027: cart thumbnails from the published cover (no new data exposed:
+    # the same image the public product page shows).
+    covers = catalogue._Media(
+        [
+            {"cover_media_id": (p.published_snapshot or {}).get("cover_media_id")}
+            for p in products.values()
+            if p.status == "published"
+        ]
+    )
     for public_id in ids:
         product = products.get(public_id)
         doc = (product.published_snapshot or {}) if product else {}
@@ -118,6 +136,9 @@ def quote(raw_items: Any, currency: Any, customer: Customer | None) -> dict[str,
             "slug": product.published_slug if product and product.status == "published" else None,
             "type": product.product_type if product else None,
             "cover_theme": doc.get("cover_theme") or "sage",
+            "cover": covers.image(doc.get("cover_media_id"))
+            if product and product.status == "published"
+            else None,
             "unit": None,
             "compare_at": None,
             "available": False,
@@ -166,14 +187,39 @@ def quote(raw_items: Any, currency: Any, customer: Customer | None) -> dict[str,
                     f"You already own {', '.join(already)}, which is included in “{line['title']}”."
                 )
     if not checkout_ok:
-        warnings.append(f"Payment in {currency} is not available.")
+        warnings.append(f"Payment in {currency} is not available yet. No payment is taken.")
     available_lines = [line for line in lines if line["available"]]
+    # Promotions (server-side only): an entered code, else the best automatic promotion.
+    applied, promotion_error = None, None
+    code = promotions.normalise_code(promotion_code)
+    priced = [
+        {"product": products[line["product_id"]], "amount_minor": line["unit"]["amount_minor"]}
+        for line in available_lines
+    ]
+    if priced and len(available_lines) == len(lines):
+        try:
+            applied = promotions.best_for_cart(
+                code, priced, currency, promotion_customer or customer
+            )
+        except promotions.PromotionRefused as exc:
+            promotion_error = str(exc)
+    elif code:
+        promotion_error = "Review your cart before adding a code."
+    discount = applied["discount_minor"] if applied else 0
+    for line in lines:
+        share = applied["allocations"].get(line["product_id"], 0) if applied else 0
+        line["discount"] = money(share, currency) if share else None
     return {
         "currency": currency,
         "lines": lines,
         "subtotal": money(subtotal, currency),
+        "discount": money(discount, currency) if discount else None,
+        "promotion": promotions.public_summary(applied, currency),
+        "promotion_code": code,
+        "promotion_error": promotion_error,
+        "_applied": applied,
         "tax": None,
-        "total": money(subtotal, currency),
+        "total": money(subtotal - discount, currency),
         "tax_note": "Prices include any applicable taxes; no tax is added at checkout.",
         "can_checkout": bool(available_lines)
         and len(available_lines) == len(lines)
@@ -183,8 +229,14 @@ def quote(raw_items: Any, currency: Any, customer: Customer | None) -> dict[str,
     }
 
 
-def _cart_hash(product_ids: list[str], currency: str) -> str:
-    return hashlib.sha256(json.dumps([sorted(product_ids), currency]).encode()).hexdigest()
+def public_quote(q: dict[str, Any]) -> dict[str, Any]:
+    """The quote as sent to browsers (without the internal promotion object)."""
+    return {k: v for k, v in q.items() if not k.startswith("_")}
+
+
+def _cart_hash(product_ids: list[str], currency: str, code: str = "") -> str:
+    payload = [sorted(product_ids), currency] + ([code] if code else [])
+    return hashlib.sha256(json.dumps(payload).encode()).hexdigest()
 
 
 def _new_number() -> str:
@@ -200,6 +252,8 @@ def order_public_dict(order: Order) -> dict[str, Any]:
         "status": order.status,
         "currency": order.currency,
         "subtotal": money(order.subtotal_minor, order.currency),
+        "discount": money(order.discount_minor, order.currency) if order.discount_minor else None,
+        "promotion_code": order.promotion_code or "",
         "tax": money(order.tax_minor, order.currency),
         "total": money(order.total_minor, order.currency),
         "refunded": money(order.refunded_minor, order.currency),
@@ -267,7 +321,8 @@ def create_order(
         raise ValidationError(
             details={"currency": [f"Payment in {currency or 'this currency'} is not available."]}
         )
-    cart_hash = _cart_hash(product_ids, currency)
+    code = promotions.normalise_code(data.get("promotion_code"))
+    cart_hash = _cart_hash(product_ids, currency, code)
 
     existing = db.session.scalar(
         select(Order).where(Order.customer_id == customer.id, Order.idempotency_key == key)
@@ -280,11 +335,18 @@ def create_order(
             )
         return _resume(existing, cart_hash)
 
-    q = quote(product_ids, currency, None if guest else customer)
+    # Guests: promotion limits (per customer, first purchase) use the buyer record, but
+    # ownership is never looked up for them.
+    q = quote(product_ids, currency, None if guest else customer, code, promotion_customer=customer)
+    if code and q["promotion_error"]:
+        raise ConflictError(
+            q["promotion_error"],
+            details={"code": "promotion_unavailable", "quote": public_quote(q)},
+        )
     if not q["can_checkout"]:
         raise ConflictError(
             "Your cart has changed. Please review it before paying.",
-            details={"code": "cart_changed", "quote": q},
+            details={"code": "cart_changed", "quote": public_quote(q)},
         )
     expected = data.get("expected_total_minor")
     if (
@@ -294,7 +356,7 @@ def create_order(
     ):
         raise ConflictError(
             "The price has changed since you opened your cart. Please review the new total.",
-            details={"code": "price_changed", "quote": q},
+            details={"code": "price_changed", "quote": public_quote(q)},
         )
     settings = get_settings()
     mode = effective_mode()
@@ -311,8 +373,10 @@ def create_order(
         currency=currency,
         subtotal_minor=q["subtotal"]["amount_minor"],
         tax_minor=0,
-        discount_minor=0,
+        discount_minor=q["discount"]["amount_minor"] if q["discount"] else 0,
         total_minor=q["total"]["amount_minor"],
+        promotion_id=q["_applied"]["promotion"].id if q["_applied"] else None,
+        promotion_code=(q["_applied"]["promotion"].code or "") if q["_applied"] else "",
         provider="paystack",
         mode=mode,
         idempotency_key=key,
@@ -337,7 +401,9 @@ def create_order(
                 unit_amount_minor=line["unit"]["amount_minor"],
                 compare_at_minor=line["compare_at"]["amount_minor"] if line["compare_at"] else None,
                 quantity=1,
-                line_total_minor=line["unit"]["amount_minor"],
+                # After this line's share of the promotion (unit_amount_minor is the price).
+                line_total_minor=line["unit"]["amount_minor"]
+                - (line["discount"]["amount_minor"] if line.get("discount") else 0),
                 price_id=line.get("price_id"),
                 bundle_contents=[
                     {
@@ -355,6 +421,8 @@ def create_order(
             with db.session.begin_nested():
                 db.session.add(order)
                 db.session.flush()
+                if q["_applied"]:
+                    promotions.reserve(order, q["_applied"], customer)
             break
         except IntegrityError:
             dup = db.session.scalar(
@@ -376,6 +444,8 @@ def create_order(
             "mode": mode,
             "customer_id": customer.id,
             "guest": guest,
+            "discount_minor": order.discount_minor,
+            "promotion_code": order.promotion_code,
         },
     )
     db.session.commit()
@@ -491,6 +561,7 @@ def cancel_unpaid(order: Order, actor_label: str, actor=None) -> Order:
         raise ConflictError("Only unpaid orders can be cancelled.")
     order.status = "cancelled"
     order.cancelled_at = _now()
+    promotions.release(order)
     audit_service.record(
         "order.cancelled", "order", order.id, actor=actor, details={"by": actor_label}
     )

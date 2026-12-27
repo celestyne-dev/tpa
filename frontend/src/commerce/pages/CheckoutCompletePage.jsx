@@ -11,6 +11,7 @@ import { guestOrders } from "../guestOrders";
 import { redirectTo } from "../hooks";
 import { LibraryItems } from "../LibraryItems";
 import { RequireCustomer } from "../RequireCustomer";
+import { Money } from "@/components/commerce/Money";
 
 const POLL_MS = 3000;
 const MAX_POLLS = 6;
@@ -173,8 +174,8 @@ function AccountResult({ orderId, cancelled }) {
           <CheckCircle2 aria-hidden className="size-12 text-sage-600" />
           <h1 className="mt-4 text-3xl font-medium">Payment confirmed</h1>
           <p className="mt-3 text-muted">
-            Order {order.number} · {order.total.formatted}. Your downloads are in your library, and
-            we've recorded your receipt.
+            Order {order.number} · <Money value={order.total} />. Your downloads are in your
+            library, and we've recorded your receipt.
           </p>
           <ButtonLink to={routes.accountLibrary} size="lg" className="mt-6">
             Go to your library
@@ -193,8 +194,8 @@ function GuestPaid({ order, orderId, token }) {
         <CheckCircle2 aria-hidden className="size-12 text-sage-600" />
         <h1 className="mt-4 text-3xl font-medium">Payment confirmed</h1>
         <p className="mt-3 text-muted">
-          Order {order.number} · {order.total.formatted}. We've emailed your receipt and a private
-          download link to <strong>{order.email_hint}</strong>.
+          Order {order.number} · <Money value={order.total} />. We've emailed your receipt and a
+          private download link to <strong>{order.email_hint}</strong>.
         </p>
       </div>
       {order.downloads_available && order.library.length > 0 ? (

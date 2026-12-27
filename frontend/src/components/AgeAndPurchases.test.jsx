@@ -116,7 +116,7 @@ describe("18+ confirmation", () => {
     cartStore.add({ id: CALM, slug: "calm-mornings-workbook", title: "Calm" });
     const shopApi = createFakeShopApi({ customer: customerProfile() });
     renderApp("/checkout", { shopApi });
-    const pay = await screen.findByRole("button", { name: /Pay USD 15.00/ });
+    const pay = await screen.findByRole("button", { name: /Pay \$15.00/ });
     await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
     expect(pay).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: AGE }));

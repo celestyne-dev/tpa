@@ -134,7 +134,16 @@ class CartQuoteResource(Resource):
 
     def post(self):
         data = _body()
-        return success(checkout.quote(data.get("items"), data.get("currency"), current_customer()))
+        return success(
+            checkout.public_quote(
+                checkout.quote(
+                    data.get("items"),
+                    data.get("currency"),
+                    current_customer(),
+                    data.get("promotion_code"),
+                )
+            )
+        )
 
 
 # ---- customer accounts ------------------------------------------------------------------

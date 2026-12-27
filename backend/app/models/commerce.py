@@ -159,6 +159,10 @@ class Product(TimestampMixin, db.Model):
     # [{"title", "description", "format"}] — what the buyer receives (shown publicly).
     included: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     faq: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    # Commerce Studio 2027 editorial sections (CMS-driven product page).
+    outcomes: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    contents: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    related_article_slugs: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     audience: Mapped[str] = mapped_column(String(600), default="", nullable=False)
     format_label: Mapped[str] = mapped_column(String(80), default="", nullable=False)
     language: Mapped[str] = mapped_column(String(35), default="en", nullable=False)

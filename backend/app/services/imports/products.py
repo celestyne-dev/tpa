@@ -54,9 +54,7 @@ from .engine import Item, Parsed, register
 from .package import MAX_IMAGE_BYTES, Package, as_list, as_text, load_json, load_yaml
 
 SCHEMA = "tpa.product/1"
-IMPORTABLE_TYPES = tuple(
-    key for key, t in PRODUCT_TYPES.items() if t.available and key not in ("bundle", "course")
-)
+IMPORTABLE_TYPES = tuple(key for key, t in PRODUCT_TYPES.items() if t.available and key != "course")
 IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif")
 TEMP_BASE = 2_000_000_000
 MAX_FILES = 20
@@ -99,7 +97,13 @@ class ProductImporter:
     label = "Digital products"
     required_permissions = (P.PRODUCTS_CREATE.value, P.PRODUCTS_MANAGE_FILES.value)
     undo_any_permission = P.PRODUCTS_ARCHIVE.value
-    templates = [{"name": "product-package.zip", "label": "Product package (ZIP)"}]
+    templates = [
+        {"name": "product-package.zip", "label": "Product package (ZIP)"},
+        {
+            "name": "product-bundle-example.json",
+            "label": "Bundle (JSON, includes existing products)",
+        },
+    ]
 
     def check_slug(self, slug: str) -> str | None:
         taken = db.session.scalar(
@@ -210,6 +214,13 @@ class ProductImporter:
         benefits = as_list(root.get("highlights")) + as_list(root.get("benefits"))
         if benefits:
             data["benefits"] = [str(b) for b in benefits]
+        # Commerce Studio 2027 editorial sections.
+        if outcomes := as_list(root.get("outcomes")):
+            data["outcomes"] = [str(o) for o in outcomes]
+        if contents := as_list(root.get("table_of_contents") or root.get("contents")):
+            data["contents"] = [str(c) for c in contents]
+        if related := as_list(root.get("related_articles")):
+            data["related_article_slugs"] = [str(r).strip() for r in related]
         if root.get("included"):
             data["included"] = [
                 {"title": str(x)} if not isinstance(x, dict) else x
@@ -286,6 +297,7 @@ class ProductImporter:
         files = self._files(package, root, source, item)
         samples = self._samples(package, root, source, item, files)
         prices = self._prices(root, item, perms)
+        includes = self._includes(root, item, perms, ptype, files)
         item.summary = {
             "product_type": ptype,
             "edition": data.get("edition", ""),
@@ -297,6 +309,7 @@ class ProductImporter:
             "prices": [
                 {"currency": p["currency"], "amount_minor": p["amount_minor"]} for p in prices
             ],
+            "includes": [i["title"] for i in includes],
             "status": "draft",
             "sales_status": "coming_soon",
         }
@@ -305,6 +318,7 @@ class ProductImporter:
             "files": files,
             "samples": samples,
             "prices": prices,
+            "includes": [i["id"] for i in includes],
             "image_meta": image_meta,
         }
         return parsed
@@ -425,6 +439,15 @@ class ProductImporter:
 
     def _prices(self, root, item, perms) -> list[dict[str, Any]]:
         raw = as_list(root.get("prices") or root.get("pricing"))
+        if not raw and root.get("price") not in (None, ""):
+            # Shorthand (USD-first): ``price: "19.99"`` with an optional ``currency``. Without
+            # one, the price is in the shop's primary currency (USD by default). Nothing is
+            # converted: a KES amount must say ``currency: KES``.
+            from ...commerce.currency_policy import primary_currency
+
+            raw = [
+                {"currency": root.get("currency") or primary_currency(), "amount": root["price"]}
+            ]
         if not raw:
             return []
         if P.PRODUCTS_MANAGE_PRICES.value not in perms:
@@ -459,6 +482,44 @@ class ProductImporter:
             )
         return prices
 
+    def _includes(self, root, item, perms, ptype, files) -> list[dict[str, Any]]:
+        """Commerce Studio 2027: a bundle lists the products it includes by slug
+        (``includes: [slug, …]``). They must already exist and not be archived; the bundle's
+        own price is set separately (nothing is added up or converted). Buyers receive each
+        included item through the bundle's verified payment, once."""
+        raw = as_list(root.get("includes") or root.get("bundle_items"))
+        if ptype != "bundle":
+            if raw:
+                item.errors.append("includes: only a bundle can include other products.")
+            return []
+        if files:
+            item.errors.append(
+                "A bundle has no files of its own: buyers get the files of its products."
+            )
+        if P.PRODUCTS_MANAGE_BUNDLES.value not in perms:
+            item.errors.append("Importing a bundle needs the products.manage_bundles permission.")
+            return []
+        slugs = [str(s).strip() for s in raw if str(s).strip()]
+        if not 2 <= len(slugs) <= 20:
+            item.errors.append("includes: list 2 to 20 product slugs for the bundle.")
+            return []
+        if len(set(slugs)) != len(slugs):
+            item.errors.append("includes: each product can be listed once.")
+        out = []
+        for slug in dict.fromkeys(slugs):
+            product = db.session.scalar(select(Product).where(Product.slug == slug))
+            if product is None:
+                item.errors.append(f'includes: no product with the slug "{slug}".')
+            elif product.status == "archived":
+                item.errors.append(f'includes: "{product.title}" is archived.')
+            else:
+                if product.status != "published":
+                    item.warnings.append(
+                        f'"{product.title}" is not published yet: publish it before the bundle.'
+                    )
+                out.append({"id": product.id, "title": product.title})
+        return out
+
     # ---- commit -----------------------------------------------------------------------
 
     def commit(self, package, parsed, actor, written) -> list[dict[str, Any]]:
@@ -490,6 +551,8 @@ class ProductImporter:
                 _store_sample(product, package.files[entry["path"]], entry, actor, written)
             for price in item.data["prices"]:
                 product_admin.set_price(product, price, actor)
+            if item.data.get("includes"):
+                product_admin.set_bundle_items(product, item.data["includes"], actor)
             db.session.flush()
             records.append(
                 {

@@ -254,6 +254,16 @@ def product_export(product: Product, actor: User) -> tuple[str, bytes]:
         doc["audience"] = product.audience
     if product.benefits:
         doc["highlights"] = list(product.benefits)
+    if product.outcomes:
+        doc["outcomes"] = list(product.outcomes)
+    if product.contents:
+        doc["table_of_contents"] = list(product.contents)
+    if product.related_article_slugs:
+        doc["related_articles"] = list(product.related_article_slugs)
+    if product.is_bundle and product.bundle_items:
+        doc["includes"] = [
+            i.product.slug for i in sorted(product.bundle_items, key=lambda i: i.position)
+        ]
     if product.included:
         doc["included"] = list(product.included)
     if product.faq:

@@ -21,7 +21,7 @@ describe("resource library", () => {
     await user.click(within(types).getByRole("button", { name: "Workbook" }));
     expect(screen.getByText("1 resource")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Calm Mornings Workbook" })).toBeVisible();
-    expect(screen.getByText("USD 15.00")).toBeVisible();
+    expect(screen.getByText("$15.00")).toBeVisible();
     await user.click(within(types).getByRole("button", { name: "All types" }));
     const access = screen.getByRole("group", { name: "Access" });
     await user.click(within(access).getByRole("button", { name: "Free" }));

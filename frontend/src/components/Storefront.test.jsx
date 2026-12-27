@@ -5,7 +5,8 @@ import { redirectTo } from "@/commerce/hooks";
 import { cartStore } from "@/commerce/cartStore";
 import { ApiError } from "@/services/apiClient";
 import { createFakeShopApi, customerProfile, orderFor } from "@/test/commerceFake";
-import { confirmAge, preloadCommerce, renderApp } from "@/test/utils";
+import { catalogue } from "@/test/commerceFake";
+import { confirmAge, createFakeApi, preloadCommerce, renderApp } from "@/test/utils";
 
 const CALM = "a1a1a1a1a1a1a1a1";
 const SOON = "b2b2b2b2b2b2b2b2";
@@ -22,7 +23,7 @@ describe("shop", () => {
     renderApp("/shop");
     const calm = await screen.findByRole("heading", { name: "Calm Mornings Workbook" });
     const card = calm.closest("li");
-    expect(within(card).getByText("USD 15.00")).toBeInTheDocument();
+    expect(within(card).getByText("$15.00")).toBeInTheDocument();
     const soon = screen.getByRole("heading", { name: "The Power of Starting Again" }).closest("li");
     expect(within(soon).getByText("Coming soon")).toBeInTheDocument();
     expect(within(soon).queryByText(/USD|KES/)).not.toBeInTheDocument();
@@ -50,9 +51,61 @@ describe("shop", () => {
     );
     await user.click(screen.getAllByRole("button", { name: "KES" })[0]);
     const calm = screen.getByRole("heading", { name: "Calm Mornings Workbook" }).closest("li");
-    expect(within(calm).getByText("KES 1,950.00")).toBeInTheDocument();
+    expect(within(calm).getByText("Ksh 1,950.00")).toBeInTheDocument();
     const usdOnly = screen.getByRole("heading", { name: "Deep Reset Journal" }).closest("li");
     expect(within(usdOnly).getByText(/Not priced in KES \(available in USD\)/)).toBeInTheDocument();
+  });
+});
+
+describe("shop shelves, filters and pages (Commerce Studio 2027)", () => {
+  const cards = () =>
+    within(
+      screen.getByRole("heading", { name: "Browse the collection" }).closest("section"),
+    ).queryAllByRole("heading", { level: 3 });
+  it("offers only shelves that have products, plus type and price filters", async () => {
+    const user = userEvent.setup();
+    renderApp("/shop");
+    await screen.findByRole("heading", { name: "Calm Mornings Workbook" });
+    const shelves = screen.getByRole("navigation", { name: "Shop shelves" });
+    expect(within(shelves).getByRole("button", { name: "Free resources" })).toBeInTheDocument();
+    // Nothing in the fixtures is a bundle or included with a membership: no empty shelves.
+    expect(within(shelves).queryByRole("button", { name: "Bundles" })).not.toBeInTheDocument();
+    await user.click(within(shelves).getByRole("button", { name: "Free resources" }));
+    expect(screen.getByText("1 product")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Gratitude Worksheet" })).toBeInTheDocument();
+    await user.click(within(shelves).getByRole("button", { name: "All" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "journal");
+    expect(screen.getByRole("heading", { name: "Deep Reset Journal" })).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Type" }), "");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Price" }), "under10");
+    const titles = cards().map((h) => h.textContent);
+    expect(titles).toEqual(["Deep Reset Journal"]); // USD 9.00; coming-soon has no price
+  });
+
+  it("pages a large catalogue twelve at a time", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 14 }, (_, i) => ({
+      ...catalogue[0],
+      id: `m${String(i).padStart(15, "0")}`,
+      slug: `title-${i}`,
+      title: `Title ${String(i).padStart(2, "0")}`,
+    }));
+    const api = createFakeApi();
+    api.getProducts = vi.fn(async () => ({
+      data: many,
+      meta: { total: many.length, display_currencies: ["USD"], categories: [], collections: [] },
+    }));
+    renderApp("/shop?sort=title", { api });
+    expect(await screen.findByText(/14 products · page 1 of 2/)).toBeInTheDocument();
+    expect(cards()).toHaveLength(12);
+    const pager = screen.getByRole("navigation", { name: "Shop pages" });
+    await user.click(within(pager).getByRole("button", { name: "Next" }));
+    expect(await screen.findByText(/page 2 of 2/)).toBeInTheDocument();
+    expect(cards().map((h) => h.textContent)).toEqual(["Title 12", "Title 13"]);
+    expect(within(pager).getByRole("button", { name: "Page 2" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });
 
@@ -63,9 +116,27 @@ describe("product page", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Calm Mornings Workbook" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("USD 15.00")).toBeInTheDocument();
+    expect(screen.getByText("$15.00")).toBeInTheDocument();
     expect(screen.getByText("40")).toBeInTheDocument(); // real page count entered by the editor
     expect(screen.getByText("Is it printable?")).toBeInTheDocument();
+    // Commerce Studio 2027: outcomes, contents, related reading, delivery and refund notes.
+    expect(screen.getByText("Plan a calm first hour")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Contents" })).toBeInTheDocument();
+    expect(screen.getByText("Week 2: Name")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Related reading" })).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is shipped/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "refund policy" })).toHaveAttribute(
+      "href",
+      "/refund-policy",
+    );
+    // The gallery never crops: whole images, orientation noted, keyboard-friendly thumbnails.
+    const gallery = screen.getByRole("heading", { name: "Look inside" }).closest("section");
+    const main = within(gallery).getByRole("img", { name: "A portrait workbook page" });
+    expect(main.className).toMatch(/object-contain/);
+    expect(gallery.querySelector("figure").dataset.orientation).toBe("portrait");
+    await user.click(within(gallery).getByRole("button", { name: /Show image 2/ }));
+    expect(gallery.querySelector("figure").dataset.orientation).toBe("landscape");
+    expect(within(gallery).getByText(/2 of 2/)).toBeInTheDocument();
     const ld = [...document.head.querySelectorAll('script[type="application/ld+json"]')]
       .map((s) => JSON.parse(s.textContent))
       .flat();
@@ -123,14 +194,14 @@ describe("cart and checkout", () => {
     const shopApi = createFakeShopApi({ open: false });
     renderApp("/cart", { shopApi });
     expect(await screen.findByText("Coming soon — not available to buy yet.")).toBeInTheDocument();
-    expect(shopApi.quote).toHaveBeenCalledWith([CALM, SOON], "USD");
+    expect(shopApi.quote).toHaveBeenCalledWith([CALM, SOON], "USD", "");
     expect(screen.getByText("Checkout isn't open")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Continue to checkout" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
     await user.click(screen.getByRole("button", { name: "Remove The Power of Starting Again" }));
-    await waitFor(() => expect(shopApi.quote).toHaveBeenLastCalledWith([CALM], "USD"));
+    await waitFor(() => expect(shopApi.quote).toHaveBeenLastCalledWith([CALM], "USD", ""));
     expect(cartStore.getSnapshot()).toHaveLength(1);
   });
 
@@ -139,7 +210,7 @@ describe("cart and checkout", () => {
     renderApp("/checkout");
     expect(await screen.findByRole("radio", { name: /Continue as guest/ })).toBeChecked();
     expect(screen.getByRole("radio", { name: /Log in/ })).not.toBeChecked();
-    expect(screen.getByRole("button", { name: /Pay USD 15.00/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Pay \$15.00/ })).toBeDisabled();
   });
 
   it("sends the server total and an idempotency key, then hands off to Paystack", async () => {
@@ -150,7 +221,7 @@ describe("cart and checkout", () => {
     expect(
       await screen.findByText("Test mode — no real money will be charged"),
     ).toBeInTheDocument();
-    const pay = await screen.findByRole("button", { name: /Pay USD 15.00/ });
+    const pay = await screen.findByRole("button", { name: /Pay \$15.00/ });
     expect(pay).toBeDisabled(); // terms not accepted yet
     await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
     await confirmAge(user, document.body);
@@ -183,7 +254,7 @@ describe("cart and checkout", () => {
     renderApp("/checkout", { shopApi });
     await user.click(await screen.findByRole("checkbox", { name: /terms of sale/ }));
     await confirmAge(user, document.body);
-    await user.click(screen.getByRole("button", { name: /Pay USD 15.00/ }));
+    await user.click(screen.getByRole("button", { name: /Pay \$15.00/ }));
     expect(await screen.findByText(/price has changed/)).toBeInTheDocument();
     expect(redirectTo.go).not.toHaveBeenCalled();
   });
@@ -198,7 +269,7 @@ describe("cart and checkout", () => {
     expect(note).toHaveTextContent("downloads and courses you buy appear in this account");
     expect(note).toHaveTextContent("needed to join a membership");
     expect(within(note).getByRole("button", { name: "Resend confirmation email" })).toBeVisible();
-    const pay = screen.getByRole("button", { name: /Pay USD 15.00/ });
+    const pay = screen.getByRole("button", { name: /Pay \$15.00/ });
     expect(pay).toBeDisabled(); // terms and age still required
     await user.click(screen.getByRole("checkbox", { name: /terms of sale/ }));
     await confirmAge(user, document.body);
@@ -216,7 +287,7 @@ describe("cart and checkout", () => {
   it("shows no confirmation note to confirmed customers", async () => {
     cartStore.add({ id: CALM, slug: "calm-mornings-workbook", title: "Calm" });
     renderApp("/checkout", { shopApi: createFakeShopApi({ customer: customerProfile() }) });
-    await screen.findByRole("button", { name: /Pay USD 15.00/ });
+    await screen.findByRole("button", { name: /Pay \$15.00/ });
     expect(screen.queryByText(/You can pay now/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resend confirmation email" })).toBeNull();
   });

@@ -206,8 +206,8 @@ describe("public membership page", () => {
     renderApp("/membership");
     expect(await screen.findByRole("heading", { level: 2, name: "Positive Circle" })).toBeVisible();
     const prices = screen.getByRole("list", { name: "Positive Circle prices" });
-    expect(within(prices).getByText("USD 10.00")).toBeInTheDocument();
-    expect(within(prices).getByText("USD 100.00")).toBeInTheDocument();
+    expect(within(prices).getByText("$10.00")).toBeInTheDocument();
+    expect(within(prices).getByText("$100.00")).toBeInTheDocument();
     expect(
       within(prices).getByText("Save USD 20 a year (about 16.7%) compared with monthly"),
     ).toBeInTheDocument();
@@ -267,7 +267,7 @@ describe("joining in test mode", () => {
     const shopApi = member();
     renderApp("/membership", { api: createFakeApi(openMembershipContentApi()), shopApi });
     expect(screen.queryByText("Joining opens soon")).toBeNull();
-    await user.click(await screen.findByRole("button", { name: "Join yearly · USD 100.00" }));
+    await user.click(await screen.findByRole("button", { name: "Join yearly · $100.00" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith("https://checkout.paystack.com/test-sub1"));
     const body = shopApi.membershipCheckout.mock.calls[0][0];
     expect(body).toMatchObject({
@@ -294,7 +294,7 @@ describe("joining in test mode", () => {
       ),
     );
     renderApp("/membership", { api: createFakeApi(openMembershipContentApi()), shopApi });
-    await user.click(await screen.findByRole("button", { name: "Join monthly · USD 10.00" }));
+    await user.click(await screen.findByRole("button", { name: "Join monthly · $10.00" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This price has just changed");
   });
 });

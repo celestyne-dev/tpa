@@ -20,13 +20,16 @@ from ...models import PaymentEvent, ProductCategory, ProductCollection
 from ...payments import config as payment_config
 from ...services import audit_service
 from ...services.commerce import (
+    analytics,
     catalogue,
+    currency_migration,
     customers,
     order_admin,
     payments,
     premium_files,
     product_admin,
     product_files,
+    promotions,
 )
 from ...services.commerce import entitlements as ent_service
 from ...services.commerce.checkout import cancel_unpaid
@@ -651,6 +654,8 @@ class PaymentSettingsResource(Resource):
                 "readiness": payment_config.readiness(),
                 "attestations": payment_config.LIVE_ATTESTATIONS,
                 "checkout_currencies": payment_config.checkout_currencies(),
+                "currency_status": payment_config.currency_status(),
+                "currency_confirmations": payment_config.CURRENCY_CONFIRMATIONS,
             }
         )
 
@@ -667,6 +672,92 @@ class PaymentAttestationResource(Resource):
         result = payment_config.update_attestation(_body(), current_user)
         db.session.commit()
         return success(result)
+
+
+class PaymentCurrencyConfirmationResource(Resource):
+    """Super Admin confirms that Paystack enabled a currency (USD) for the merchant."""
+
+    @require_permission(P.PAYMENTS_CONFIGURE)
+    def put(self):
+        body = _body()
+        result = payment_config.confirm_currency(
+            body.get("currency"), body.get("confirmed"), current_user
+        )
+        db.session.commit()
+        return success(result)
+
+
+class CurrencyMigrationResource(Resource):
+    @require_permission(P.PRODUCTS_VIEW)
+    def get(self):
+        return success(
+            currency_migration.overview(
+                current_user,
+                source=request.args.get("source", "KES"),
+                target=request.args.get("target", "USD"),
+                rate=request.args.get("rate"),
+            )
+        )
+
+
+class CurrencyMigrationPreviewResource(Resource):
+    @require_permission(P.PRODUCTS_VIEW)
+    def post(self):
+        return success(currency_migration.preview(_body(), current_user))
+
+
+class CurrencyMigrationApplyResource(Resource):
+    @require_permission(P.PRODUCTS_VIEW)
+    def post(self):
+        result = currency_migration.apply(_body(), current_user)
+        db.session.commit()
+        return success(result)
+
+
+class PromotionListResource(Resource):
+    @require_permission(P.PRODUCTS_VIEW)
+    def get(self):
+        return success(promotions.list_promotions(current_user, request.args.get("status")))
+
+    @require_permission(P.PRODUCTS_MANAGE_PRICES)
+    def post(self):
+        promotion = promotions.create(_body(), current_user)
+        db.session.commit()
+        return success(promotions.promotion_dict(promotion), status=201)
+
+
+class PromotionResource(Resource):
+    @require_permission(P.PRODUCTS_VIEW)
+    def get(self, public_id: str):
+        return success(promotions.promotion_dict(promotions.get_promotion(public_id)))
+
+    @require_permission(P.PRODUCTS_MANAGE_PRICES)
+    def patch(self, public_id: str):
+        promotion = promotions.update_promotion(
+            promotions.get_promotion(public_id), _body(), current_user
+        )
+        db.session.commit()
+        return success(promotions.promotion_dict(promotion))
+
+
+class PromotionDuplicateResource(Resource):
+    @require_permission(P.PRODUCTS_MANAGE_PRICES)
+    def post(self, public_id: str):
+        copy = promotions.duplicate(promotions.get_promotion(public_id), current_user)
+        db.session.commit()
+        return success(promotions.promotion_dict(copy), status=201)
+
+
+class CommerceFunnelResource(Resource):
+    @require_permission(P.FINANCE_VIEW)
+    def get(self):
+        return success(analytics.summary(request.args.to_dict()))
+
+
+class PromotionReportResource(Resource):
+    @require_permission(P.FINANCE_VIEW)
+    def get(self):
+        return success(promotions.report(current_user, request.args.get("mode", "live")))
 
 
 class PaymentEventListResource(Resource):
@@ -701,6 +792,15 @@ class PaymentEventReprocessResource(Resource):
 
 
 COMMERCE_ROUTES = [
+    (PromotionListResource, "/admin/promotions"),
+    (PromotionReportResource, "/admin/promotions/report"),
+    (CommerceFunnelResource, "/admin/commerce/funnel"),
+    (PromotionResource, "/admin/promotions/<string:public_id>"),
+    (PromotionDuplicateResource, "/admin/promotions/<string:public_id>/duplicate"),
+    (PaymentCurrencyConfirmationResource, "/admin/payments/currency-confirmations"),
+    (CurrencyMigrationResource, "/admin/commerce/currency-migration"),
+    (CurrencyMigrationPreviewResource, "/admin/commerce/currency-migration/preview"),
+    (CurrencyMigrationApplyResource, "/admin/commerce/currency-migration/apply"),
     (ProductListResource, "/admin/products"),
     (ProductOptionsResource, "/admin/products/options"),
     (ProductResource, "/admin/products/<int:product_id>"),

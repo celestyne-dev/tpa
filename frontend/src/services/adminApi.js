@@ -620,8 +620,26 @@ export function createAdminApi({ baseURL = `${siteConfig.apiBaseUrl}/admin`, ada
       settings: () => get("/payments/settings"),
       update: (body) => patch("/payments/settings", body),
       attest: (body) => put("/payments/attestation", body),
+      confirmCurrency: (currency, confirmed) =>
+        put("/payments/currency-confirmations", { currency, confirmed }),
       events: (params) => get("/payments/events", params),
       reprocess: (id) => post(`/payments/events/${id}/reprocess`),
+    },
+    promotions: {
+      list: (params) => get("/promotions", params),
+      get: (id) => get(`/promotions/${encodeURIComponent(id)}`),
+      create: (body) => post("/promotions", body),
+      update: (id, body) => patch(`/promotions/${encodeURIComponent(id)}`, body),
+      duplicate: (id) => post(`/promotions/${encodeURIComponent(id)}/duplicate`),
+      report: (params) => get("/promotions/report", params),
+    },
+    commerceStudio: {
+      funnel: (params) => get("/commerce/funnel", params),
+    },
+    currencyMigration: {
+      overview: (params) => get("/commerce/currency-migration", params),
+      preview: (body) => post("/commerce/currency-migration/preview", body),
+      apply: (body) => post("/commerce/currency-migration/apply", body),
     },
     subscribers: {
       list: (params) => get("/subscribers", params),
