@@ -18,7 +18,8 @@ What it does, in order:
 4. Backs up the database (verified), environment files, unit definitions, media and product
    files.
 5. Installs Python and Node dependencies and compiles the frontend as the service user.
-6. Runs the additive migration `a9e4c7b2d518`.
+6. Runs the additive migrations `a9e4c7b2d518` (promotions) and `b3f6d2a8c041` (three
+   product list columns with an empty-list default: outcomes, contents, related articles).
 7. Adds one override per service that sorts after all existing ones and resets the environment
    list (so the frontend-only override is superseded, not deleted); restarts the three services;
    checks `/health` reports the new release, new endpoints exist and the image worker's heartbeat
@@ -27,6 +28,13 @@ What it does, in order:
 9. Verifies permissions, markers, prerendered pages, the SEO guard (head tags and JSON-LD
    identical except offers; sitemap and robots identical), public routes, protected files,
    anonymous admin/account refusals, and that the checkout mode did not change.
+
+**Not done by the deployment:** the membership reconciliation timer. After the release is
+verified, and only if you approve it, install it separately:
+`CONFIRM=yes bash deploy/commerce-studio/install-membership-reconcile-timer.sh` (from the new
+checkout; `--status` is read-only, `--remove` uninstalls). It runs hourly with whatever code and
+environment the production API runs, refuses older releases, charges nothing and asks Paystack
+only about memberships of the active key's mode.
 
 Any failure after step 7 removes the new overrides, restarts the services and points the site
 back at the previous release. The database is never downgraded. Payment settings are never

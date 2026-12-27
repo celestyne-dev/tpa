@@ -20,6 +20,8 @@ Paystack, refunds, memberships); nothing that worked was rebuilt.
 | [PRODUCTION-VERIFICATION.md](PRODUCTION-VERIFICATION.md) | Read-only checks after deploying                                                            |
 | [ROLLBACK.md](ROLLBACK.md)                               | Rolling back                                                                                |
 | [PROGRESS.md](PROGRESS.md)                               | Phases, what was done, what was deferred and why, live-payment checklist                    |
+| [REQUIREMENTS-MATRIX.md](REQUIREMENTS-MATRIX.md)         | Pre-merge acceptance matrix: implemented, reused, partial, deferred, merchant-blocked       |
+| [PAYSTACK-READINESS.md](PAYSTACK-READINESS.md)           | Paystack documentation vs TPA's account vs TPA's code; merchant actions                    |
 
 **Safe by default.** The deployment changes no payment setting: checkout stays in its current
 mode, USD cannot be charged until a Super Admin confirms that Paystack enabled it, and no
