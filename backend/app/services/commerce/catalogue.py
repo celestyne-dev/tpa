@@ -203,6 +203,9 @@ def readiness(product: Product, now: datetime | None = None) -> dict[str, Any]:
                 continue
             if child.status == "archived":
                 issues.append(f"Included product “{child.title}” is archived.")
+            elif child.status != "published":
+                # Commerce Studio 2027: buyers only receive published products.
+                issues.append(f"Included product “{child.title}” is not published yet.")
             elif child.product_type == "course":
                 if course_issue(child):
                     issues.append(f"Included course “{child.title}” is not available yet.")
@@ -278,6 +281,9 @@ def snapshot_document(product: Product) -> dict[str, Any]:
         "benefits": product.benefits or [],
         "included": product.included or [],
         "faq": product.faq or [],
+        "outcomes": product.outcomes or [],
+        "contents": product.contents or [],
+        "related_article_slugs": product.related_article_slugs or [],
         "audience": product.audience,
         "format_label": product.format_label,
         "language": product.language,
@@ -336,6 +342,28 @@ class _Media:
         if asset is None or asset.visibility != "public" or asset.status == "archived":
             return None
         return asset.as_image(preset)
+
+
+def _membership_products() -> set[int]:
+    """Products a published membership plan includes (Commerce Studio 2027 "Included with
+    membership" shelf). Cached for the request; a fact from the plan's access list, never a
+    claim about popularity."""
+    from flask import g, has_app_context
+
+    from ...models.memberships import MembershipPlan, MembershipPlanAccess
+
+    if has_app_context() and hasattr(g, "_tpa_member_products"):
+        return g._tpa_member_products
+    ids = set(
+        db.session.scalars(
+            select(MembershipPlanAccess.product_id)
+            .join(MembershipPlan, MembershipPlan.id == MembershipPlanAccess.plan_id)
+            .where(MembershipPlan.status == "published")
+        )
+    )
+    if has_app_context():
+        g._tpa_member_products = ids
+    return ids
 
 
 def _categories() -> dict[int, ProductCategory]:
@@ -431,6 +459,7 @@ def public_product(
         "purchasable": state["purchasable"],
         "is_free": product.pricing_model == "free",
         "featured": product.is_featured,
+        "included_with_membership": product.id in _membership_products(),
         "cover": cover,
         "cover_theme": doc.get("cover_theme") or "sage",
         "prices": _price_list(state["prices"], currencies)
@@ -466,6 +495,9 @@ def public_product(
             benefits=doc.get("benefits") or [],
             included=doc.get("included") or [],
             faq=doc.get("faq") or [],
+            outcomes=doc.get("outcomes") or [],
+            contents=doc.get("contents") or [],
+            related_articles=_related_articles(doc.get("related_article_slugs") or []),
             audience=doc.get("audience") or "",
             language=doc.get("language") or "en",
             edition=doc.get("edition") or "",
@@ -632,6 +664,23 @@ def get_public(slug: str) -> dict[str, Any] | None:
         r for p in candidates[:limit] if (r := public_product(p, loader=loader)) is not None
     ]
     return data
+
+
+def _related_articles(slugs: list[str]) -> list[dict[str, Any]]:
+    """Articles the editor chose for this product, published ones only, in their order."""
+    if not slugs:
+        return []
+    from ...models import Article
+    from ..article_service import published_filter
+    from ..serializers import public_article
+
+    found = {
+        a.slug: a
+        for a in db.session.scalars(
+            select(Article).where(Article.slug.in_(slugs[:6]), published_filter())
+        )
+    }
+    return [public_article(found[s], include_body=False) for s in slugs if s in found]
 
 
 def public_collections() -> list[dict[str, Any]]:

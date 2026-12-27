@@ -100,6 +100,23 @@ describe("product management", () => {
     expect(adminApi.products.setPrice).toHaveBeenCalledTimes(1);
   });
 
+  it("edits outcomes, contents and related articles as lists (Commerce Studio 2027)", async () => {
+    const user = userEvent.setup();
+    const adminApi = createFakeAdminApi();
+    renderApp("/admin/products/1", { adminApi });
+    await user.click(await screen.findByRole("tab", { name: "Description & FAQ" }));
+    const outcomes = await screen.findByLabelText(/Outcomes \(one per line\)/);
+    await user.type(outcomes, "Plan a calm hour{enter}Sleep better");
+    await user.type(screen.getByLabelText(/Table of contents/), "Week 1{enter}Week 2");
+    await user.type(screen.getByLabelText(/Related articles \(slugs/), "how-to-start-again");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(adminApi.products.update).toHaveBeenCalled());
+    const body = adminApi.products.update.mock.calls.at(-1)[1];
+    expect(body.outcomes).toEqual(["Plan a calm hour", "Sleep better"]);
+    expect(body.contents).toEqual(["Week 1", "Week 2"]);
+    expect(body.related_article_slugs).toEqual(["how-to-start-again"]);
+  });
+
   it("shows prices read-only without the price permission", async () => {
     const user = userEvent.setup();
     renderApp("/admin/products/1", { adminApi: createFakeAdminApi({ role: "customer_support" }) });

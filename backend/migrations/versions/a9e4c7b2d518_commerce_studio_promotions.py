@@ -21,6 +21,10 @@ tables; promotion definitions and redemption history are then lost.
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy import Text
+from sqlalchemy.dialects import postgresql
+
+JSON = sa.JSON().with_variant(postgresql.JSONB(astext_type=Text()), "postgresql")
 
 revision = "a9e4c7b2d518"
 down_revision = "d8f3a6b1c274"
@@ -42,7 +46,7 @@ def upgrade():
         sa.Column("currency", sa.String(length=3), nullable=True),
         sa.Column("min_subtotal_minor", sa.BigInteger(), nullable=True),
         sa.Column("scope", sa.String(length=20), nullable=False),
-        sa.Column("scope_values", sa.JSON(), nullable=False),
+        sa.Column("scope_values", JSON, nullable=False),
         sa.Column("first_purchase_only", sa.Boolean(), nullable=False),
         sa.Column("starts_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("ends_at", sa.DateTime(timezone=True), nullable=True),

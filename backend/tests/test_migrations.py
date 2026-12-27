@@ -1412,6 +1412,11 @@ def test_batch092_question_banks_preserve_attempts_and_downgrade_protects_data(t
         db.session.execute(
             text("ALTER TABLE courses ADD COLUMN format VARCHAR(20) NOT NULL DEFAULT 'course'")
         )
+        # products.outcomes/contents/related_article_slugs come from b3f6d2a8c041.
+        for column in ("outcomes", "contents", "related_article_slugs"):
+            db.session.execute(
+                text(f"ALTER TABLE products ADD COLUMN {column} JSON NOT NULL DEFAULT '[]'")
+            )
         db.session.commit()
         enrollment = db.session.get(
             CourseEnrollment, 1, options=[defer(CourseEnrollment.completion_snapshot)]
@@ -1420,6 +1425,8 @@ def test_batch092_question_banks_preserve_attempts_and_downgrade_protects_data(t
         assert state["required_assessments"] == 1 and state["completed_assessments"] == 1
         db.session.rollback()
         db.session.execute(text("ALTER TABLE courses DROP COLUMN format"))
+        for column in ("outcomes", "contents", "related_article_slugs"):
+            db.session.execute(text(f"ALTER TABLE products DROP COLUMN {column}"))
         db.session.commit()
 
         db.session.execute(
@@ -1953,7 +1960,7 @@ def test_certificate_completion_awards_upgrade_keeps_certificates_as_they_are(tm
         assert "email_status" not in columns and "replaces_id" not in columns
 
 
-HEAD = "a9e4c7b2d518"
+HEAD = "b3f6d2a8c041"
 
 
 def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
@@ -1977,6 +1984,7 @@ def test_single_linear_history_and_upgrade_from_mains_previous_head(tmp_path):
         "c5e1f7a2b948",  # learning paths and saved templates
         "d8f3a6b1c274",  # quotes & daily inspiration studio
         "a9e4c7b2d518",  # commerce studio: promotions (USD-first)
+        "b3f6d2a8c041",  # commerce studio: product editorial sections
     ]
     chain = [
         r.revision

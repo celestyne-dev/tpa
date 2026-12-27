@@ -1,13 +1,13 @@
 import { accessText } from "@/commerce/accessText";
-import { Check, FileText } from "lucide-react";
+import { Check, Download, FileText, RotateCcw } from "lucide-react";
 import { Link } from "react-router";
 import { availabilityLabel } from "@/commerce/currency";
 import { ArticleBody } from "@/components/articles/ArticleBody";
+import { ArticleCard } from "@/components/articles/ArticleCard";
 import { Seo } from "@/components/seo/Seo";
 import { Badge } from "@/components/ui/Badge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { Container } from "@/components/ui/Container";
-import { ContentImage } from "@/components/ui/ContentImage";
 import { Section } from "@/components/ui/Section";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { routes } from "@/config/navigation";
@@ -18,6 +18,7 @@ import { PriceTag } from "./PriceTag";
 import { ProductActions } from "./ProductActions";
 import { ProductCard } from "./ProductCard";
 import { ProductCover } from "./ProductCover";
+import { ProductGallery } from "./ProductGallery";
 
 const languageNames = {
   en: "English",
@@ -120,6 +121,32 @@ export function ProductDetail({ product, currency, currencies, onCurrency, previ
                   ) : (
                     <ProductActions product={product} currency={currency} />
                   )}
+                  {product.availability !== "coming-soon" && (
+                    <ul className="grid gap-2 text-sm text-muted sm:grid-cols-2">
+                      <li className="flex gap-2">
+                        <Download aria-hidden className="mt-0.5 size-4 shrink-0 text-sage-600" />
+                        <span>
+                          Digital delivery: it appears in your library as soon as{" "}
+                          {product.availability === "free"
+                            ? "you add it"
+                            : "the payment is confirmed"}
+                          . Nothing is shipped.
+                        </span>
+                      </li>
+                      {product.availability !== "free" && (
+                        <li className="flex gap-2">
+                          <RotateCcw aria-hidden className="mt-0.5 size-4 shrink-0 text-sage-600" />
+                          <span>
+                            Refunds follow our{" "}
+                            <Link to={routes.refundPolicy} className="underline underline-offset-4">
+                              refund policy
+                            </Link>
+                            .
+                          </span>
+                        </li>
+                      )}
+                    </ul>
+                  )}
                 </div>
               </div>
             </div>
@@ -141,6 +168,21 @@ export function ProductDetail({ product, currency, currencies, onCurrency, previ
                     <li key={benefit} className="flex gap-3">
                       <Check aria-hidden className="mt-1 size-5 shrink-0 text-sage-600" />
                       <span>{benefit}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {product.outcomes?.length > 0 && (
+              <section aria-labelledby="outcomes-heading" className="mt-12">
+                <h2 id="outcomes-heading" className="text-2xl font-medium">
+                  What you'll be able to do
+                </h2>
+                <ul className="mt-5 space-y-3">
+                  {product.outcomes.map((outcome) => (
+                    <li key={outcome} className="flex gap-3">
+                      <Check aria-hidden className="mt-1 size-5 shrink-0 text-sage-600" />
+                      <span>{outcome}</span>
                     </li>
                   ))}
                 </ul>
@@ -169,6 +211,23 @@ export function ProductDetail({ product, currency, currencies, onCurrency, previ
                     </li>
                   ))}
                 </ul>
+              </section>
+            )}
+            {product.contents?.length > 0 && (
+              <section aria-labelledby="contents-heading" className="mt-12">
+                <h2 id="contents-heading" className="text-2xl font-medium">
+                  Contents
+                </h2>
+                <ol className="mt-5 divide-y divide-charcoal/10 rounded-2xl border border-charcoal/10 bg-white">
+                  {product.contents.map((entry, i) => (
+                    <li key={`${i}-${entry}`} className="flex gap-4 px-5 py-3">
+                      <span className="w-6 shrink-0 text-right text-sm text-sage-700 tabular-nums">
+                        {i + 1}
+                      </span>
+                      <span className="min-w-0">{entry}</span>
+                    </li>
+                  ))}
+                </ol>
               </section>
             )}
             {product.bundle_items?.length > 0 && (
@@ -229,17 +288,7 @@ export function ProductDetail({ product, currency, currencies, onCurrency, previ
                 </ul>
               </section>
             )}
-            {product.gallery.length > 0 && (
-              <section aria-label="Preview pages" className="mt-12 grid gap-4 sm:grid-cols-2">
-                {product.gallery.map((image) => (
-                  <ContentImage
-                    key={image.src}
-                    image={image}
-                    sizes="(min-width: 768px) 360px, 100vw"
-                  />
-                ))}
-              </section>
-            )}
+            <ProductGallery images={product.gallery} title={product.title} />
             {product.faq.length > 0 && (
               <section aria-labelledby="faq-heading" className="mt-12">
                 <h2 id="faq-heading" className="text-2xl font-medium">
@@ -311,6 +360,18 @@ export function ProductDetail({ product, currency, currencies, onCurrency, previ
         </Container>
       </article>
 
+      {product.related_articles?.length > 0 && (
+        <Section aria-labelledby="related-articles-heading">
+          <SectionHeading id="related-articles-heading" title="Related reading" />
+          <ul className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {product.related_articles.map((article) => (
+              <li key={article.slug}>
+                <ArticleCard article={article} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {product.related?.length > 0 && (
         <Section tone="cream" aria-labelledby="related-heading">
           <SectionHeading id="related-heading" title="You may also like" />

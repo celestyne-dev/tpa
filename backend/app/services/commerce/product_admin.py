@@ -160,6 +160,9 @@ def detail(product: Product, actor: User) -> dict[str, Any]:
         benefits=product.benefits or [],
         included=product.included or [],
         faq=product.faq or [],
+        outcomes=product.outcomes or [],
+        contents=product.contents or [],
+        related_article_slugs=product.related_article_slugs or [],
         audience=product.audience,
         format_label=product.format_label,
         language=product.language,
@@ -425,6 +428,9 @@ CONTENT_FIELDS = {
     "benefits",
     "included",
     "faq",
+    "outcomes",
+    "contents",
+    "related_article_slugs",
     "audience",
     "format_label",
     "language",
@@ -505,6 +511,16 @@ def _clean(data: dict[str, Any], product: Product | None) -> tuple[dict[str, Any
             errors["description"] = (exc.details or {}).get("body", exc.details)
     if "benefits" in data:
         clean["benefits"] = _string_list(data["benefits"], "benefits", 12, 200, errors)
+    if "outcomes" in data:
+        clean["outcomes"] = _string_list(data["outcomes"], "outcomes", 12, 200, errors)
+    if "contents" in data:
+        clean["contents"] = _string_list(data["contents"], "contents", 80, 200, errors)
+    if "related_article_slugs" in data:
+        slugs = _string_list(data["related_article_slugs"], "related_article_slugs", 6, 200, errors)
+        bad = [s for s in slugs if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", s)]
+        if bad:
+            errors["related_article_slugs"] = [f"Use article slugs, e.g. {bad[0].lower()}."]
+        clean["related_article_slugs"] = slugs
     if "included" in data:
         clean["included"] = _object_list(
             data["included"],
@@ -961,6 +977,9 @@ def _load_snapshot(product: Product, snap: dict[str, Any]) -> None:
         "benefits",
         "included",
         "faq",
+        "outcomes",
+        "contents",
+        "related_article_slugs",
         "audience",
         "format_label",
         "language",
@@ -1071,6 +1090,9 @@ def duplicate(product: Product, actor: User) -> Product:
         "benefits",
         "included",
         "faq",
+        "outcomes",
+        "contents",
+        "related_article_slugs",
         "audience",
         "format_label",
         "language",
