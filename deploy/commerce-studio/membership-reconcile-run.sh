@@ -33,13 +33,14 @@ EXEC=$(systemctl cat "$API_UNIT" | grep -E '^ExecStart=.' | tail -1 | cut -d= -f
 BIN=$(awk '{print $1}' <<< "$EXEC" | sed -E 's/^[-@:+!]+//')
 FLASK="$(dirname "$BIN")/flask"
 [ -x "$FLASK" ] || die "No flask next to $BIN."
-mapfile -t FILES < <(prop "$API_UNIT" EnvironmentFiles | grep -oE '[^ ]+ \(ignore_errors=(yes|no)\)' | awk '{print $1}')
+# "path (ignore_errors=yes|no)" per file, in systemd's order (optional files may be absent).
+mapfile -t FILES < <(prop "$API_UNIT" EnvironmentFiles | grep -oE '[^ ]+ \(ignore_errors=(yes|no)\)')
 
 (
-  for f in "${FILES[@]}"; do
-    optional=0; [[ "$f" == -* ]] && { optional=1; f=${f#-}; }
+  for entry in "${FILES[@]}"; do
+    f=${entry%% *}; f=${f#-}
     if [ -r "$f" ]; then set -a; . "$f"; set +a  # shellcheck disable=SC1090
-    elif [ "$optional" = 0 ]; then die "Environment file $f is missing."; fi
+    elif [[ "$entry" != *"ignore_errors=yes"* ]]; then die "Environment file $f is missing."; fi
   done
   export FLASK_CONFIG=${FLASK_CONFIG:-production}
   cd "$WD" && exec runuser -u "$USER_" -- "$FLASK" --app wsgi memberships reconcile

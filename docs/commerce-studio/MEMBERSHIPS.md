@@ -9,7 +9,7 @@
   cancellations confirmed with Paystack, early webhooks retried; never extends access, charges
   nothing). Paystack is only asked about memberships of the active key's mode (test or live).
   Production timer: `deploy/commerce-studio/install-membership-reconcile-timer.sh`, installed
-  separately from the deployment, after approval.
+  separately from the deployment, after approval. The deployment never installs it.
 - Membership discounts are not applied to subscriptions (deferred: Paystack charges the plan
   amount on renewal).
 - Standalone purchases are never revoked when a membership ends.

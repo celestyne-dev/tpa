@@ -406,6 +406,12 @@ KES_ONLY=$(db_sql "$MY_DBURL" "SELECT count(DISTINCT p.id) FROM products p JOIN 
 MODE_BEFORE=$(db_sql "$MY_DBURL" "SELECT coalesce((SELECT value::text FROM site_settings WHERE key = 'payments.checkout_mode'), 'unset')")
 echo "  Products priced only in KES (need a USD price after this release): ${KES_ONLY:-0}"
 echo "  Checkout mode (unchanged by this release): $MODE_BEFORE"
+CURRENCIES_BEFORE=$(db_sql "$MY_DBURL" "SELECT coalesce((SELECT value::text FROM site_settings WHERE key = 'payments.currencies'), 'unset')")
+echo "  Payment currencies setting (unchanged by this release): $CURRENCIES_BEFORE"
+public_open() { curl -fsS --max-time 20 "$SITE_URL/api/v1/shop/status" | python3 -c 'import json,sys; print(str((json.load(sys.stdin).get("data") or {}).get("open")).lower())' 2>/dev/null || echo unknown; }
+OPEN_BEFORE=$(public_open)
+echo "  Public checkout open for anonymous visitors: $OPEN_BEFORE"
+[ "$OPEN_BEFORE" = false ] || confirm "WARNING: public checkout is not reported closed ($OPEN_BEFORE)."
 confirm "Deploy $SHA to PRODUCTION ($SITE_URL)?"
 
 # ---- 3. Backups ---------------------------------------------------------------------------
@@ -656,10 +662,14 @@ seo_diff "$CURRENT_RELEASE" "$NEW_RELEASE" || revert "SEO head tags, sitemap or 
 check_public "$SITE_URL" "$NEW_ASSET" || revert "$PROBLEM"
 [ "$(db_sql "$MY_DBURL" "SELECT coalesce((SELECT value::text FROM site_settings WHERE key = 'payments.checkout_mode'), 'unset')")" = "$MODE_BEFORE" ] \
   || revert "the checkout mode changed during the deployment"
+[ "$(db_sql "$MY_DBURL" "SELECT coalesce((SELECT value::text FROM site_settings WHERE key = 'payments.currencies'), 'unset')")" = "$CURRENCIES_BEFORE" ] \
+  || revert "the payment currencies setting changed during the deployment"
+[ "$(public_open)" = "$OPEN_BEFORE" ] || revert "public checkout availability changed during the deployment"
+echo "  checkout mode, payment currencies and public checkout ($OPEN_BEFORE) unchanged"
 for path in /learning-paths /affirmations; do
   [ "$(http_code -L "$SITE_URL$path")" = 200 ] || revert "$path is not served"
 done
-for probe in /api/v1/admin/imports/kinds /api/v1/admin/quotes-studio/overview /api/v1/admin/promotions /api/v1/admin/commerce/currency-migration /api/v1/account/quotes/saved; do
+for probe in /api/v1/admin/imports/kinds /api/v1/admin/quotes-studio/overview /api/v1/admin/promotions /api/v1/admin/commerce/currency-migration /api/v1/admin/commerce/funnel /api/v1/account/library /api/v1/account/quotes/saved; do
   code=$(http_code "$SITE_URL$probe")
   printf '  %-36s %s (anonymous: must be 401/403)\n' "$probe" "$code"
   [[ "$code" == 401 || "$code" == 403 ]] || revert "$probe answered HTTP $code to an anonymous visitor"

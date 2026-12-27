@@ -98,11 +98,11 @@ Paths are relative to `backend/app` (`B`) or `frontend/src` (`F`).
 
 ## 9. USD readiness
 
-| Requirement                                                    | Status                                                    | Where                               | Tests                     |
-| -------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------- | ------------------------- |
-| Counts: published products, plans, paid courses without USD    | Implemented                                               | `currency_migration.readiness()`    | completion tests          |
-| Lists: items unavailable until priced, items needing attention | Implemented                                               | same; Currency page "USD readiness" | `CommerceStudio.test.jsx` |
-| Bulk USD editor, typed prices only, preview and confirm        | Reused + extended (products with no KES price now listed) | Currency page                       | completion + admin tests  |
+| Requirement                                                    | Status                                                    | Where                                                                              | Tests                                                         |
+| -------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Counts: published products, plans, paid courses without USD    | Implemented (paid-course count fixed before merge)        | `currency_migration.readiness()`; production report in `verify-commerce-studio.sh` | completion tests; `test_usd_readiness_counts_premium_courses` |
+| Lists: items unavailable until priced, items needing attention | Implemented                                               | same; Currency page "USD readiness"                                                | `CommerceStudio.test.jsx`                                     |
+| Bulk USD editor, typed prices only, preview and confirm        | Reused + extended (products with no KES price now listed) | Currency page                                                                      | completion + admin tests                                      |
 
 ## 10. Reconciliation timer
 
@@ -129,6 +129,11 @@ Paths are relative to `backend/app` (`B`) or `frontend/src` (`F`).
 | Previews                                 | Reused: the admin preview uses the same `ProductDetail`                                                   |
 | Validation, import history, undo         | Reused + tested for bundles                                                                               |
 | Downloadable examples                    | Implemented: `product-package.zip` (new fields), `product-bundle-example.json`                            |
+
+## 2b. Pre-merge integrity scenarios
+
+All ten pass in `tests/test_commerce_integrity.py` (plus the course variant of the bundle
+refund in `test_courses_learning.py`). See TEST-RESULTS.md.
 
 ## 13–14. Screenshots and checks
 

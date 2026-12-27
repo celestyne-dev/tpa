@@ -25,21 +25,34 @@ Paystack can change these terms; check the Dashboard before going live.
 | Webhook                | One webhook URL per mode (test/live), set in Settings → API Keys & Webhooks; requests are signed with HMAC-SHA512 using the secret key.                                                                                                             | Test URL configured (production audit, 2026-12-26). Live: **not checked**.                                 | `POST /api/v1/payments/paystack/webhook`; signature checked; the event's `domain` (test/live) must match the order's mode; amount and currency are verified again with Paystack before access is granted. |
 | Test vs live keys      | Test keys (`sk_test_…`) see only test data; live keys only live data.                                                                                                                                                                               | Test mode in production (audit).                                                                           | Mode comes from the key prefix. Reports and the funnel never mix modes. Reconciliation only asks Paystack about memberships of the active key's mode.                                                     |
 
-## 2. Merchant actions (only you can do these)
+## 2. The order for enabling and testing USD
 
-1. Paystack Dashboard → Settings → Preferences: confirm international payments are enabled
-   (or request them).
-2. Settings → Accounts: add the USD settlement account (a USD account in a Kenyan bank) and
-   wait for Paystack's approval.
-3. Ask Paystack support, in writing, whether **USD subscription plans** are supported for
-   TPA's business and which channels accept USD.
-4. With **test keys**, make one real test-mode USD payment (Paystack test card) and one test
-   refund. Record the result.
-5. Only then: TPA Admin → Commerce Studio → Payments → Currency confirmations → confirm USD
-   (Super Admin; recorded in the audit log). Until then USD checkout stays off.
-6. Going live (separate approval): live keys, live webhook URL, checkout opened in Payment
-   settings, and a small real purchase and refund. Live recurring billing needs its own
-   validation and approval later.
+The USD confirmation in TPA is **one setting for both modes** (test and live). TPA refuses
+to start any USD payment, even a test-mode one, until it is ticked. Paystack, in turn,
+refuses USD for a business it has not enabled ("Currency not supported by merchant"). So the
+order matters:
+
+1. **Paystack (you):** Settings → Preferences: check that international payments are
+   enabled, or request them. Settings → Accounts: add the USD settlement account (a USD
+   account in a Kenyan bank) and wait for Paystack's written approval.
+2. **Paystack support (you):** ask in writing whether USD **subscription plans** are
+   supported for TPA's business and which channels accept USD.
+3. **TPA, Super Admin:** Commerce Studio → Payments → Currency confirmations: tick
+   _Paystack has enabled US dollar payments_. Do this only after step 1. It is recorded
+   in the audit log. Checkout stays in **test** mode and closed to the public.
+4. **TPA, Super Admin:** Payment settings → currencies: add USD. Now USD can be paid, but
+   only by customer accounts marked as **test accounts** (test mode never sells to ordinary
+   customers or guests in production).
+5. **Test purchase (you, with a test account):** buy one product in USD with a Paystack
+   **test card**. Check the payment, webhook, library download, receipt email and a test
+   refund. Then repeat with a discount code. Commerce Studio → Overview → Checkout funnel
+   (Test) shows the attempt.
+6. **If step 5 fails** with "Currency not supported", untick the confirmation from step 3.
+   USD stops at once; nothing was charged.
+7. **Going live** needs a separate approval: live keys, live webhook URL,
+   `PAYMENTS_LIVE_ALLOWED=true`, the live attestations, checkout switched to Live, then one
+   small real purchase and refund. Live recurring billing needs its own validation and
+   approval later (it is refused in code until then).
 
 ## 3. What is verified and what isn't
 
