@@ -45,6 +45,8 @@ class EmailMessage:
     to: str
     subject: str
     text: str
+    # Optional HTML alternative (Commerce Studio 2027 branded transactional emails).
+    html: str | None = None
 
 
 class NullBackend:
@@ -87,6 +89,8 @@ class SmtpBackend:
         mime["To"] = message.to
         mime["Subject"] = message.subject
         mime.set_content(message.text)
+        if message.html:
+            mime.add_alternative(message.html, subtype="html")
         try:
             with smtplib.SMTP(cfg["MAIL_SMTP_HOST"], cfg["MAIL_SMTP_PORT"], timeout=15) as smtp:
                 smtp.starttls()

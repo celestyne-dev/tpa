@@ -261,7 +261,10 @@ def send(
     """Send a template and record the real outcome. Never raises for delivery problems."""
     subject, text = render(template, context)
     try:
-        method = mail.send(mail.EmailMessage(to=to, subject=subject, text=text))
+        from .email_html import to_html
+
+        html = to_html(subject, text, _brand())
+        method = mail.send(mail.EmailMessage(to=to, subject=subject, text=text, html=html))
         status = STATUS_BY_BACKEND.get(method, "sent")
     except mail.MailNotConfiguredError:
         status = "not_configured"
