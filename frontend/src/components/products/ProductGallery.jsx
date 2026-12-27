@@ -39,7 +39,7 @@ export function ProductGallery({ images, title }) {
         }}
       >
         <figure className="m-0" data-orientation={orientation}>
-          <div className="relative flex h-[min(70vh,34rem)] min-h-56 items-center justify-center">
+          <div className="relative flex min-h-40 items-center justify-center">
             <img
               src={current.src}
               srcSet={current.srcset || undefined}
@@ -49,7 +49,7 @@ export function ProductGallery({ images, title }) {
               height={current.height}
               loading={index === 0 ? "eager" : "lazy"}
               decoding="async"
-              className="max-h-full max-w-full rounded-lg object-contain shadow-sm"
+              className="max-h-[min(70vh,34rem)] max-w-full rounded-lg object-contain shadow-sm"
             />
             {count > 1 && (
               <>
@@ -57,7 +57,7 @@ export function ProductGallery({ images, title }) {
                   type="button"
                   onClick={() => go(-1)}
                   aria-label="Previous image"
-                  className="absolute top-1/2 left-1 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-charcoal shadow focus-visible:ring-2 focus-visible:ring-sage-600"
+                  className="absolute top-1/2 left-1 hidden size-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-charcoal shadow focus-visible:ring-2 focus-visible:ring-sage-600 sm:grid"
                 >
                   <ChevronLeft aria-hidden className="size-5" />
                 </button>
@@ -65,7 +65,7 @@ export function ProductGallery({ images, title }) {
                   type="button"
                   onClick={() => go(1)}
                   aria-label="Next image"
-                  className="absolute top-1/2 right-1 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-charcoal shadow focus-visible:ring-2 focus-visible:ring-sage-600"
+                  className="absolute top-1/2 right-1 hidden size-10 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-charcoal shadow focus-visible:ring-2 focus-visible:ring-sage-600 sm:grid"
                 >
                   <ChevronRight aria-hidden className="size-5" />
                 </button>
@@ -73,6 +73,26 @@ export function ProductGallery({ images, title }) {
             )}
           </div>
           <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+            {count > 1 && (
+              <span className="flex gap-2 sm:hidden">
+                <button
+                  type="button"
+                  onClick={() => go(-1)}
+                  aria-label="Previous image"
+                  className="grid size-10 place-items-center rounded-full border border-charcoal/20 bg-white"
+                >
+                  <ChevronLeft aria-hidden className="size-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => go(1)}
+                  aria-label="Next image"
+                  className="grid size-10 place-items-center rounded-full border border-charcoal/20 bg-white"
+                >
+                  <ChevronRight aria-hidden className="size-5" />
+                </button>
+              </span>
+            )}
             <span aria-live="polite">
               {current.caption || current.alt || "Preview"}
               {count > 1 && ` · ${index + 1} of ${count}`}
