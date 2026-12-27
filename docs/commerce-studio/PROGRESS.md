@@ -18,22 +18,35 @@
 | 16 Deployment                     | Script, rollback, verification; rehearsed                                                 |
 | 17 Docs                           | This folder                                                                               |
 
+**Pre-merge completion (2026-12-27):** see [REQUIREMENTS-MATRIX.md](REQUIREMENTS-MATRIX.md)
+for every requirement with its status (implemented, reused and verified, partial, deferred,
+merchant-blocked). Added in this round: shop shelves, type and price filters and pagination;
+product outcomes, contents, related reading, uncropped gallery, delivery and refund notes;
+cart covers; bundle import/export and published-items rule; checkout funnel; USD readiness
+report; branded HTML emails; reconciliation test/live guard and timer installer; Paystack
+readiness document.
+
 ## Deferred (with reasons)
 
 - **Bundle-specific and membership discounts:** bundle discounts work through product scope;
   subscription discounts need provider plan changes.
 - **Abandoned-checkout emails:** need marketing consent rules; not sent.
-- **Wishlist, product gallery zoom, 3D mockups:** not justified by the current catalogue;
-  existing cover/mockup images are used.
+- **Wishlist, 3D mockups:** not justified by the current catalogue. The gallery shows every
+  image whole and links to the full-size original instead of zooming.
 - **Second payment provider:** needs a business decision and merchant approval.
-- **Editable HTML email templates:** emails stay plain text with a delivery log.
+- **Editing email templates in the CMS:** emails now have a branded HTML version generated
+  from the reviewed plain text; editing wording in the CMS needs its own safety review.
+- **Cart activity analytics:** carts live in the browser and are not tracked (privacy).
+- **Category landing pages and related-courses lists:** categories are filtered shop views;
+  course products link to their course.
 - **Country, fees and churn analytics:** country isn't collected; Paystack fees aren't stored.
 
 ## Live-payment activation checklist
 
 1. Paystack: business activated; international payments enabled; USD settlement account
    approved; live webhook URL saved.
-2. Commerce Studio › Currency: every product for sale has a USD price.
+2. Commerce Studio › Currency: the USD readiness report says "ready" (every published
+   product, plan and paid course has a USD price). See PAYSTACK-READINESS.md.
 3. Payment settings (Super Admin): tick the USD confirmation; enable USD; set a terms version.
 4. Test mode: one complete USD test purchase with a test card (payment, webhook, download,
    receipt, refund) and one with a discount code.
