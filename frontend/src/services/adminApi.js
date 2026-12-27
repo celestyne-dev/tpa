@@ -633,6 +633,9 @@ export function createAdminApi({ baseURL = `${siteConfig.apiBaseUrl}/admin`, ada
       duplicate: (id) => post(`/promotions/${encodeURIComponent(id)}/duplicate`),
       report: (params) => get("/promotions/report", params),
     },
+    commerceStudio: {
+      funnel: (params) => get("/commerce/funnel", params),
+    },
     currencyMigration: {
       overview: (params) => get("/commerce/currency-migration", params),
       preview: (body) => post("/commerce/currency-migration/preview", body),

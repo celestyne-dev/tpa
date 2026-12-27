@@ -47,8 +47,11 @@ export function CommerceStudioShell({ title, description, actions, children }) {
         breadcrumbs={[{ label: "Commerce Studio", to: "/admin/commerce" }, { label: title }]}
         actions={actions}
       />
-      <nav aria-label="Commerce Studio" className="-mx-1 mb-6 overflow-x-auto pb-1">
-        <ul className="flex gap-1 px-1 text-sm whitespace-nowrap">
+      <nav
+        aria-label="Commerce Studio"
+        className="-mx-1 mb-6 overflow-x-auto pb-1 md:overflow-visible"
+      >
+        <ul className="flex gap-1 px-1 text-sm whitespace-nowrap md:flex-wrap">
           {tabs.map((t) => (
             <li key={t.to}>
               <NavLink

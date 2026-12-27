@@ -20,6 +20,7 @@ from ...models import PaymentEvent, ProductCategory, ProductCollection
 from ...payments import config as payment_config
 from ...services import audit_service
 from ...services.commerce import (
+    analytics,
     catalogue,
     currency_migration,
     customers,
@@ -747,6 +748,12 @@ class PromotionDuplicateResource(Resource):
         return success(promotions.promotion_dict(copy), status=201)
 
 
+class CommerceFunnelResource(Resource):
+    @require_permission(P.FINANCE_VIEW)
+    def get(self):
+        return success(analytics.summary(request.args.to_dict()))
+
+
 class PromotionReportResource(Resource):
     @require_permission(P.FINANCE_VIEW)
     def get(self):
@@ -787,6 +794,7 @@ class PaymentEventReprocessResource(Resource):
 COMMERCE_ROUTES = [
     (PromotionListResource, "/admin/promotions"),
     (PromotionReportResource, "/admin/promotions/report"),
+    (CommerceFunnelResource, "/admin/commerce/funnel"),
     (PromotionResource, "/admin/promotions/<string:public_id>"),
     (PromotionDuplicateResource, "/admin/promotions/<string:public_id>/duplicate"),
     (PaymentCurrencyConfirmationResource, "/admin/payments/currency-confirmations"),

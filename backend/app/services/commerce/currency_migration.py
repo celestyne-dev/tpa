@@ -94,9 +94,11 @@ def overview(actor: User, source: str = "KES", target: str = "USD", rate: Any = 
         )
         for product in rows:
             src = _regular(product, source)
-            if src is None:
-                continue
             tgt = _regular(product, target)
+            # Bulk editor: KES-priced items, and paid items with no price in the target
+            # currency at all (so the whole USD catalogue can be prepared in one place).
+            if src is None and (tgt is not None or product.pricing_model == "free"):
+                continue
             products.append(
                 {
                     "kind": "product",
@@ -104,11 +106,14 @@ def overview(actor: User, source: str = "KES", target: str = "USD", rate: Any = 
                     "title": product.title,
                     "type": product.product_type,
                     "status": product.status,
-                    "source": money(src.amount_minor, source) | {"active": src.is_active},
+                    "sales_status": product.sales_status,
+                    "source": (money(src.amount_minor, source) | {"active": src.is_active})
+                    if src
+                    else None,
                     "target": money(tgt.amount_minor, target) | {"active": tgt.is_active}
                     if tgt
                     else None,
-                    "suggested": _suggest(src.amount_minor, rate),
+                    "suggested": _suggest(src.amount_minor, rate) if src else None,
                     "open_orders": open_orders.get(product.id, 0),
                 }
             )
@@ -146,6 +151,7 @@ def overview(actor: User, source: str = "KES", target: str = "USD", rate: Any = 
     return {
         "source": source,
         "target": target,
+        "readiness": readiness(target),
         "rate": format(rate, "f") if rate is not None else None,
         "products": products,
         "plans": plans,
@@ -155,6 +161,62 @@ def overview(actor: User, source: str = "KES", target: str = "USD", rate: Any = 
         "can_edit_plans": _can(actor, P.MEMBERSHIPS_MANAGE),
         "notice": "Orders, receipts, refunds and subscription records keep their original "
         "amount and currency. Open checkouts keep the price they were created with.",
+    }
+
+
+def readiness(target: str = "USD") -> dict[str, Any]:
+    """What still needs a price in the target currency before it can be sold in it.
+
+    Published = visible in the shop. "Unavailable" = on sale today but with no active price in
+    the target currency, so it shows "Price coming soon" until one is set. Nothing is
+    converted or assigned here."""
+    from ...models import Course
+
+    def has(product: Product) -> bool:
+        p = _regular(product, target)
+        return p is not None and p.is_active
+
+    published = list(
+        db.session.scalars(
+            select(Product).where(Product.status == "published", Product.pricing_model == "paid")
+        )
+    )
+    missing = [p for p in published if not has(p)]
+    unavailable = [p for p in missing if p.sales_status == "on_sale"]
+    plans = list(
+        db.session.scalars(select(MembershipPlan).where(MembershipPlan.status == "published"))
+    )
+    plans_missing = [
+        plan for plan in plans if not any(pr.currency == target for pr in plan.active_prices)
+    ]
+    courses = list(
+        db.session.scalars(
+            select(Course).where(Course.status == "published", Course.access_type == "paid")
+        )
+    )
+    courses_missing = [c for c in courses if c.product is None or not has(c.product)]
+    return {
+        "target": target,
+        "published_products": len(published),
+        "published_products_missing": len(missing),
+        "unavailable_until_priced": [
+            {"id": p.public_id, "title": p.title, "type": p.product_type} for p in unavailable
+        ],
+        "published_plans": len(plans),
+        "published_plans_missing": [
+            {"id": plan.public_id, "title": plan.name} for plan in plans_missing
+        ],
+        "paid_courses": len(courses),
+        "paid_courses_missing": [
+            {
+                "id": c.public_id,
+                "title": c.title,
+                "product_id": c.product.public_id if c.product else None,
+                "problem": "No product linked" if c.product is None else f"No {target} price",
+            }
+            for c in courses_missing
+        ],
+        "ready": not (missing or plans_missing or courses_missing),
     }
 
 
@@ -199,8 +261,8 @@ def _plan(rows: Any, actor: User, source: str, target: str) -> list[dict[str, An
                 continue
             product = db.session.scalar(select(Product).where(Product.public_id == ident))
             src = _regular(product, source) if product else None
-            if product is None or src is None:
-                errors[key] = [f"Product not found or has no {source} price."]
+            if product is None:
+                errors[key] = ["Product not found."]
                 continue
             if product.pricing_model == "free":
                 errors[key] = ["This product is free."]
@@ -211,8 +273,8 @@ def _plan(rows: Any, actor: User, source: str, target: str) -> list[dict[str, An
                     "kind": "product",
                     "id": ident,
                     "title": product.title,
-                    "source_minor": src.amount_minor,
-                    "source_version": src.updated_at.isoformat() if src.updated_at else "",
+                    "source_minor": src.amount_minor if src else None,
+                    "source_version": src.updated_at.isoformat() if src and src.updated_at else "",
                     "before_minor": tgt.amount_minor if tgt else None,
                     "before_version": tgt.updated_at.isoformat() if tgt and tgt.updated_at else "",
                     "amount_minor": amount,
@@ -274,7 +336,7 @@ def _rows_out(plan: list[dict[str, Any]], source: str, target: str) -> list[dict
             "id": r["id"],
             "title": r["title"],
             "interval": r.get("interval"),
-            "source": money(r["source_minor"], source),
+            "source": money(r["source_minor"], source) if r["source_minor"] is not None else None,
             "before": money(r["before_minor"], target) if r["before_minor"] is not None else None,
             "after": money(r["amount_minor"], target),
             "warning": r["warning"],
@@ -323,7 +385,7 @@ def apply(data: dict[str, Any], actor: User) -> dict[str, Any]:
                 {"currency": target, "kind": "regular", "amount_minor": row["amount_minor"]},
                 actor,
             )
-            if retire:
+            if retire and _regular(product, source) is not None:
                 promo = next(
                     (
                         p

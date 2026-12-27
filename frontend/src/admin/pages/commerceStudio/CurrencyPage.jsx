@@ -14,6 +14,68 @@ const rowKey = (r) => `${r.kind}:${r.id}`;
  * price (an optional rate only suggests one), previews, and confirms. Orders, receipts and
  * subscription records keep their original amounts and currencies.
  */
+/** USD readiness report: counts, and the items a USD-only checkout could not sell yet. */
+export function Readiness({ data }) {
+  const target = data.target;
+  const counts = [
+    [data.published_products_missing, data.published_products, "published products"],
+    [data.published_plans_missing.length, data.published_plans, "published membership plans"],
+    [data.paid_courses_missing.length, data.paid_courses, "paid courses"],
+  ];
+  const attention = [
+    ...data.unavailable_until_priced.map((i) => ({
+      key: `p:${i.id}`,
+      title: i.title,
+      note: `On sale, but cannot be bought in ${target} until it has a ${target} price.`,
+    })),
+    ...data.published_plans_missing.map((i) => ({
+      key: `m:${i.id}`,
+      title: i.title,
+      note: `Membership plan without an active ${target} price.`,
+    })),
+    ...data.paid_courses_missing.map((i) => ({
+      key: `c:${i.id}`,
+      title: i.title,
+      note: `Paid course: ${i.problem}.`,
+    })),
+  ];
+  return (
+    <section
+      aria-labelledby="usd-readiness"
+      className="rounded-xl border border-charcoal/10 bg-white p-4"
+    >
+      <h2 id="usd-readiness" className="text-lg font-medium">
+        {target} readiness {data.ready ? "· ready" : "· needs attention"}
+      </h2>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+        {counts.map(([missing, total, label]) => (
+          <li key={label} className="rounded-lg bg-beige/50 p-3">
+            <p className="text-xl font-semibold tabular-nums">
+              {missing} <span className="text-sm font-normal text-muted">of {total}</span>
+            </p>
+            <p className="text-sm">
+              {label} without a {target} price
+            </p>
+          </li>
+        ))}
+      </ul>
+      {attention.length > 0 && (
+        <>
+          <h3 className="mt-4 text-sm font-medium">Needs attention</h3>
+          <ul className="mt-2 divide-y divide-charcoal/10 text-sm">
+            {attention.map((a) => (
+              <li key={a.key} className="py-2">
+                <span className="font-medium">{a.title}</span>
+                <span className="block text-xs text-muted">{a.note}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function CurrencyPage() {
   const api = useAdminApi();
   const notify = useNotify();
@@ -78,6 +140,7 @@ export function CurrencyPage() {
       ) : (
         <div className="space-y-6">
           <p className="rounded-xl bg-beige/60 p-4 text-sm">{q.data.notice}</p>
+          {q.data.readiness && <Readiness data={q.data.readiness} />}
           <form
             className="flex flex-wrap items-end gap-3"
             onSubmit={(e) => {
@@ -132,7 +195,13 @@ export function CurrencyPage() {
                           {r.open_orders ? ` · ${r.open_orders} unpaid checkout(s) keep KES` : ""}
                         </span>
                       </td>
-                      <td className="py-2 pr-3 tabular-nums">{r.source.formatted}</td>
+                      <td className="py-2 pr-3 tabular-nums">
+                        {r.source ? (
+                          r.source.formatted
+                        ) : (
+                          <span className="text-muted">No KES price</span>
+                        )}
+                      </td>
                       <td className="py-2 pr-3 tabular-nums">
                         {r.target ? r.target.formatted : <span className="text-red-800">None</span>}
                       </td>
@@ -196,8 +265,15 @@ export function CurrencyPage() {
                   <li key={`${r.kind}:${r.id}`} className="py-2">
                     <span className="font-medium">{r.title}</span>:{" "}
                     {r.before ? r.before.formatted : "no USD price"} →{" "}
-                    <strong>{r.after.formatted}</strong> (KES price {r.source.formatted}
-                    {preview.deactivate_source ? ", will be deactivated" : ", kept"})
+                    <strong>{r.after.formatted}</strong>{" "}
+                    {r.source ? (
+                      <>
+                        (KES price {r.source.formatted}
+                        {preview.deactivate_source ? ", will be deactivated" : ", kept"})
+                      </>
+                    ) : (
+                      "(no KES price)"
+                    )}
                     {r.warning && <span className="block text-xs text-red-800">{r.warning}</span>}
                   </li>
                 ))}

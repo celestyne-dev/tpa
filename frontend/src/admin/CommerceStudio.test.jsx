@@ -23,6 +23,24 @@ describe("Commerce Studio", () => {
     expect(await screen.findByText("Active promotions")).toBeInTheDocument();
   });
 
+  it("shows the checkout funnel per mode and the USD readiness summary", async () => {
+    const user = userEvent.setup();
+    const adminApi = createFakeAdminApi();
+    renderApp("/admin/commerce", { adminApi });
+    const funnel = (await screen.findByRole("heading", { name: "Checkout funnel" })).closest(
+      "section",
+    );
+    expect(await within(funnel).findByText("50%")).toBeInTheDocument();
+    expect(within(funnel).getByText("Checkouts started").nextSibling).toHaveTextContent("4");
+    expect(within(funnel).getByRole("row", { name: /USD/ })).toHaveTextContent("USD 15.00");
+    expect(within(funnel).getByText(/nobody is emailed about them/)).toBeInTheDocument();
+    await user.click(within(funnel).getByRole("button", { name: "Test" }));
+    expect(await within(funnel).findByText(/never counted as revenue/)).toBeInTheDocument();
+    expect(adminApi.commerceStudio.funnel).toHaveBeenLastCalledWith({ mode: "test" });
+    expect(await screen.findByText("USD readiness")).toBeInTheDocument();
+    expect(screen.getByText("Not yet")).toBeInTheDocument();
+  });
+
   it("is hidden from editorial roles", async () => {
     renderApp("/admin", { adminApi: createFakeAdminApi({ role: "editor" }) });
     await screen.findByRole("heading", { level: 1, name: "Dashboard" });
@@ -67,8 +85,16 @@ describe("currency migration", () => {
     const user = userEvent.setup();
     const adminApi = createFakeAdminApi();
     renderApp("/admin/commerce/currency", { adminApi });
-    expect(await screen.findByText("Calm Mornings Workbook")).toBeInTheDocument();
+    expect((await screen.findAllByText("Calm Mornings Workbook")).length).toBe(2);
     expect(screen.getByText(/1 unpaid checkout\(s\) keep KES/)).toBeInTheDocument();
+    // Items with no KES price can be priced in USD too (typed, never converted).
+    expect(screen.getByText("Unpriced Planner")).toBeInTheDocument();
+    expect(screen.getByText("No KES price")).toBeInTheDocument();
+    // Readiness report: counts and the items that need attention.
+    const report = screen.getByRole("heading", { name: /USD readiness/ }).closest("section");
+    expect(within(report).getByText(/needs attention/)).toBeInTheDocument();
+    expect(within(report).getByText(/Paid course: No product linked/)).toBeInTheDocument();
+    expect(within(report).getByText(/cannot be bought in USD until/)).toBeInTheDocument();
     await user.type(screen.getByLabelText(/Suggest prices from a rate/), "129.50");
     await user.click(screen.getByRole("button", { name: "Show suggestions" }));
     await user.click(await screen.findByRole("button", { name: "Use USD 15.06" }));
