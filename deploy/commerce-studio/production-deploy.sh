@@ -22,7 +22,8 @@
 #
 # Order: verify commit → verify environment + isolation → backups → new checkout (old ones
 # and the live release untouched) → dependencies + compile → additive migration
-# (a9e4c7b2d518: promotions tables and two nullable order columns; no data changed) →
+# (a9e4c7b2d518: promotions tables and two nullable order columns; b3f6d2a8c041: three
+# product list columns with an empty-list default; no data changed) →
 # switch API, publishing worker and image worker (heartbeat with the new release id) →
 # build + prerender with the NEW code against the production API → atomic release →
 # public and SEO verification. ANY failure after the switch restores the previous code,
@@ -54,8 +55,9 @@ PRERENDER_API=http://127.0.0.1:8101/api/v1
 SITE_DIR=/var/www/tpa-production-site
 NEW_PARENT=/var/www
 OLD_REVISION=d8f3a6b1c274
-NEW_REVISION=a9e4c7b2d518
-MIGRATION_FILE=a9e4c7b2d518_commerce_studio_promotions.py
+MID_REVISION=a9e4c7b2d518
+NEW_REVISION=b3f6d2a8c041
+MIGRATION_FILES="a9e4c7b2d518_commerce_studio_promotions.py b3f6d2a8c041_product_editorial_sections.py"
 DROPIN_SUFFIX=-commerce-studio.conf              # name prefix is computed (see step 1)
 NEW_PREFIX=tpa-production-commerce
 DEPLOY_DIR=deploy/commerce-studio
@@ -322,7 +324,7 @@ MY_DB=$(db_identity "$MY_DBURL"); OTHER_DB=$(db_identity "$OTHER_DBURL")
 [ -n "$MY_DB" ] && [ -n "$OTHER_DB" ] && [ "$MY_DB" != "$OTHER_DB" ] || die "Production and staging resolve to the same database (or one is unreachable)."
 [ "$(db_sql "$MY_DBURL" 'SELECT current_database()')" = "$EXPECTED_DB" ] || die "Production database is not $EXPECTED_DB."
 REVISION=$(db_sql "$MY_DBURL" 'SELECT version_num FROM alembic_version')
-[ "$REVISION" = "$OLD_REVISION" ] || [ "$REVISION" = "$NEW_REVISION" ] || die "Database is at $REVISION; expected $OLD_REVISION."
+case "$REVISION" in "$OLD_REVISION"|"$MID_REVISION"|"$NEW_REVISION") ;; *) die "Database is at $REVISION; expected $OLD_REVISION." ;; esac
 declare -A PATHS
 for key in MEDIA_ROOT PRODUCT_FILES_ROOT PUBLISH_RELEASES_DIR PUBLISH_CURRENT_LINK UPLOAD_TEMP_ROOT; do
   a=$(norm "$key" "$(unit_value "$key" "$API_UNIT" "$OLD")"); w=$(norm "$key" "$(unit_value "$key" "$WORKER_UNIT" "$OLD")")
@@ -382,7 +384,9 @@ gitc "$NEW" cat-file -e "$SHA^{commit}" 2>/dev/null || clone_failed "$SHA is not
 gitc "$NEW" merge-base --is-ancestor "$SHA" origin/main || clone_failed "$SHA is not on origin/main."
 gitc "$NEW" merge-base --is-ancestor "$EXPECTED_OLD_COMMIT" "$SHA" || clone_failed "$SHA does not contain the production commit."
 gitc "$NEW" merge-base --is-ancestor "$EXPECTED_FE_COMMIT" "$SHA" || clone_failed "$SHA does not contain the live frontend commit $EXPECTED_FE_COMMIT."
-gitc "$NEW" cat-file -e "$SHA:backend/migrations/versions/$MIGRATION_FILE" || clone_failed "Migration missing."
+for mf in $MIGRATION_FILES; do
+  gitc "$NEW" cat-file -e "$SHA:backend/migrations/versions/$mf" || clone_failed "Migration $mf missing."
+done
 gitc "$NEW" cat-file -e "$SHA:backend/app/services/commerce/promotions.py" || clone_failed "Promotions missing."
 gitc "$NEW" cat-file -e "$SHA:backend/app/commerce/currency_policy.py" || clone_failed "Currency policy missing."
 gitc "$NEW" cat-file -e "$SHA:frontend/src/admin/pages/commerceStudio/CommerceStudioShell.jsx" || clone_failed "Commerce Studio missing."
@@ -518,7 +522,7 @@ echo "  media storage writable by $SVC_USER: ${PATHS[MEDIA_ROOT]}"
 
 
 # ---- 5. Migration (additive) --------------------------------------------------------------
-step "5. Migration $OLD_REVISION → $NEW_REVISION (adds the promotion tables; no data changed)"
+step "5. Migration $OLD_REVISION → $NEW_REVISION (promotion tables, product list columns; no data changed)"
 run_flask "$SVC_USER" db upgrade
 [ "$(db_sql "$MY_DBURL" 'SELECT version_num FROM alembic_version')" = "$NEW_REVISION" ] || die "Migration did not reach $NEW_REVISION; the old code is still live and compatible."
 echo "  database at $NEW_REVISION"

@@ -308,3 +308,21 @@ def test_membership_products_are_never_sold_through_the_cart(seeded, as_role, cl
     ).get_json()["data"]
     assert quote["can_checkout"] is False
     assert quote["lines"][0]["problem"] == "Memberships are joined from the membership page."
+
+
+def test_shop_cards_mark_products_included_with_a_published_membership(seeded, as_role, client):
+    """Commerce Studio 2027: the shop's "Included with membership" shelf reads the plan's
+    access list; a draft plan never marks anything."""
+    admin = as_role("administrator")
+    guide = _eligible(admin, "Member Guide")
+    other = _sellable(admin, "Ordinary Guide")
+    plan = _ready_plan(admin, guide)
+
+    def flags():
+        cards = client.get("/api/v1/products").get_json()["data"]
+        return {c["title"] for c in cards if c["included_with_membership"]}
+
+    assert flags() == set()
+    assert _publish(admin, plan).status_code == 200
+    assert flags() == {"Member Guide"}
+    assert other["title"] == "Ordinary Guide"

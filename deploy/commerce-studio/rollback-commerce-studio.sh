@@ -10,8 +10,11 @@
 #     (atomic rename), and the public site is checked.
 # Not run by Claude.   TARGET=production bash rollback-commerce-studio.sh
 #
-# The database is NOT touched: migration a9e4c7b2d518 is additive and the old code ignores
-# the promotion tables and the two new order columns. Orders placed meanwhile keep their
+# The database is NOT touched: migrations a9e4c7b2d518 and b3f6d2a8c041 are additive and the
+# old code ignores the promotion tables, the two new order columns and the three product list
+# columns (their empty-list default fills them for products the old code creates). If the
+# membership reconciliation timer was installed, it refuses to run against the old release
+# (it logs why); remove it with install-membership-reconcile-timer.sh --remove if wanted. Orders placed meanwhile keep their
 # amounts (a discounted order stays discounted). Downgrading or restoring a dump could
 # destroy new production data; the pre-deployment dump is in the backup folder printed below.
 # =========================================================================================

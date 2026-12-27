@@ -768,3 +768,56 @@ def test_unknown_fields_in_answers_and_public_payloads_hide_keys(seeded, as_role
     payload = json.dumps(client.get("/api/v1/courses/quiz-course").get_json())
     assert "Pausing first." not in payload and "correct" not in payload
     assert secrets.compare_digest("ok", "ok") and Shopper  # imported helpers stay used
+
+
+def test_bundle_with_a_course_and_a_download_grants_each_once_and_refund_revokes_all(
+    seeded, premium, client
+):
+    """Commerce Studio 2027: one bundle payment enrols the buyer in the bundled course and
+    unlocks the bundled download; a repeated webhook adds nothing; revoking the bundle (as a
+    full refund with revocation does) ends every item it granted."""
+    from app.services.commerce import entitlements as ent_service
+
+    admin = premium["admin"]
+    guide = _create(admin, "Calm Guide", short_description="A guide.")
+    assert _upload(admin, guide["id"], name="guide.pdf", title="Guide").status_code == 201
+    admin.post(f"{PRODUCTS}/{guide['id']}/prices", {"currency": "USD", "amount_minor": 900})
+    admin.patch(f"{PRODUCTS}/{guide['id']}", {"sales_status": "on_sale"})
+    assert admin.post(f"{PRODUCTS}/{guide['id']}/publish").status_code == 200
+    bundle = _create(admin, "Resilience Bundle", "bundle", short_description="Course + guide.")
+    res = admin.put(
+        f"{PRODUCTS}/{bundle['id']}/bundle-items",
+        {"product_ids": [premium["product"]["id"], guide["id"]]},
+    )
+    assert res.status_code == 200, res.get_json()
+    admin.post(f"{PRODUCTS}/{bundle['id']}/prices", {"currency": "USD", "amount_minor": 5000})
+    admin.patch(f"{PRODUCTS}/{bundle['id']}", {"sales_status": "on_sale"})
+    assert admin.post(f"{PRODUCTS}/{bundle['id']}/publish").status_code == 200
+    with seeded.app_context():
+        from app.models import Product
+
+        bundle_public = db.session.get(Product, bundle["id"]).public_id
+
+    shopper = _verified(seeded)
+    order, tx = _pay(client, {**premium, "public_id": bundle_public}, shopper)
+    assert order["total"]["amount_minor"] == 5000
+    assert _send_webhook(client, premium["paystack"], "charge.success", tx).status_code == 200
+    with seeded.app_context():
+        ents = db.session.scalars(db.select(Entitlement)).all()
+        assert sorted(e.source for e in ents) == ["bundle", "bundle", "purchase"]
+        assert db.session.scalar(db.select(db.func.count(CourseEnrollment.id))) == 1
+    lesson_url = f"{LEARN}/resilience-course/lessons/{premium['lesson']['slug']}"
+    assert shopper.get(lesson_url).status_code == 200
+    library = shopper.get("/api/v1/account/library").get_json()["data"]
+    assert {i["product"]["title"] for i in library} >= {"Calm Guide", "Resilience Course Access"}
+    # Already owned through the bundle: buying an included item alone is refused.
+    again = _checkout(shopper, [premium["public_id"]])
+    assert again.status_code in (400, 409)
+
+    with seeded.app_context():
+        parent = db.session.scalar(db.select(Entitlement).where(Entitlement.source == "purchase"))
+        assert ent_service.revoke(parent, "Refunded", None) == 3
+        db.session.commit()
+    assert shopper.get(lesson_url).status_code == 403
+    library = shopper.get("/api/v1/account/library").get_json()["data"]
+    assert all(i["status"] == "revoked" for i in library)
