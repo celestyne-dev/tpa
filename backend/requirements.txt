@@ -7,15 +7,15 @@ Flask-Migrate==4.1.0
 Flask-JWT-Extended==4.7.4
 PyJWT==2.15.1
 Flask-Limiter==4.1.1
-SQLAlchemy==2.1.6
+SQLAlchemy==2.1.10
 alembic==1.20.1
-marshmallow==4.3.1
-python-dotenv==1.2.4
-psycopg[binary]==3.3.6
+marshmallow==4.4.0
+python-dotenv==1.2.5
+psycopg[binary]==3.3.11
 gunicorn==26.2.0
 pillow==13.0.0
 pyyaml==6.0.5  # content import front matter; safe loader only, aliases refused (app/services/imports/package.py)
-pypdf==7.2.0  # structural PDF safety inspection of uploads (app/commerce/pdf_safety.py)
+pypdf==7.4.2  # structural PDF safety inspection of uploads (app/commerce/pdf_safety.py)
 redis==6.2.0  # shared rate-limit storage for several Gunicorn workers (RATELIMIT_STORAGE_URI)
-reportlab==5.0.1  # certificate of completion PDFs (app/services/courses/certificate_pdf.py)
+reportlab==5.2.0  # certificate of completion PDFs (app/services/courses/certificate_pdf.py)
 cryptography==50.0.1  # encrypts connected social-account tokens at rest (app/services/social/crypto.py)
